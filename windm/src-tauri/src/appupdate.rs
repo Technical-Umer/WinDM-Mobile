@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(desktop)]
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::engine::Shared;
@@ -42,6 +43,7 @@ pub enum UpdateState {
 #[derive(Default)]
 pub struct AppUpdate {
     state: Mutex<UpdateState>,
+    #[cfg(desktop)]
     found: Mutex<Option<Update>>,
     ready: Mutex<Option<PathBuf>>,
     launched: AtomicBool,
@@ -65,6 +67,15 @@ fn update_dir() -> PathBuf {
 }
 
 /// Checks for a newer version. `user` = the Check for updates button (shows "You have the latest version").
+#[cfg(not(desktop))]
+pub async fn check(app: AppHandle, user: bool) {
+    if user {
+        set(&app, UpdateState::Latest);
+    }
+}
+
+/// Checks for a newer version. `user` = the Check for updates button (shows "You have the latest version").
+#[cfg(desktop)]
 pub async fn check(app: AppHandle, user: bool) {
     let u = app.state::<AppUpdate>();
     if u.busy.swap(true, Ordering::SeqCst) {
@@ -103,6 +114,11 @@ pub async fn check(app: AppHandle, user: bool) {
 }
 
 /// Downloads the version `check` found and checks its signature.
+#[cfg(not(desktop))]
+pub async fn download(_app: AppHandle) {}
+
+/// Downloads the version `check` found and checks its signature.
+#[cfg(desktop)]
 pub async fn download(app: AppHandle) {
     let u = app.state::<AppUpdate>();
     let Some(update) = u.found.lock().unwrap().clone() else { return };
@@ -173,7 +189,6 @@ pub fn install_now(app: AppHandle) {
 
 /// Runs the downloaded setup and quits WinDM. `quitting` = WinDM is closing anyway (don't start it again).
 fn launch(app: &AppHandle, quitting: bool) {
-    use std::os::windows::process::CommandExt;
     let u = app.state::<AppUpdate>();
     let Some(path) = u.ready.lock().unwrap().clone() else { return };
     if u.launched.swap(true, Ordering::SeqCst) {
@@ -183,8 +198,15 @@ fn launch(app: &AppHandle, quitting: bool) {
     if quitting {
         args.push("--no-start");
     }
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-    if let Err(e) = std::process::Command::new(&path).args(&args).creation_flags(DETACHED_PROCESS).spawn() {
+    let mut cmd = std::process::Command::new(&path);
+    cmd.args(&args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        cmd.creation_flags(DETACHED_PROCESS);
+    }
+    if let Err(e) = cmd.spawn() {
         u.launched.store(false, Ordering::SeqCst);
         crate::errors::report(app, "Updates", "WinDM", &format!("Couldn't start the WinDM update: {e}"), false);
         return;
