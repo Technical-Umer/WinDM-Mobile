@@ -11,10 +11,13 @@ import { Keys } from "./ui/Keys";
 import { Group, PageTitle, Row, Sub } from "./ui/Pane";
 import { c } from "./theme";
 import { isChanged, keysFromEvent, keysOf, setKeys, SHORTCUTS, ShortcutId, usedBy, useShortcuts } from "./shortcuts";
+import { useIsMobile } from "./responsive";
+import { useNarrower } from "./page";
 
 const useStyles = makeStyles({
-  right: { display: "inline-flex", alignItems: "center", gap: "8px" },
+  right: { display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap", maxWidth: "100%" },
   hint: { fontSize: "12px", lineHeight: "16px", color: c.text3, whiteSpace: "nowrap" },
+  hintMobile: { whiteSpace: "normal", overflowWrap: "anywhere" },
   clash: { color: c.critical },
   // "Press a shortcut": the accent's soft fill, like the reference's blue pill.
   press: {
@@ -30,11 +33,15 @@ const useStyles = makeStyles({
     backgroundColor: "color-mix(in srgb, var(--windm-accent) 15%, transparent)",
     whiteSpace: "nowrap",
   },
+  pressMobile: { minHeight: "36px", height: "auto", paddingBlock: "6px" },
   none: { fontSize: "12px", color: c.text3 },
 });
 
 export function ShortcutsPage() {
   const s = useStyles();
+  const isMobile = useIsMobile();
+  const narrow = useNarrower(640);
+  const compact = isMobile || narrow;
   useShortcuts();
   const [editing, setEditing] = useState<ShortcutId | null>(null);
   const [clash, setClash] = useState<string | null>(null);
@@ -81,8 +88,8 @@ export function ShortcutsPage() {
                   <Row key={x.id} id={`shortcut-${x.id}`} title={x.title}>
                     {editing === x.id ? (
                       <span className={s.right}>
-                        <span className={mergeClasses(s.hint, !!clash && s.clash)}>{clash ?? "Esc to cancel, Backspace to remove"}</span>
-                        <span className={s.press}>
+                        <span className={mergeClasses(s.hint, compact && s.hintMobile, !!clash && s.clash)}>{clash ?? "Esc to cancel, Backspace to remove"}</span>
+                        <span className={mergeClasses(s.press, compact && s.pressMobile)}>
                           Press a shortcut
                           <I.Rename size={16} />
                         </span>

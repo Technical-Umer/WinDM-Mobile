@@ -30,26 +30,36 @@ import { Button as V2Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Switcher } from "./ui/Switcher";
 import { Grow } from "./ui/Card";
+import { Dialog } from "./ui/Dialog";
+import { useIsMobile } from "./responsive";
 
 // Figma 175019-7175 (saved site); values in docs/plans/phase-6.md.
 const useStyles = makeStyles({
   head: { display: "flex", gap: "16px", alignItems: "center", padding: "14px 16px 10px", flexShrink: 0, minWidth: 0 },
+  headMobile: { flexDirection: "column", alignItems: "stretch", gap: "10px", padding: "10px 12px" },
   mini: { width: "176px", height: "99px", borderRadius: "8px", overflow: "hidden", backgroundColor: c.field, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: c.text3 },
+  miniMobile: { width: "100%", maxWidth: "220px", aspectRatio: "16 / 9", height: "auto" },
   miniImg: { width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" },
   info: { flex: 1, display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 },
   siteName: { fontSize: "18px", lineHeight: "24px", fontWeight: tokens.fontWeightSemibold, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   siteLine: { fontSize: "12px", lineHeight: "16px", color: c.text3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  siteLineMobile: { whiteSpace: "normal", overflow: "visible", wordBreak: "break-word" },
   actions: { display: "flex", gap: "6px", flexWrap: "wrap", paddingTop: "6px" },
-  bar: { display: "flex", alignItems: "center", gap: "10px", padding: "4px 16px 6px", flexShrink: 0, flexWrap: "wrap" },
-  filter: { width: "220px" },
+  actionsMobile: { gap: "8px" },
+  bar: { display: "flex", alignItems: "center", gap: "10px", padding: "4px 16px 6px", flexShrink: 0, flexWrap: "wrap", minWidth: 0 },
+  barMobile: { padding: "4px 12px 6px", gap: "8px" },
+  filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
+  switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   scroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", gap: "16px", padding: "6px 16px 16px" },
-  group: { display: "flex", flexDirection: "column", gap: "8px" },
+  scrollMobile: { padding: "6px 12px 16px" },
+  group: { display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 },
   sectionHead: { display: "flex", alignItems: "center", gap: "6px" },
   sectionTitle: { fontSize: "13px", lineHeight: "18px", fontWeight: tokens.fontWeightSemibold, color: c.text },
   sectionCount: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
-  grid: { display: "flex", flexWrap: "wrap", gap: "10px" },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(144px, 1fr))", gap: "10px" },
   card: {
-    width: "160px",
+    width: "100%",
+    minWidth: 0,
     padding: 0,
     textAlign: "left",
     font: "inherit",
@@ -69,8 +79,9 @@ const useStyles = makeStyles({
   // Picked cards look like picked table rows (white 9 %), like the GIFs page (v1.8 test #77).
   cardOn: { backgroundColor: c.selected, ":hover": { backgroundColor: c.selected } },
   tick: { position: "absolute", top: "6px", left: "6px", zIndex: 1, opacity: 0, transitionProperty: "opacity", transitionDuration: tokens.durationFaster, display: "flex", padding: "3px", borderRadius: "6px", backgroundColor: c.frost },
+  tickMobile: { opacity: 1, top: "2px", left: "2px", minWidth: "40px", minHeight: "40px", alignItems: "center", justifyContent: "center", padding: 0, borderRadius: "8px" },
   tickOn: { opacity: 1 },
-  pickBar: { display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: c.text2 },
+  pickBar: { display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: c.text2, flexWrap: "wrap" },
   art: { height: "96px", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", color: c.text, backgroundColor: c.field },
   artImg: { width: "100%", height: "100%", objectFit: "cover", display: "block" },
   artSvg: { maxWidth: "60%", maxHeight: "60%", objectFit: "contain", display: "block" },
@@ -81,7 +92,41 @@ const useStyles = makeStyles({
   backBar: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 },
   hidden: { display: "none" },
   // Edge to edge in the card: the Figma frames carry their own 16 px insets (175036-9440).
-  page: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, position: "relative", margin: "-8px -12px 0" },
+  page: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0, position: "relative", margin: "-8px -12px 0" },
+  pageMobile: { margin: 0 },
+  subBar: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "4px 4px 8px",
+    overflowX: "auto",
+    overflowY: "hidden",
+    flexShrink: 0,
+    borderBottom: `1px solid ${c.divider}`,
+    scrollbarWidth: "none",
+    "::-webkit-scrollbar": { display: "none" },
+  },
+  subBtn: { flexShrink: 0, minHeight: "40px" },
+  sheetList: { display: "flex", flexDirection: "column", gap: "6px" },
+  sheetItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    width: "100%",
+    minHeight: "44px",
+    padding: "8px 12px",
+    borderRadius: "8px",
+    border: "none",
+    backgroundColor: c.field,
+    color: c.text,
+    textAlign: "left",
+    cursor: "pointer",
+    font: "inherit",
+    ":hover": { backgroundColor: c.hover },
+  },
+  sheetItemOn: { backgroundColor: c.selected, fontWeight: tokens.fontWeightSemibold },
+  sheetItemName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "14px" },
+  sheetItemCount: { fontSize: "12px", color: c.text3, flexShrink: 0 },
 });
 
 // ------------------------------------------------------------------ sidebar
@@ -193,7 +238,7 @@ function Art({ file }: { file: SiteFile }) {
 
 /** `onPick`: Ctrl / Shift + click, or the tick in the corner, picks the card (owner, v1.9.2 #100); a plain click
  * previews. */
-function Card({ art, name, info, onOpen, onPreview, onMenu, picked, onPick }: { art: React.ReactNode; name: string; info: string; onOpen: () => void; onPreview?: () => void; onMenu?: (x: number, y: number) => void; picked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void }) {
+function Card({ art, name, info, onOpen, onPreview, onMenu, picked, onPick, isMobile }: { art: React.ReactNode; name: string; info: string; onOpen: () => void; onPreview?: () => void; onMenu?: (x: number, y: number) => void; picked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; isMobile?: boolean }) {
   const s = useStyles();
   return (
     <button
@@ -211,7 +256,13 @@ function Card({ art, name, info, onOpen, onPreview, onMenu, picked, onPick }: { 
       title={name}
     >
       {onPick && (
-        <span className={mergeClasses("card-tick", s.tick, picked && s.tickOn)} onClick={(e) => e.stopPropagation()}>
+        <span
+          className={mergeClasses("card-tick", s.tick, isMobile && s.tickMobile, (picked || isMobile) && s.tickOn)}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!(e.target as HTMLElement).closest("button")) onPick({ ctrlKey: true, shiftKey: false });
+          }}
+        >
           <Checkbox checked={!!picked} aria-label={`Pick ${name}`} onChange={() => onPick({ ctrlKey: true, shiftKey: false })} />
         </span>
       )}
@@ -249,9 +300,11 @@ const writeHidden = (paths: string[]) => {
   }
 };
 
-function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved }: { site: string; query: string; onGrab: (url: string) => void; onSvgs: (g: SvgGrab) => void; onRemoved: () => void }) {
+function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propMobile }: { site: string; query: string; onGrab: (url: string) => void; onSvgs: (g: SvgGrab) => void; onRemoved: () => void; isMobile?: boolean }) {
   const s = useStyles();
   const p = usePageStyles();
+  const viewportMobile = useIsMobile();
+  const isMobile = propMobile ?? viewportMobile;
   const [files, setFiles] = useState<SiteFile[] | null>(null);
   // Owner (v1.9.2 #100): pick files and take them off this list; the files stay on the PC (like "Remove from list"
   // for a site). Kept in this PC's WinDM data (localStorage).
@@ -323,6 +376,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved }: { site: strin
   const fileCard = (f: SiteFile, i: number) => (
     <Card
       key={f.path}
+      isMobile={isMobile}
       picked={picked.has(f.path)}
       onPick={(e) => pickFile(f, e)}
       art={<Art file={f} />}
@@ -340,14 +394,14 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved }: { site: strin
 
   return (
     <>
-      <div className={s.head}>
-        <div className={s.mini}>{shot ? <img className={s.miniImg} src={shot} alt="" /> : <I.Site size={28} />}</div>
+      <div className={mergeClasses(s.head, isMobile && s.headMobile)}>
+        <div className={mergeClasses(s.mini, isMobile && s.miniMobile)}>{shot ? <img className={s.miniImg} src={shot} alt="" /> : <I.Site size={28} />}</div>
         <div className={s.info}>
           <span className={s.siteName}>{site}</span>
-          <span className={s.siteLine}>
+          <span className={mergeClasses(s.siteLine, isMobile && s.siteLineMobile)}>
             {files === null ? "Loading…" : `${total} ${total === 1 ? "thing" : "things"} saved${newest ? ` · last saved ${new Date(newest).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}` : ""}`}
           </span>
-          <div className={s.actions}>
+          <div className={mergeClasses(s.actions, isMobile && s.actionsMobile)}>
             <V2Button look="primary" icon={<I.Globe size={14} />} onClick={() => onGrab(lastPage ?? `https://${site}/`)}>
               Grab again
             </V2Button>
@@ -368,9 +422,11 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved }: { site: strin
           </div>
         </div>
       </div>
-      <div className={s.bar}>
+      <div className={mergeClasses(s.bar, isMobile && s.barMobile)}>
         <Field className={s.filter} contentBefore={<I.Filter size={14} />} value={text} placeholder="Filter by name" aria-label="Filter by name" onChange={(_, d) => setText(d.value)} />
-        <Switcher label="Formats" value={format} onChange={setFormat} items={[{ value: "all", label: `All (${named.length})` }, ...present.map(([e, n]) => ({ value: e, label: `${e.toUpperCase()} (${n})` }))]} />
+        <div className={s.switcherWrap}>
+          <Switcher label="Formats" value={format} onChange={setFormat} items={[{ value: "all", label: `All (${named.length})` }, ...present.map(([e, n]) => ({ value: e, label: `${e.toUpperCase()} (${n})` }))]} />
+        </div>
         <Grow />
         {picked.size > 0 ? (
           <span className={s.pickBar}>
@@ -391,7 +447,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved }: { site: strin
         )}
         <V2Button look="icon" label="Refresh" icon={<I.Refresh size={16} />} onClick={load} />
       </div>
-      <div className={s.scroll}>
+      <div className={mergeClasses(s.scroll, isMobile && s.scrollMobile)}>
         {files === null ? (
           <Spinner size="small" />
         ) : total === 0 ? (
@@ -442,7 +498,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved }: { site: strin
       )}
       {editing && (
         <Suspense fallback={null}>
-          <Editor item={editing} site={site} onClose={() => setEditing(null)} onSaved={(msg) => setSaved(msg)} />
+          <Editor item={editing} site={site} isMobile={isMobile} onClose={() => setEditing(null)} onSaved={(msg) => setSaved(msg)} />
         </Suspense>
       )}
       {saved && (
@@ -503,34 +559,39 @@ export function SiteGrabber({
 }) {
   const s = useStyles();
   const p = usePageStyles();
+  const isMobile = useIsMobile(state.platform);
+  const sites = useSavedSites();
+  const [sitesOpen, setSitesOpen] = useState(false);
   const [grabAgain, setGrabAgain] = useState<{ url: string; nonce: number } | null>(null);
+  const isSavedSiteView = view !== "links" && view !== "svgs" && view !== "gifs";
   // The grab page stays mounted while the SVG page or a saved site is open, so Back finds everything as it was.
   const grabPage = (
-    <div className={mergeClasses(s.page, view !== "links" && s.hidden)}>
+    <div className={mergeClasses(s.page, isMobile && s.pageMobile, view !== "links" && s.hidden)}>
       <GrabberPage titleSlot={view === "links" ? titleSlot : null} state={state} handed={handed} auto={grabAgain && (!auto || grabAgain.nonce > auto.nonce) ? grabAgain : auto} onStarted={onStarted} onSvgs={onSvgs} onSaved={refreshSavedSites} onCover={onCover} />
     </div>
   );
   let other: React.ReactNode = null;
   if (view === "svgs")
     other = (
-      <div className={s.page}>
+      <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
         <Suspense fallback={null}>
-          <SvgGrabberPage grab={svgGrab} titleSlot={titleSlot} onBack={onBack} onClear={onClearSvgs} />
+          <SvgGrabberPage grab={svgGrab} titleSlot={titleSlot} isMobile={isMobile} onBack={onBack} onClear={onClearSvgs} />
         </Suspense>
       </div>
     );
   else if (view === "gifs")
     other = (
-      <div className={s.page}>
-        <GifsPage tasks={state.tasks} downloadDir={state.settings.downloadDir} />
+      <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
+        <GifsPage tasks={state.tasks} downloadDir={state.settings.downloadDir} isMobile={isMobile} />
       </div>
     );
   else if (view !== "links")
     other = (
-      <div className={s.page}>
+      <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
         <SavedSiteView
           site={view}
           query={query}
+          isMobile={isMobile}
           onGrab={(url) => {
             setGrabAgain({ url, nonce: Date.now() });
             onOpenSite("links");
@@ -542,8 +603,49 @@ export function SiteGrabber({
     );
   return (
     <>
+      {isMobile && (
+        <div className={s.subBar} role="navigation" aria-label="Site grabber views">
+          <V2Button className={s.subBtn} look={view === "links" ? "primary" : "secondary"} icon={<I.Globe size={14} />} onClick={() => onOpenSite("links")}>
+            Grab page
+          </V2Button>
+          <V2Button className={s.subBtn} look={view === "svgs" ? "primary" : "secondary"} icon={<I.Code size={14} />} onClick={() => onOpenSite("svgs")}>
+            SVGs
+          </V2Button>
+          <V2Button className={s.subBtn} look={view === "gifs" ? "primary" : "secondary"} icon={<I.Gif size={14} />} onClick={() => onOpenSite("gifs")}>
+            GIFs
+          </V2Button>
+          <V2Button className={s.subBtn} look={isSavedSiteView ? "primary" : "secondary"} icon={<I.Site size={14} />} onClick={() => setSitesOpen(true)}>
+            Saved sites ({sites.length})
+          </V2Button>
+        </div>
+      )}
       {grabPage}
       {other}
+      {isMobile && (
+        <Dialog open={sitesOpen} onClose={() => setSitesOpen(false)} title="Saved sites" width={420}>
+          {sites.length === 0 ? (
+            <Caption1 style={{ color: c.text3, padding: "12px 0" }}>Nothing saved yet.</Caption1>
+          ) : (
+            <div className={s.sheetList}>
+              {sites.map((x) => (
+                <button
+                  key={x.site}
+                  type="button"
+                  className={mergeClasses(s.sheetItem, view === x.site && s.sheetItemOn)}
+                  onClick={() => {
+                    onOpenSite(x.site);
+                    setSitesOpen(false);
+                  }}
+                >
+                  <I.Site size={16} />
+                  <span className={s.sheetItemName}>{x.site}</span>
+                  <span className={s.sheetItemCount}>{x.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Dialog>
+      )}
     </>
   );
 }

@@ -27,6 +27,7 @@ import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialo
 import { ask } from "./ui/Toast";
 import { keysOf, SHORTCUTS, type ShortcutId } from "./shortcuts";
 import { useNarrower } from "./page";
+import { useIsMobile } from "./responsive";
 
 type PageId = "general" | "appearance" | "notifications" | "shortcuts" | "downloads" | "speed" | "torrents" | "video" | "browser" | "advanced" | "about";
 type SubId = "font" | "notifications" | "sounds" | "tools";
@@ -265,7 +266,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   useEffect(() => {
     api.appUpdateState().then(setUpd, () => {});
     const off = listen<AppUpdateState>("app-update", (e) => setUpd(e.payload));
-    return () => void off.then((f) => f());
+    return () => void off.then((f) => f(), () => {});
   }, []);
   const updBusy = upd?.state === "checking" || upd?.state === "downloading" || upd?.state === "waiting";
   const [checks, setChecks] = useState<ToolCheck[] | null>(null);
@@ -281,7 +282,9 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   }, [page]);
   const [backupNote, setBackupNote] = useState("");
   // Narrow window: the ☰ list covers the page, so the search box sits above the page there (results stay visible).
+  const isMobile = useIsMobile(state.platform);
   const narrow = useNarrower(640);
+  const compact = isMobile || narrow;
   const tools = state.tools;
   const set = (change: Partial<Settings>) => save({ ...st, ...change });
 
@@ -331,8 +334,17 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       box
     );
   };
-  const select = <K extends string>(labels: Record<K, string>, value: K, change: (v: K) => Partial<Settings>, width = 160) => (
-    <Select style={{ minWidth: width }} value={labels[value]} selectedOptions={[value]} onOptionSelect={(_, d) => d.optionValue && set(change(d.optionValue as K))}>
+  const select = <K extends string>(labels: Record<K, string>, value: K, change: (v: K) => Partial<Settings>, width = 160, inlineOnCompact = false) => (
+    <Select
+      style={{
+        minWidth: compact ? (inlineOnCompact ? 120 : 0) : width,
+        width: compact && !inlineOnCompact ? "100%" : undefined,
+        maxWidth: "100%",
+      }}
+      value={labels[value]}
+      selectedOptions={[value]}
+      onOptionSelect={(_, d) => d.optionValue && set(change(d.optionValue as K))}
+    >
       {(Object.keys(labels) as K[]).map((k) => (
         <Option key={k} value={k}>
           {labels[k]}
@@ -403,7 +415,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Sub card>Downloads</Sub>
         <Group>
           <R id="folder">
-            <Field style={{ width: 240 }} value={dir} onChange={(_, d) => setDir(d.value)} onBlur={() => dir.trim() && set({ downloadDir: dir.trim() })} />
+            <Field style={{ width: compact ? "100%" : 240, flex: compact ? "1 1 180px" : undefined, maxWidth: "100%" }} value={dir} onChange={(_, d) => setDir(d.value)} onBlur={() => dir.trim() && set({ downloadDir: dir.trim() })} />
             <Button
               icon={<I.Folder size={16} />}
               onClick={async () => {
@@ -451,7 +463,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           )}
           {custom && (
             <R id="contrast">
-              <Slider style={{ width: 200 }} min={0} max={100} value={contrastValue} aria-label="Contrast" onChange={(_, d) => set({ customContrast: d.value })} />
+              <Slider style={{ width: compact ? "100%" : 200, minWidth: compact ? 140 : undefined, flex: compact ? "1 1 140px" : undefined, maxWidth: "100%" }} min={0} max={100} value={contrastValue} aria-label="Contrast" onChange={(_, d) => set({ customContrast: d.value })} />
               <span style={{ width: 24, textAlign: "right" }}>{contrastValue}</span>
             </R>
           )}
@@ -554,7 +566,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           {/* Owner's round-2 note: the days and times show right below "On a schedule" only while it's on. */}
           {st.altScheduleEnabled && (
             <R id="altTimes">
-              {select(dayLabels, st.altDays, (v) => ({ altDays: v }), 120)}
+              {select(dayLabels, st.altDays, (v) => ({ altDays: v }), 120, true)}
               <span>from</span>
               <TimeField label="From" value={st.altFrom} onChange={(v) => set({ altFrom: v })} />
               <span>to</span>
@@ -629,7 +641,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           <R id="askFirst">{sw(st.confirmBrowserDownloads, (v) => ({ confirmBrowserDownloads: v }))}</R>
           <R id="browserTypes">
             <Field
-              style={{ width: 200 }}
+              style={{ width: compact ? "100%" : 200, maxWidth: "100%" }}
               value={types}
               placeholder="zip, exe, mp4, pdf"
               onChange={(_, d) => setTypes(d.value)}
@@ -654,17 +666,17 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>Advanced</PageTitle>
         <Group>
           <R id="proxy" desc={st.proxyMode === "custom" ? "Like http://127.0.0.1:8080 or socks5://127.0.0.1:1080" : undefined}>
-            {st.proxyMode === "custom" && <Field style={{ width: 200 }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />}
+            {st.proxyMode === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />}
             {select(proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
           </R>
           {st.proxyMode === "custom" && (
             <>
               <R id="proxyUser">
-                <Field style={{ width: 200 }} value={proxyUser} autoComplete="off" onChange={(_, d) => setProxyUser(d.value)} />
+                <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxyUser} autoComplete="off" onChange={(_, d) => setProxyUser(d.value)} />
               </R>
               <R id="proxyPassword" desc={loginNote || undefined}>
                 <Field
-                  style={{ width: 200 }}
+                  style={{ width: compact ? "100%" : 200, flex: compact ? "1 1 160px" : undefined, maxWidth: "100%" }}
                   type="password"
                   value={proxyPass}
                   placeholder={passSaved ? "Saved. Type to change" : ""}
@@ -677,7 +689,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             </>
           )}
           <R id="userAgent" desc={st.userAgent === "custom" ? "Type the whole browser name, like Mozilla/5.0 …" : undefined}>
-            {st.userAgent === "custom" && <Field style={{ width: 200 }} value={uaText} placeholder="Mozilla/5.0 …" onChange={(_, d) => setUaText(d.value)} onBlur={() => set({ userAgentCustom: uaText.trim() })} />}
+            {st.userAgent === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={uaText} placeholder="Mozilla/5.0 …" onChange={(_, d) => setUaText(d.value)} onBlur={() => set({ userAgentCustom: uaText.trim() })} />}
             {select(uaLabels, ((st.userAgent ?? "windm") in uaLabels ? st.userAgent : "windm") as UaPreset, (v) => ({ userAgent: v }), 170)}
           </R>
         </Group>
@@ -688,7 +700,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             <>
               <R id="rpcPort">{num(st.rpcPort ?? 6800, 1024, 65535, (v) => ({ rpcPort: Math.round(v) }), 110)}</R>
               <R id="rpcSecret">
-                <Field style={{ width: 200 }} value={st.rpcSecret ?? ""} readOnly aria-label="Secret code" />
+                <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={st.rpcSecret ?? ""} readOnly aria-label="Secret code" />
                 <Button onClick={() => navigator.clipboard.writeText(st.rpcSecret ?? "").catch(() => {})}>Copy</Button>
                 <Button onClick={() => set({ rpcSecret: newCode() })}>New code</Button>
               </R>
@@ -900,7 +912,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       onClose={onClose}
       nav={
         <>
-          {!narrow && searchBox}
+          {!compact && searchBox}
           <SideNav label="Settings pages" bar={false} value={q ? "" : page} onSelect={(v) => (setQuery(""), setPage(v as PageId), setSub(null))}>
             {PAGES.map((group, i) => (
               <div key={i} style={{ display: "contents" }}>
@@ -916,7 +928,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
     >
       {/* Narrow window: one page too; Pane's ☰ button opens the page list (owner, FEEDBACK #107). */}
       <div ref={content} style={{ display: "contents" }}>
-        {narrow && searchBox}
+        {compact && searchBox}
         {q ? searchPage : sub ? subPages[sub] : pages[page]}
       </div>
     </Pane>
@@ -933,6 +945,9 @@ const unitKey = (id: string) => `windm-speed-unit-${id}`;
  *  its arrows, a thin line, then the unit drop-down with ONE plain down arrow (owner, 2026-11-29: never up/down arrows).
  *  `data-speedbox` in global.css draws the light-mode field line around the whole box instead of around each part. */
 function SpeedField({ id, kbps, min, onChange }: { id: string; kbps: number; min: number; onChange: (kbps: number) => void }) {
+  const isMobile = useIsMobile();
+  const narrow = useNarrower(640);
+  const compact = isMobile || narrow;
   const [unit, setUnitState] = useState<SpeedUnit>(() => {
     try {
       return localStorage.getItem(unitKey(id)) === "mb" ? "mb" : "kb";
@@ -952,9 +967,9 @@ function SpeedField({ id, kbps, min, onChange }: { id: string; kbps: number; min
   const mb = unit === "mb";
   const shown = mb ? Math.round((kbps / 1024) * 100) / 100 : kbps;
   return (
-    <span data-speedbox="" style={{ display: "inline-flex", alignItems: "center", height: 28, borderRadius: 8, backgroundColor: c.field, boxSizing: "border-box" }}>
+    <span data-speedbox="" style={{ display: "inline-flex", alignItems: "center", height: compact ? 40 : 28, maxWidth: "100%", borderRadius: 8, backgroundColor: c.field, boxSizing: "border-box" }}>
       <NumberField
-        style={{ width: 84, backgroundColor: "transparent" }}
+        style={{ width: 84, minWidth: 0, backgroundColor: "transparent" }}
         aria-label={mb ? "MB/s" : "KB/s"}
         value={shown}
         min={mb ? min / 1024 : min}
@@ -970,7 +985,7 @@ function SpeedField({ id, kbps, min, onChange }: { id: string; kbps: number; min
       <Select
         chevron="down"
         aria-label="Unit"
-        className="h-7 rounded-l-none border-l bg-transparent hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent"
+        className={compact ? "h-10 rounded-l-none border-l bg-transparent hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent" : "h-7 rounded-l-none border-l bg-transparent hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent"}
         style={{ borderLeft: `1px solid ${c.divider}`, paddingLeft: 10, paddingRight: 8, gap: 6 }}
         value={mb ? "MB/s" : "KB/s"}
         selectedOptions={[unit]}

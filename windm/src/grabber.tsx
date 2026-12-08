@@ -31,6 +31,7 @@ import { Grow } from "./ui/Card";
 import { FOOTER_BAND } from "./ui/Window";
 import { Menu, MenuGroupHeader, MenuItemRadio, MenuList, MenuPopover, MenuSurface, MenuTrigger } from "./ui/Menu";
 import type { SvgGrab } from "./svggrabber";
+import { useIsMobile } from "./responsive";
 
 const THUMB = { w: 32, h: 22 }; // Figma 175036-9440
 
@@ -82,10 +83,12 @@ const useStyles = makeStyles({
     ":hover": { transform: "scale(1.08)", boxShadow: tokens.shadow8 },
     ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}` },
   },
+  thumbBtnMobile: { width: "40px", height: "40px", borderRadius: "6px" },
   noPreview: { cursor: "default", ":hover": { transform: "none", boxShadow: "none" } },
   thumb: { width: "100%", height: "100%", objectFit: "cover", display: "block" },
   svgThumb: { width: "100%", height: "100%", objectFit: "contain", display: "block", padding: "2px", boxSizing: "border-box" },
-  previewSurface: { maxWidth: "min(1100px, 92vw)", width: "100%" },
+  previewSurface: { maxWidth: "min(1100px, 92vw)", width: "100%", maxHeight: "calc(100dvh - 24px)", overflowY: "auto" },
+  previewSurfaceMobile: { maxWidth: "calc(100vw - 16px)", padding: "12px" },
   previewBox: {
     display: "flex",
     alignItems: "center",
@@ -97,6 +100,7 @@ const useStyles = makeStyles({
     border: "1px solid var(--windm-card-stroke)",
     overflow: "hidden",
   },
+  previewBoxMobile: { minHeight: "200px", maxHeight: "50dvh" },
   previewMedia: { maxWidth: "100%", maxHeight: "68vh", display: "block", objectFit: "contain" },
   // SVGs have no fixed size: show them large.
   previewSvg: { width: "min(520px, 90%)", height: "min(52vh, 520px)", display: "block", objectFit: "contain" },
@@ -128,19 +132,19 @@ export function previewKind(l: { ext: string }): "image" | "video" | "audio" | "
 }
 
 /** The thumbnail: the picture itself (SVG too), a video frame, or the Windows file-type icon. */
-function Thumb({ link, onOpen }: { link: GrabbedLink; onOpen: () => void }) {
+function Thumb({ link, onOpen, isMobile }: { link: GrabbedLink; onOpen: () => void; isMobile?: boolean }) {
   const s = useStyles();
   const [failed, setFailed] = useState(false);
   const kind = previewKind(link);
   let inner;
   if (kind === "image" && !failed) inner = <img className={link.ext === "svg" ? s.svgThumb : s.thumb} src={link.url} alt="" loading="lazy" onError={() => setFailed(true)} />;
   else if (kind === "video" && !failed) inner = <video className={s.thumb} src={`${link.url}#t=1`} preload="metadata" muted playsInline onError={() => setFailed(true)} />;
-  else inner = <NameIcon name={link.name} category={link.category} size={14} />;
+  else inner = <NameIcon name={link.name} category={link.category} size={isMobile ? 18 : 14} />;
   return (
     <Tooltip content={kind ? "Preview" : "No preview for this type"} relationship="label" withArrow>
       <button
         type="button"
-        className={kind ? s.thumbBtn : `${s.thumbBtn} ${s.noPreview}`}
+        className={mergeClasses(s.thumbBtn, isMobile && s.thumbBtnMobile, !kind && s.noPreview)}
         // The table picks a row on mouse-down; the preview button must not (launch review B2, #132).
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
@@ -187,6 +191,7 @@ function usePreviewSrc(item: PreviewItem) {
  * the grab page and, for saved files, the saved site page (owner, v1.8 test #76). */
 export function PreviewDialog({ items, index, setIndex, actions, onClose }: { items: PreviewItem[]; index: number; setIndex: (i: number) => void; actions: (item: PreviewItem) => React.ReactNode; onClose: () => void }) {
   const s = useStyles();
+  const isMobile = useIsMobile();
   const l = items[index];
   const kind = previewKind(l);
   const { src, failed, setFailed } = usePreviewSrc(l);
@@ -206,7 +211,7 @@ export function PreviewDialog({ items, index, setIndex, actions, onClose }: { it
   return (
     // Animate UI's dialog (ui/Dialog DialogShell), owner v1.9.2 phase 3.
     <DialogRoot open onOpenChange={(o) => !o && onClose()}>
-      <DialogShell className={mergeClasses(s.previewSurface, "sm:max-w-none")}>
+      <DialogShell className={mergeClasses(s.previewSurface, isMobile && s.previewSurfaceMobile, "sm:max-w-none")}>
         <div className="flex min-w-0 flex-col gap-3">
           <AnimateDialogTitle className="pr-8">
             <span className={s.previewTitle}>
@@ -218,7 +223,7 @@ export function PreviewDialog({ items, index, setIndex, actions, onClose }: { it
             <Caption1 block className={s.secondary} style={{ marginBottom: 8 }}>
               {[formatName(l as GrabbedLink), l.size ? formatBytes(l.size) : "size unknown", l.where, `${index + 1} of ${items.length}`].filter(Boolean).join(" · ")}
             </Caption1>
-            <div className={s.previewBox}>
+            <div className={mergeClasses(s.previewBox, isMobile && s.previewBoxMobile)}>
               {failed || !kind ? (
                 <span className={s.secondary}>No preview for this file</span>
               ) : !src ? (
@@ -233,7 +238,7 @@ export function PreviewDialog({ items, index, setIndex, actions, onClose }: { it
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button icon={<I.Back />} onClick={() => go(-1)}>
               Previous
             </Button>
@@ -260,13 +265,15 @@ export interface HandedLinks {
 const useGrabStyles = makeStyles({
   // The title bar controls (FEEDBACK #105: a box of their own, so they can fold and open as one).
   controls: { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px", alignSelf: "stretch" },
+  inlineBar: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", padding: "8px 12px 6px", flexShrink: 0, borderBottom: `1px solid ${c.divider}` },
   linkEmpty: { flex: 1, minWidth: "120px" },
   linkShown: { width: "333px", minWidth: "120px", flexShrink: 1 },
+  linkInline: { flex: "1 1 200px", minWidth: 0, maxWidth: "100%" },
   grab: { minWidth: "80px" },
   drag: { flex: 1, alignSelf: "stretch", minWidth: "8px" },
-  depthMenu: { width: "250px" },
+  depthMenu: { width: "min(250px, calc(100vw - 16px))" },
   menuHead: { fontSize: "12px", lineHeight: "16px", color: c.text3, padding: "6px 10px 4px", height: "auto", fontWeight: tokens.fontWeightRegular },
-  note: { flexShrink: 0, margin: "10px 16px 0" },
+  note: { flexShrink: 0, margin: "10px 12px 0" },
   // empty state
   empty: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", textAlign: "center", padding: "24px" },
   emptyTile: { width: "48px", height: "48px", borderRadius: "12px", backgroundColor: "#127A73", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" },
@@ -275,7 +282,9 @@ const useGrabStyles = makeStyles({
   emptyNote: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
   // site header
   site: { display: "flex", alignItems: "center", gap: "16px", padding: "14px 16px 10px", flexShrink: 0, minWidth: 0 },
+  siteMobile: { flexDirection: "column", alignItems: "stretch", gap: "10px", padding: "10px 12px" },
   shot: { position: "relative", width: "176px", height: "99px", flexShrink: 0, borderRadius: "8px", overflow: "hidden", backgroundColor: c.field, display: "flex", alignItems: "center", justifyContent: "center", color: c.text3 },
+  shotMobile: { width: "100%", maxWidth: "240px", aspectRatio: "16 / 9", height: "auto" },
   shotImg: { width: "100%", height: "100%", objectFit: "cover", objectPosition: "top", display: "block" },
   full: {
     position: "absolute",
@@ -295,29 +304,56 @@ const useGrabStyles = makeStyles({
     ":hover": { backgroundColor: "rgba(0, 0, 0, 0.7)" },
     ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}` },
   },
+  fullMobile: { width: "40px", height: "40px", right: "4px", bottom: "4px" },
   siteInfo: { flex: 1, display: "flex", flexDirection: "column", gap: "4px", minWidth: 0 },
   siteName: { fontSize: "18px", lineHeight: "24px", fontWeight: tokens.fontWeightSemibold, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   siteLine: { fontSize: "12px", lineHeight: "16px", color: c.text3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
+  siteLineMobile: { whiteSpace: "normal", overflow: "visible", wordBreak: "break-word" },
   siteActions: { display: "flex", gap: "6px", flexWrap: "wrap", paddingTop: "6px" },
+  siteActionsMobile: { gap: "8px" },
   // filter bar + table
-  filterBar: { display: "flex", alignItems: "center", gap: "10px", padding: "4px 16px 6px", flexShrink: 0, flexWrap: "wrap" },
-  filter: { width: "220px" },
+  filterBar: { display: "flex", alignItems: "center", gap: "10px", padding: "4px 16px 6px", flexShrink: 0, flexWrap: "wrap", minWidth: 0 },
+  filterBarMobile: { padding: "4px 12px 6px", gap: "8px" },
+  filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
+  switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   tableArea: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: "0 8px" },
+  mobileList: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", gap: "8px", padding: "4px 4px 12px" },
+  mobileCard: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "8px 10px 8px 4px",
+    borderRadius: "10px",
+    backgroundColor: c.field,
+    minWidth: 0,
+    cursor: "pointer",
+    userSelect: "none",
+    ":hover": { backgroundColor: c.hover },
+  },
+  mobileCardOn: { backgroundColor: c.selected, ":hover": { backgroundColor: c.selected } },
+  mobileCheckHit: { minWidth: "40px", minHeight: "40px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, cursor: "pointer" },
+  mobileCardBody: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" },
+  mobileCardName: { fontSize: "13px", lineHeight: "18px", fontWeight: tokens.fontWeightSemibold, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  mobileCardMeta: { fontSize: "12px", lineHeight: "16px", color: c.text3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   check: { "& .fui-Checkbox__indicator": { margin: 0 } },
   passive: { pointerEvents: "none" },
   nameCell: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 },
   ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
   none: { padding: "48px 0", textAlign: "center", color: c.text2 },
   // footer
-  footer: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 16px", backgroundColor: c.infoPanel, borderTop: `1px solid ${c.divider}`, flexShrink: 0, flexWrap: "wrap" },
+  footer: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 16px", backgroundColor: c.infoPanel, borderTop: `1px solid ${c.divider}`, flexShrink: 0, flexWrap: "wrap", minWidth: 0 },
+  footerMobile: { padding: "10px 12px", gap: "8px" },
   count: { fontSize: "13px", lineHeight: "18px", color: c.text2 },
-  saveTo: { width: "340px", maxWidth: "100%", minWidth: "160px", flexShrink: 1 },
+  saveTo: { flex: "1 1 200px", maxWidth: "100%", minWidth: 0 },
   // the page picture, full view over the page (Figma 175023-6836)
-  viewerFoot: FOOTER_BAND,
-  viewer: { ...frost, width: "1100px", maxWidth: "calc(100vw - 48px)", padding: 0, borderRadius: "12px", overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: "0 14px 28px rgba(0, 0, 0, 0.4)" },
-  overlayHead: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 10px 10px 16px", borderBottom: `1px solid ${c.divider}`, flexShrink: 0 },
-  overlayTitle: { fontSize: "15px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text, whiteSpace: "nowrap" },
-  overlayBody: { height: "560px", maxHeight: "calc(100vh - 140px)", overflowY: "auto", overflowX: "hidden", padding: "16px 20px" },
+  viewerFoot: { ...FOOTER_BAND, flexWrap: "wrap" },
+  viewerFootMobile: { padding: "12px" },
+  viewer: { ...frost, width: "1100px", maxWidth: "calc(100vw - 48px)", maxHeight: "calc(100dvh - 24px)", padding: 0, borderRadius: "12px", overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: "0 14px 28px rgba(0, 0, 0, 0.4)" },
+  viewerMobile: { width: "calc(100vw - 16px)", maxWidth: "calc(100vw - 16px)" },
+  overlayHead: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 10px 10px 16px", borderBottom: `1px solid ${c.divider}`, flexShrink: 0, minWidth: 0 },
+  overlayTitle: { fontSize: "15px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
+  overlayBody: { height: "560px", maxHeight: "calc(100dvh - 160px)", overflowY: "auto", overflowX: "hidden", padding: "16px 20px", flex: 1, minHeight: 0 },
+  overlayBodyMobile: { height: "auto", padding: "12px" },
   overlayImg: { display: "block", width: "100%" },
 });
 
@@ -361,6 +397,7 @@ export function GrabberPage({
   const s = useStyles();
   const g = useGrabStyles();
   const p = usePageStyles();
+  const isMobile = useIsMobile(state.platform);
   const [url, setUrl] = useState("");
   const [page, setPage] = useState<string | null>(null);
   const [grabbedAt, setGrabbedAt] = useState(0);
@@ -563,6 +600,51 @@ export function GrabberPage({
     onCover?.(folded && open && !!titleSlot);
     return () => onCover?.(false);
   }, [folded, open, titleSlot, onCover]);
+  const depthMenu = (
+    <Menu checkedValues={{ depth: [String(depth)] }} onCheckedValueChange={(_, d) => setDepth(Number(d.checkedItems[0] ?? 0))}>
+      <MenuTrigger disableButtonEnhancement>
+        <V2Button look="icon" label={`How deep: ${depths[depth]}`} icon={<I.More size={16} />} />
+      </MenuTrigger>
+      <MenuSurface className={g.depthMenu}>
+        <MenuList>
+          <MenuGroupHeader className={g.menuHead}>Find files on</MenuGroupHeader>
+          {depths.map((label, i) => (
+            <MenuItemRadio key={i} name="depth" value={String(i)}>
+              {label}
+            </MenuItemRadio>
+          ))}
+        </MenuList>
+      </MenuSurface>
+    </Menu>
+  );
+
+  const inlineControls = (
+    <div className={g.inlineBar}>
+      <Field
+        className={g.linkInline}
+        value={url}
+        placeholder="Paste a page link"
+        contentBefore={<I.Globe size={14} />}
+        onChange={(_, d) => setUrl(d.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && url.trim()) {
+            e.preventDefault();
+            find();
+          }
+        }}
+      />
+      <V2Button look="primary" className={g.grab} icon={busy === "grab" ? <Spinner size="extra-tiny" /> : <I.Globe size={14} />} disabled={!url.trim() || busy === "grab"} onClick={() => find()}>
+        Grab
+      </V2Button>
+      {depthMenu}
+      {page && (
+        <V2Button icon={<I.Close size={14} />} onClick={clear}>
+          Clear page
+        </V2Button>
+      )}
+    </div>
+  );
+
   const controls = folded && !open ? (
     <>
       <V2Button look="icon" label="Paste a page link" icon={<I.Globe size={14} />} onClick={() => setOpen(true)} />
@@ -604,21 +686,7 @@ export function GrabberPage({
           Clear page
         </V2Button>
       )}
-      <Menu checkedValues={{ depth: [String(depth)] }} onCheckedValueChange={(_, d) => setDepth(Number(d.checkedItems[0] ?? 0))}>
-        <MenuTrigger disableButtonEnhancement>
-          <V2Button look="icon" label={`How deep: ${depths[depth]}`} icon={<I.More size={16} />} />
-        </MenuTrigger>
-        <MenuSurface className={g.depthMenu}>
-          <MenuList>
-            <MenuGroupHeader className={g.menuHead}>Find files on</MenuGroupHeader>
-            {depths.map((label, i) => (
-              <MenuItemRadio key={i} name="depth" value={String(i)}>
-                {label}
-              </MenuItemRadio>
-            ))}
-          </MenuList>
-        </MenuSurface>
-      </Menu>
+      {depthMenu}
       {page && <div className={g.drag} data-tauri-drag-region />}
     </motion.div>
   );
@@ -626,7 +694,7 @@ export function GrabberPage({
   return (
     <>
       {exists.dialog}
-      {titleSlot && createPortal(controls, titleSlot)}
+      {titleSlot ? createPortal(controls, titleSlot) : inlineControls}
 
       {note && (
         <MessageBar intent={note.error ? "error" : "success"} layout={note.error ? "multiline" : "auto"} className={g.note}>
@@ -649,21 +717,21 @@ export function GrabberPage({
         </div>
       ) : (
         <>
-          <div className={g.site}>
-            <div className={g.shot}>
+          <div className={mergeClasses(g.site, isMobile && g.siteMobile)}>
+            <div className={mergeClasses(g.shot, isMobile && g.shotMobile)}>
               {shot?.src ? <img className={g.shotImg} src={shot.src} alt="" /> : shot?.error ? <I.Site size={28} /> : <Spinner size="tiny" />}
               {shot?.src && (
-                <button type="button" className={g.full} aria-label="Open the page picture" title="Open the page picture" onClick={() => setBigPage(true)}>
+                <button type="button" className={mergeClasses(g.full, isMobile && g.fullMobile)} aria-label="Open the page picture" title="Open the page picture" onClick={() => setBigPage(true)}>
                   <I.Maximize size={14} />
                 </button>
               )}
             </div>
             <div className={g.siteInfo}>
               <span className={g.siteName}>{site.replace(/^www\./, "")}</span>
-              <span className={g.siteLine}>
+              <span className={mergeClasses(g.siteLine, isMobile && g.siteLineMobile)}>
                 {[page, busy === "grab" ? "finding files…" : `${links.length} ${links.length === 1 ? "file" : "files"} found${pages > 1 ? ` on ${pages} pages` : ""}`].join(" · ")}
               </span>
-              <div className={g.siteActions}>
+              <div className={mergeClasses(g.siteActions, isMobile && g.siteActionsMobile)}>
                 {saveBtn("png", "Save as PNG", <I.Image size={14} />)}
                 {saveBtn("pdf", "Save as PDF", <I.Pdf size={14} />)}
                 {saveBtn("html", "Save as HTML", <I.Html size={14} />)}
@@ -674,16 +742,66 @@ export function GrabberPage({
             </div>
           </div>
 
-          <div className={g.filterBar}>
+          <div className={mergeClasses(g.filterBar, isMobile && g.filterBarMobile)}>
             <Field className={g.filter} contentBefore={<I.Filter size={14} />} value={text} placeholder="Filter by name" aria-label="Filter by name" onChange={(_, d) => setText(d.value)} />
             {links.length > 0 && (
-              <Switcher label="Formats" value={format} onChange={setFormat} items={[{ value: "all", label: `All (${links.length})` }, ...present.map(([ext, n]) => ({ value: ext, label: `${ext.toUpperCase()} (${n})` }))]} />
+              <div className={g.switcherWrap}>
+                <Switcher label="Formats" value={format} onChange={setFormat} items={[{ value: "all", label: `All (${links.length})` }, ...present.map(([ext, n]) => ({ value: ext, label: `${ext.toUpperCase()} (${n})` }))]} />
+              </div>
+            )}
+            {isMobile && shown.length > 0 && (
+              <V2Button
+                look="subtle"
+                onClick={() => {
+                  const next = new Set(picked);
+                  shown.forEach((l) => (allChecked === true ? next.delete(l.url) : next.add(l.url)));
+                  setPicked(next);
+                }}
+              >
+                {allChecked === true ? "Select none" : "Select all"}
+              </V2Button>
             )}
           </div>
 
           <div className={g.tableArea}>
             {links.length === 0 ? (
               busy === "grab" ? <Spinner size="small" style={{ marginTop: 24 }} /> : <div className={g.none}>This page doesn't link to any files.</div>
+            ) : isMobile ? (
+              shown.length === 0 ? (
+                <div className={g.none}>No files match the filter.</div>
+              ) : (
+                <div className={g.mobileList} role="list" aria-label="Files found">
+                  {shown.map((l, i) => {
+                    const isPicked = picked.has(l.url);
+                    return (
+                      <div
+                        key={l.url}
+                        data-testid="mobile-grab-card"
+                        role="listitem"
+                        className={mergeClasses(g.mobileCard, isPicked && g.mobileCardOn)}
+                        onClick={() => toggle(l.url)}
+                      >
+                        <span
+                          className={g.mobileCheckHit}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!(e.target as HTMLElement).closest("button")) toggle(l.url);
+                          }}
+                        >
+                          <Checkbox className={g.check} checked={isPicked} aria-label={l.name} onChange={() => toggle(l.url)} />
+                        </span>
+                        <Thumb link={l} isMobile onOpen={() => setPreview(i)} />
+                        <div className={g.mobileCardBody}>
+                          <span className={g.mobileCardName}>{l.name}</span>
+                          <span className={g.mobileCardMeta}>
+                            {[formatName(l), l.size ? formatBytes(l.size) : "Unknown", hostOf(l.url)].filter(Boolean).join(" · ")}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
             ) : (
               <V2Table
                 label="Files found"
@@ -700,11 +818,11 @@ export function GrabberPage({
           </div>
 
           {links.length > 0 && (
-            <div className={g.footer} data-page-footer>
+            <div className={mergeClasses(g.footer, isMobile && g.footerMobile)} data-page-footer>
               <span className={g.count}>
                 {links.length} files · {pickedAll.length} picked
               </span>
-              <Grow />
+              {!isMobile && <Grow />}
               <Field
                 className={g.saveTo}
                 contentBefore={<I.Folder size={14} />}
@@ -722,7 +840,7 @@ export function GrabberPage({
               >
                 Browse
               </V2Button>
-              <V2Button look="primary" icon={<I.Download size={14} />} disabled={pickedAll.length === 0} onClick={() => download(pickedAll)}>
+              <V2Button look="primary" style={isMobile ? { flex: "1 1 100%" } : undefined} icon={<I.Download size={14} />} disabled={pickedAll.length === 0} onClick={() => download(pickedAll)}>
                 Download {pickedAll.length || ""}
               </V2Button>
             </div>
@@ -733,19 +851,19 @@ export function GrabberPage({
       {bigPage && shot?.src && (
         // Figma 175023-7143: page picture viewer, a centered dialog.
         <DialogRoot open onOpenChange={(o) => !o && setBigPage(false)}>
-          <DialogShell className={mergeClasses(g.viewer, "sm:max-w-none")} aria-label="Page picture" showCloseButton={false}>
+          <DialogShell className={mergeClasses(g.viewer, isMobile && g.viewerMobile, "sm:max-w-none")} aria-label="Page picture" showCloseButton={false}>
             <div className={g.overlayHead}>
               <span className={g.overlayTitle}>Page picture · {site.replace(/^www\./, "")}</span>
-              <span className={g.siteLine}>Scroll to see the whole page</span>
+              {!isMobile && <span className={g.siteLine}>Scroll to see the whole page</span>}
               <Grow />
               <V2Button look="icon" label="Close" icon={<I.Close size={16} />} onClick={() => setBigPage(false)} />
             </div>
-            <div className={g.overlayBody}>
+            <div className={mergeClasses(g.overlayBody, isMobile && g.overlayBodyMobile)}>
               <img className={g.overlayImg} src={shot.src} alt={`Picture of ${site}`} />
             </div>
             {/* Owner's decision 7 (2026-11-28, Figma 92:20704): the saves in the grey footer band like every dialog,
                 Close on the left; Save as HTML too (v1.8 test #72). */}
-            <div className={g.viewerFoot}>
+            <div className={mergeClasses(g.viewerFoot, isMobile && g.viewerFootMobile)}>
               <V2Button look="subtle" onClick={() => setBigPage(false)}>
                 Close
               </V2Button>

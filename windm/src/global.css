@@ -1,3 +1,12 @@
+html, body, #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+:root {
+  --windm-bottom-nav-h: 0px;
+}
+
 /* Thin, minimal scrollbars in the WinUI style (thumb = ControlStrongFillColorDefault, no arrows). */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -90,3 +99,111 @@ input, textarea, [contenteditable="true"], .selectable { -webkit-user-select: te
    around the box, not around each part. */
 :root:not(.dark) [data-speedbox] :is(.fui-SpinButton, [data-slot="select-trigger"]) { box-shadow: none; }
 :root:not(.dark) [data-speedbox] { box-shadow: inset 0 0 0 1px var(--v2-fieldLine); }
+
+/* Mobile & narrow viewport rules — strictly scoped to :root[data-mobile="true"] and @media (max-width: 767px)
+   so 1280px+ desktop windows (including desktop 2-in-1 touchscreens) remain completely untouched. */
+:root[data-mobile="true"] {
+  --windm-bottom-nav-h: calc(60px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 767px) {
+  :root {
+    --windm-bottom-nav-h: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+:root[data-keyboard-open="true"] {
+  --windm-bottom-nav-h: 0px;
+}
+
+:root[data-mobile="true"],
+:root[data-mobile="true"] body,
+:root[data-mobile="true"] #root {
+  overscroll-behavior: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-mobile="true"] [data-mobile-touch] {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+:root[data-mobile="true"] :is(button.fui-Button, a.fui-Button)[data-mobile-btn],
+:root[data-mobile="true"] :is(button.fui-Button, a.fui-Button):not([role="tab"], [data-compact]),
+:root[data-mobile="true"] [data-mobile-shell] :is(button.fui-Button, a.fui-Button):not([role="tab"], [data-compact]) {
+  min-height: 40px;
+  height: auto;
+  min-width: 40px;
+  max-width: none;
+}
+
+:root[data-mobile="true"] [role="tablist"] {
+  height: auto;
+  min-height: 40px;
+}
+
+:root[data-mobile="true"] button.fui-Button[role="tab"] {
+  min-height: 36px;
+  height: 36px;
+}
+
+:root[data-mobile="true"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]) {
+  min-height: 40px;
+}
+
+:root[data-mobile="true"] :is([data-slot="button"]:not([data-compact]), [data-slot="dialog-close"]) {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+:root[data-mobile="true"] :is(.fui-Input, .fui-SpinButton, [data-slot="select-trigger"]):not([data-compact]) {
+  min-height: 40px;
+  height: auto;
+}
+
+@media (max-width: 767px) {
+  html,
+  body,
+  #root {
+    overscroll-behavior: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [data-mobile-touch] {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  :is(button.fui-Button, a.fui-Button)[data-mobile-btn],
+  :is(button.fui-Button, a.fui-Button):not([role="tab"], [data-compact]),
+  [data-mobile-shell] :is(button.fui-Button, a.fui-Button):not([role="tab"], [data-compact]) {
+    min-height: 40px;
+    height: auto;
+    min-width: 40px;
+    max-width: none;
+  }
+
+  [role="tablist"] {
+    height: auto;
+    min-height: 40px;
+  }
+
+  button.fui-Button[role="tab"] {
+    min-height: 36px;
+    height: 36px;
+  }
+
+  :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]) {
+    min-height: 40px;
+  }
+
+  :is([data-slot="button"]:not([data-compact]), [data-slot="dialog-close"]) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  :is(.fui-Input, .fui-SpinButton, [data-slot="select-trigger"]):not([data-compact]) {
+    min-height: 40px;
+    height: auto;
+  }
+}

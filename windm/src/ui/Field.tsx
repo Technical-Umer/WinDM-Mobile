@@ -8,11 +8,20 @@ import { cn } from "@/lib/utils";
 import { FROST } from "./frost";
 import { c, size } from "../theme";
 import { I, selectChevron } from "../icons";
+import { useIsMobile } from "../responsive";
+
+function useMobileField(): boolean {
+  const isMobile = useIsMobile();
+  const isSmallWin = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
+  return isMobile && !isSmallWin;
+}
 
 const useStyles = makeStyles({
   field: {
     height: size.control,
     minHeight: size.control,
+    maxWidth: "100%",
+    boxSizing: "border-box",
     borderRadius: size.radius,
     backgroundColor: c.field,
     border: "none",
@@ -26,6 +35,7 @@ const useStyles = makeStyles({
     ":hover": { backgroundColor: c.hover },
     ":focus-within": { backgroundColor: c.field },
   },
+  fieldMobile: { minHeight: "40px", height: "auto" },
   icon: { display: "flex", color: c.text3 },
   // The arrows' own 24 px buttons already leave room: the field ends 3 px after them, so the arrows sit as far
   // from the right edge as the number from the left (owner, FEEDBACK #51).
@@ -34,11 +44,13 @@ const useStyles = makeStyles({
   // edge like the text on the left, FEEDBACK #51).
   select: { paddingInlineEnd: 0 },
   // Time field: "16 : 15" with the arrows at the right (owner's Settings Figma).
-  time: { display: "inline-flex", alignItems: "center", columnGap: "2px", width: "120px", boxSizing: "border-box", paddingInlineEnd: "6px", color: c.text, cursor: "default" },
+  time: { display: "inline-flex", alignItems: "center", columnGap: "2px", width: "120px", maxWidth: "100%", boxSizing: "border-box", paddingInlineEnd: "6px", color: c.text, cursor: "default" },
+  timeMobile: { width: "132px", minHeight: "40px", height: "40px" },
   timeAp: { width: "24px", marginLeft: "4px", caretColor: "transparent", cursor: "default" },
   // Time picker columns (Windows 11 time picker look: hour · minute · AM/PM), rows 28 px like the drop-down's items.
   timeCol: { height: "196px", width: "52px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "2px", padding: "0 2px", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   timeItem: { flexShrink: 0, height: "28px", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px", color: c.text, cursor: "default", fontVariantNumeric: "tabular-nums", ":hover": { backgroundColor: c.hover } },
+  timeItemMobile: { height: "36px" },
   timeItemOn: { backgroundColor: "var(--windm-accent)", color: "var(--windm-accent-text)", ":hover": { backgroundColor: "var(--windm-accent)" } },
   timePart: { width: "20px", border: "none", outline: "none", background: "transparent", color: "inherit", font: "inherit", fontSize: "13px", lineHeight: "18px", textAlign: "center", padding: 0, borderRadius: "4px", ":focus": { backgroundColor: c.hover } },
   timeColon: { color: c.text2, padding: "0 1px" },
@@ -47,7 +59,8 @@ const useStyles = makeStyles({
   arrowUp: { top: 0 },
   arrowDown: { bottom: 0 },
   // Color field: swatch 16 px (4 px corners, white 15 % line), hex, UnfoldMore.
-  color: { display: "inline-flex", alignItems: "center", width: "200px", boxSizing: "border-box", paddingInline: "6px 8px", color: c.text },
+  color: { display: "inline-flex", alignItems: "center", width: "200px", maxWidth: "100%", boxSizing: "border-box", paddingInline: "6px 8px", color: c.text },
+  colorMobile: { width: "100%", minHeight: "40px", height: "40px" },
   swatch: { width: "16px", height: "16px", borderRadius: "4px", border: "1px solid rgba(255, 255, 255, 0.15)", padding: 0, flexShrink: 0, cursor: "pointer" },
   hiddenPicker: { position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" },
   hex: { flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: "inherit", font: "inherit", fontSize: "13px", lineHeight: "18px", padding: 0 },
@@ -83,6 +96,7 @@ export function LabelledField({
   className?: string;
 }) {
   const s = useStyles();
+  const mobile = useMobileField();
   const [text, setText] = useState(value == null ? "" : String(value));
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -105,7 +119,7 @@ export function LabelledField({
   return (
     <Input
       appearance="filled-lighter"
-      className={mergeClasses(s.field, s.labelled, className)}
+      className={mergeClasses(s.field, mobile && s.fieldMobile, s.labelled, className)}
       aria-label={label}
       inputMode="decimal"
       value={text}
@@ -129,19 +143,23 @@ export function LabelledField({
 
 export function Field({ search, className, ...p }: InputProps & { search?: boolean }) {
   const s = useStyles();
+  const mobile = useMobileField();
+  const compact = "data-compact" in p && (p as Record<string, unknown>)["data-compact"] !== undefined;
   return (
     <Input
       {...p}
       appearance="filled-lighter"
       contentBefore={search ? <span className={s.icon}><I.Search size={14} /></span> : p.contentBefore}
-      className={mergeClasses(s.field, className)}
+      className={mergeClasses(s.field, mobile && !compact && s.fieldMobile, className)}
     />
   );
 }
 
 export function NumberField({ className, ...p }: SpinButtonProps) {
   const s = useStyles();
-  return <SpinButton {...p} appearance="filled-lighter" className={mergeClasses(s.field, s.number, className)} />;
+  const mobile = useMobileField();
+  const compact = "data-compact" in p && (p as Record<string, unknown>)["data-compact"] !== undefined;
+  return <SpinButton {...p} appearance="filled-lighter" className={mergeClasses(s.field, mobile && !compact && s.fieldMobile, s.number, className)} />;
 }
 
 const SELECT_LOOK =
@@ -181,6 +199,7 @@ export function Select({
   /** Fluent's listbox slot: no longer used. */
   listbox?: unknown;
 }) {
+  const mobile = useMobileField();
   const options = Children.toArray(children).filter(isValidElement) as ReactElement<{ value: string; text?: string; children?: ReactNode; disabled?: boolean }>[];
   const picked = selectedOptions?.[0];
   return (
@@ -195,10 +214,10 @@ export function Select({
       {/* One field look (owner, v1.9.9 test #5; Figma "Drop-down"): filled like the text / number / time fields, no
           border, 8 px corners, 13 px text, padding 10 / 8, chevron in secondary text. Measured before: 6 px corners,
           a 0.8 px border, 14 px text and Animate UI's input/30 fill. */}
-      <SelectTrigger size="sm" icon={chevron === "down" ? selectChevron : undefined} className={cn(SELECT_LOOK, className)} style={style} aria-label={ariaLabel} data-cuelume-select="" data-cuelume-emphasis="subtle">
+      <SelectTrigger size="sm" icon={chevron === "down" ? selectChevron : undefined} className={cn(SELECT_LOOK, "max-w-full", mobile && "min-h-10 h-10", className)} style={style} aria-label={ariaLabel} data-cuelume-select="" data-cuelume-emphasis="subtle">
         <SelectValue placeholder={placeholder}>{value}</SelectValue>
       </SelectTrigger>
-      <SelectContent position="popper" className={cn("max-h-80", FROST)}>
+      <SelectContent position="popper" collisionPadding={8} className={cn("max-h-80 max-w-[calc(100vw-16px)]", FROST)}>
         {options.map((o) => (
           <SelectItem key={o.props.value} value={o.props.value} disabled={o.props.disabled} data-cuelume-select="" data-cuelume-emphasis="subtle">
             {o.props.children}
@@ -224,6 +243,7 @@ export function time12(hhmm: string) {
  * AM/PM, like the Windows 11 time picker, owner's pick); a click on a value sets it at once. Value "HH:MM", 24-hour. */
 export function TimeField({ value, onChange, label }: { value: string; onChange: (hhmm: string) => void; label?: string }) {
   const s = useStyles();
+  const mobile = useMobileField();
   const [h0, m0] = value.split(":").map((n) => parseInt(n, 10));
   const h = Number.isFinite(h0) ? ((h0 % 24) + 24) % 24 : 0;
   const m = Number.isFinite(m0) ? ((m0 % 60) + 60) % 60 : 0;
@@ -279,7 +299,7 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
-        <span className={mergeClasses(s.field, s.time)} role="group" aria-label={label} onClick={() => setOpen(true)}>
+        <span className={mergeClasses(s.field, s.time, mobile && s.timeMobile)} role="group" aria-label={label} onClick={() => setOpen(true)}>
           {box("h")}
           <span className={s.timeColon}>:</span>
           {box("m")}
@@ -310,7 +330,8 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
       </PopoverAnchor>
       <PopoverContent
         align="start"
-        className={cn("w-auto flex-row gap-0 p-1", FROST)}
+        collisionPadding={8}
+        className={cn("w-auto max-w-[calc(100vw-16px)] flex-row gap-0 p-1", FROST)}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         aria-label={`${label ?? "Time"} picker`}
@@ -326,6 +347,7 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
 /** One column of the time picker: a scrolling list, the picked value scrolled to the middle when it opens. */
 function TimeColumn({ label, items, picked, show, onPick }: { label: string; items: number[]; picked: number; show: (v: number) => string; onPick: (v: number) => void }) {
   const s = useStyles();
+  const mobile = useMobileField();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = ref.current;
@@ -337,7 +359,7 @@ function TimeColumn({ label, items, picked, show, onPick }: { label: string; ite
   return (
     <div ref={ref} className={s.timeCol} role="listbox" aria-label={label}>
       {items.map((v) => (
-        <div key={v} role="option" aria-selected={v === picked} className={mergeClasses(s.timeItem, v === picked && s.timeItemOn)} onClick={() => onPick(v)} data-cuelume-select="" data-cuelume-emphasis="subtle">
+        <div key={v} role="option" aria-selected={v === picked} className={mergeClasses(s.timeItem, mobile && s.timeItemMobile, v === picked && s.timeItemOn)} onClick={() => onPick(v)} data-cuelume-select="" data-cuelume-emphasis="subtle">
           {show(v)}
         </div>
       ))}
@@ -361,6 +383,7 @@ function Arrows({ onUp, onDown }: { onUp: () => void; onDown: () => void }) {
  * typed (saved when it's a full #RRGGBB). */
 export function ColorField({ value, onChange, label, className }: { value: string; onChange: (hex: string) => void; label: string; className?: string }) {
   const s = useStyles();
+  const mobile = useMobileField();
   const [text, setText] = useState(value.toUpperCase());
   useEffect(() => setText(value.toUpperCase()), [value]);
   const pickRef = useRef<HTMLInputElement>(null);
@@ -370,7 +393,7 @@ export function ColorField({ value, onChange, label, className }: { value: strin
     else setText(value.toUpperCase());
   };
   return (
-    <span className={mergeClasses(s.field, s.color, className)}>
+    <span className={mergeClasses(s.field, s.color, mobile && s.colorMobile, className)}>
       <button type="button" aria-label={`Pick ${label.toLowerCase()} color`} className={s.swatch} style={{ backgroundColor: value }} onClick={() => pickRef.current?.click()} />
       <input ref={pickRef} type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className={s.hiddenPicker} tabIndex={-1} aria-hidden />
       <input

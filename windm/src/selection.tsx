@@ -30,7 +30,7 @@ function counts(tasks: Task[], key: (t: Task) => string): [string, string][] {
   return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, String(n)]);
 }
 
-export function SelectionPanel({ tasks: picked }: { tasks: Task[] }) {
+export function SelectionPanel({ tasks: picked, sheet }: { tasks: Task[]; sheet?: boolean }) {
   const tasks = useLiveTasks(picked); // progress from the task store (M6 part 2)
   const known = tasks.filter((t) => t.total);
   const total = known.reduce((n, t) => n + (t.total ?? 0), 0);
@@ -47,5 +47,5 @@ export function SelectionPanel({ tasks: picked }: { tasks: Task[] }) {
     { title: "Type", rows: counts(tasks, (t) => TYPE[t.category] ?? "Other") },
     { title: "Status", rows: counts(tasks, (t) => STATUS[t.status] ?? t.status) },
   ];
-  return <InfoPanel motionKey="selection" icon={<I.All size={20} />} title={`${tasks.length} items selected`} groups={groups} noFold />;
+  return <InfoPanel motionKey="selection" icon={<I.All size={20} />} title={`${tasks.length} items selected`} groups={groups} noFold sheet={sheet} />;
 }

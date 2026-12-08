@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { api, formatBytes, SpeedStats } from "./api";
 import { c, frost } from "./theme";
 import { I } from "./icons";
+import { useIsMobile } from "./responsive";
 
 const COLLAPSED = { w: 104, h: 28 };
 // Owner's Figma "Speed pop-up" (44-14658, v1.9.9 test #6): 40 px header, a 120 px chart, three blocks of 22 px rows
@@ -43,10 +44,26 @@ const useStyles = makeStyles({
   fill: { backgroundColor: c.button },
   frost: { ...frost, boxShadow: "none" },
   shadow: { position: "absolute", top: 0, right: 0, width: `${EXPANDED.w}px`, height: `${EXPANDED.h}px`, borderRadius: "12px", boxShadow: tokens.shadow28, pointerEvents: "none", zIndex: 999 },
-  content: { position: "absolute", inset: 0, overflow: "hidden", willChange: "clip-path", pointerEvents: "auto" },
-  head: { display: "flex", alignItems: "center", gap: "6px", height: `${COLLAPSED.h - 2}px`, padding: "0 10px", justifyContent: "center", whiteSpace: "nowrap" },
+  content: { position: "absolute", inset: 0, overflow: "hidden", willChange: "clip-path", pointerEvents: "auto", display: "flex", flexDirection: "column" },
+  head: { display: "flex", alignItems: "center", gap: "6px", height: `${COLLAPSED.h - 2}px`, padding: "0 10px", justifyContent: "center", whiteSpace: "nowrap", flexShrink: 0 },
   headOpen: { justifyContent: "flex-start", height: "40px", padding: "0 12px", fontSize: "13px", lineHeight: "18px", fontWeight: tokens.fontWeightSemibold },
-  body: { padding: "0 12px 12px", width: `${EXPANDED.w}px`, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px" },
+  closeBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "32px",
+    height: "32px",
+    marginLeft: "4px",
+    marginRight: "-4px",
+    border: "none",
+    borderRadius: "6px",
+    backgroundColor: "transparent",
+    color: c.text2,
+    cursor: "pointer",
+    flexShrink: 0,
+    ":hover": { backgroundColor: c.hover, color: c.text },
+  },
+  body: { padding: "0 12px 12px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", flex: 1, minHeight: 0, overflowY: "auto" },
   legend: { display: "flex", gap: "12px", alignItems: "center", marginLeft: "auto", fontWeight: tokens.fontWeightRegular, fontSize: "12px", color: c.text2 },
   swatch: { display: "inline-block", width: "10px", height: "2px", borderRadius: "1px", marginRight: "5px", verticalAlign: "middle" },
   chart: { borderRadius: "8px", backgroundColor: c.button, overflow: "hidden" },
@@ -114,11 +131,19 @@ function Chart({ stats }: { stats: SpeedStats }) {
   );
 }
 
-export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps, compact }: { speed: number; upSpeed?: number; showUp?: boolean; limitKbps: number; compact?: boolean }) {
+export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps, compact, platform }: { speed: number; upSpeed?: number; showUp?: boolean; limitKbps: number; compact?: boolean; platform?: string }) {
   const s = useStyles();
+  const isMobile = useIsMobile(platform);
+  const slotRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [stats, setStats] = useState<SpeedStats | null>(null);
+  const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const enter = () => {
     window.clearTimeout(timer.current);
     if (!stats) api.speedStats().then(setStats).catch(() => {}); // ready by the time it opens
@@ -128,6 +153,21 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOpen(false), 200);
   };
+  useEffect(() => {
+    if (!isMobile || !open) return;
+    const onDown = (e: PointerEvent) => {
+      if (slotRef.current && !slotRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [isMobile, open]);
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -141,17 +181,29 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
   }, [open]);
 
   // Wider while a torrent downloads or seeds, so both speeds fit (FEEDBACK #36; v1.9.9 test #6).
-  const w = compact ? 36 : showUp ? 184 : COLLAPSED.w;
+  const expW = isMobile ? Math.min(EXPANDED.w, Math.max(240, vp.w - 16)) : EXPANDED.w;
+  const expH = isMobile ? Math.min(EXPANDED.h, Math.max(220, vp.h - 68)) : EXPANDED.h;
+  const collapsedH = isMobile && compact ? 40 : COLLAPSED.h;
+  const w = compact ? (isMobile ? 40 : 36) : showUp ? 184 : COLLAPSED.w;
   const drive = stats?.downloadDir.match(/^[A-Za-z]:\\/)?.[0] ?? stats?.downloadDir;
-  const closedClip = `inset(0px 0px ${EXPANDED.h - COLLAPSED.h}px ${EXPANDED.w - w}px round 8px)`;
+  const closedClip = `inset(0px 0px ${expH - collapsedH}px ${expW - w}px round 8px)`;
   const openClip = "inset(0px 0px 0px 0px round 12px)";
   const clip = { clipPath: open ? openClip : closedClip };
   const clipMove = open ? OPEN : CLOSE;
+  const narrowGrid = expW < 368 ? { gridTemplateColumns: "1fr 72px 72px", columnGap: "10px" } : undefined;
   return (
-    <div className={s.slot} style={{ width: w }} onMouseEnter={enter} onMouseLeave={leave} title={compact ? sp(speed) + (showUp ? ` · up ${sp(upSpeed)}` : "") : undefined}>
+    <div
+      ref={slotRef}
+      className={s.slot}
+      data-mobile-touch={isMobile && compact ? "" : undefined}
+      style={{ width: w, height: collapsedH }}
+      onMouseEnter={isMobile ? undefined : enter}
+      onMouseLeave={isMobile ? undefined : leave}
+      title={compact ? sp(speed) + (showUp ? ` · up ${sp(upSpeed)}` : "") : undefined}
+    >
       {/* The shadow can't sit on the clipped box (the clip would cut it): it fades in once the box is nearly open. */}
-      <motion.div className={s.shadow} initial={false} animate={{ opacity: open ? 1 : 0 }} transition={open ? { delay: 0.14, duration: 0.16 } : { duration: 0.06 }} />
-      <div className={s.card} role="group" aria-label="Download speed">
+      <motion.div className={s.shadow} style={{ width: expW, height: expH }} initial={false} animate={{ opacity: open ? 1 : 0 }} transition={open ? { delay: 0.14, duration: 0.16 } : { duration: 0.06 }} />
+      <div className={s.card} style={{ width: expW, height: expH }} role="group" aria-label="Download speed">
         <motion.div className={mergeClasses(s.layer, s.fill)} initial={false} style={{ clipPath: closedClip }} animate={{ opacity: open ? 0 : 1, ...clip }} transition={{ opacity: { duration: 0.12 }, clipPath: clipMove }} />
         {/* Hidden (not only transparent) once closed, so its large background blur isn't redrawn under the title bar. */}
         <motion.div
@@ -161,7 +213,32 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
           transition={{ duration: open ? 0.12 : 0.18, clipPath: clipMove }}
         />
         <motion.div className={s.content} initial={false} style={{ clipPath: closedClip }} animate={clip} transition={clipMove}>
-        <div className={mergeClasses(s.head, open && s.headOpen)} style={open ? undefined : { marginLeft: EXPANDED.w - w, marginTop: 1, width: w, boxSizing: "border-box" }}>
+        <div
+          className={mergeClasses(s.head, open && s.headOpen)}
+          style={
+            open
+              ? { cursor: isMobile ? "pointer" : undefined }
+              : {
+                  marginLeft: expW - w,
+                  marginTop: isMobile && compact ? 0 : 1,
+                  width: w,
+                  height: isMobile && compact ? collapsedH : COLLAPSED.h - 2,
+                  boxSizing: "border-box",
+                  cursor: isMobile ? "pointer" : undefined,
+                }
+          }
+          onClick={
+            isMobile
+              ? (e) => {
+                  e.stopPropagation();
+                  setOpen((o) => !o);
+                }
+              : undefined
+          }
+          role={isMobile ? "button" : undefined}
+          aria-expanded={isMobile ? open : undefined}
+          aria-label={isMobile ? "Toggle speed panel" : undefined}
+        >
           <I.Speed size={16} />
           {(!compact || open) && <span>{sp(speed)}</span>}
           {(!compact || open) && showUp && (
@@ -172,7 +249,7 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
           )}
           <AnimatePresence>
           {open && (
-            <motion.span className={s.legend} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08, duration: 0.18 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+            <motion.span className={s.legend} style={expW < 368 ? { gap: "8px", fontSize: "11px" } : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.08, duration: 0.18 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
               <span>
                 <span className={s.swatch} style={{ background: DOWN }} />
                 Download
@@ -184,6 +261,20 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
             </motion.span>
           )}
           </AnimatePresence>
+          {isMobile && open && (
+            <button
+              type="button"
+              data-compact=""
+              aria-label="Close speed panel"
+              className={s.closeBtn}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+              }}
+            >
+              <I.Close size={14} />
+            </button>
+          )}
         </div>
         <AnimatePresence>
         {open && (
@@ -196,7 +287,7 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
           {stats && (
             <>
               <Chart stats={stats} />
-              <div className={s.grid}>
+              <div className={s.grid} style={narrowGrid}>
                 <span className={s.title}>Speed</span>
                 <span className={s.col}>Download</span>
                 <span className={s.col}>Upload</span>
@@ -210,7 +301,7 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
                 <span className={s.right}>{sp(stats.avgDown)}</span>
                 <span className={s.right}>{sp(stats.avgUp)}</span>
               </div>
-              <div className={s.grid}>
+              <div className={s.grid} style={narrowGrid}>
                 <span className={s.title} style={{ gridColumn: "1 / -1" }}>Data used</span>
                 <span className={s.label}>Today</span>
                 <span className={s.right}>{formatBytes(stats.todayDown)}</span>

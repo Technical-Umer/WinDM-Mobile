@@ -14,18 +14,24 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, formatBytes, SavedGif, Task, windmPath } from "./api";
 import { notify } from "./ui/Toast";
 import { PreviewDialog } from "./grabber";
+import { Checkbox } from "./ui/Toggles";
+import { useIsMobile } from "./responsive";
 
 // Figma 175019-7448 (GIFs & stickers); values in docs/plans/phase-6.md.
 const useStyles = makeStyles({
   page: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 },
   secondary: { color: c.text3 },
-  toolbar: { display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px 6px", flexShrink: 0, flexWrap: "wrap" },
-  filter: { width: "220px" },
+  toolbar: { display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px 6px", flexShrink: 0, flexWrap: "wrap", minWidth: 0 },
+  toolbarMobile: { padding: "8px 12px 6px", gap: "8px" },
+  filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
   note: { flexShrink: 0, margin: "0 16px 6px" },
   scroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden" },
-  grid: { position: "relative", display: "flex", flexWrap: "wrap", gap: "12px", padding: "6px 16px 16px", userSelect: "none" },
+  grid: { position: "relative", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(144px, 1fr))", gap: "12px", padding: "6px 16px 16px", userSelect: "none" },
+  gridMobile: { gap: "10px", padding: "6px 12px 16px" },
   card: {
-    width: "150px",
+    position: "relative",
+    width: "100%",
+    minWidth: 0,
     boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
@@ -39,6 +45,7 @@ const useStyles = makeStyles({
   },
   // Picked tiles look like picked table rows: white 9 %, no outline (owner, v1.8 test #77).
   cardOn: { backgroundColor: c.selected, ":hover": { backgroundColor: c.selected } },
+  pickMobile: { position: "absolute", top: 0, left: 0, zIndex: 1, minWidth: "40px", minHeight: "40px", display: "flex", alignItems: "center", justifyContent: "center" },
   // Drag-select box (like File Explorer).
   band: { position: "absolute", backgroundColor: `color-mix(in srgb, ${c.text} 8%, transparent)`, border: `1px solid color-mix(in srgb, ${c.text} 30%, transparent)`, pointerEvents: "none", zIndex: 1 }, // see-through, like ui/Table.tsx
   media: { position: "relative", height: "110px", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: c.field, overflow: "hidden" },
@@ -88,8 +95,10 @@ function Media({ gif, children }: { gif: SavedGif; children?: React.ReactNode })
   );
 }
 
-export function GifsPage({ tasks, downloadDir }: { tasks: Task[]; downloadDir: string }) {
+export function GifsPage({ tasks, downloadDir, isMobile: propMobile }: { tasks: Task[]; downloadDir: string; isMobile?: boolean }) {
   const s = useStyles();
+  const viewportMobile = useIsMobile();
+  const isMobile = propMobile ?? viewportMobile;
   const [query, setQuery] = useState("");
   const [gifs, setGifs] = useState<SavedGif[] | null>(null);
   const [limit, setLimit] = useState(60);
@@ -147,6 +156,7 @@ export function GifsPage({ tasks, downloadDir }: { tasks: Task[]; downloadDir: s
     }
   };
   const startBand = (e: React.MouseEvent) => {
+    if (isMobile) return;
     const grid = gridRef.current;
     if (e.button !== 0 || !grid || (e.target as HTMLElement).closest("[data-gif]")) return;
     e.preventDefault();
@@ -180,9 +190,15 @@ export function GifsPage({ tasks, downloadDir }: { tasks: Task[]; downloadDir: s
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
+  const togglePick = (path: string) => {
+    const next = new Set(picked);
+    if (!next.delete(path)) next.add(path);
+    anchor.current = path;
+    setPicked(next);
+  };
   return (
     <div className={s.page}>
-      <div className={s.toolbar}>
+      <div className={mergeClasses(s.toolbar, isMobile && s.toolbarMobile)}>
         <Field className={s.filter} contentBefore={<I.Filter size={14} />} value={query} placeholder="Filter by name" aria-label="Filter by name" onChange={(_, d) => setQuery(d.value)} />
         <Grow />
         <V2Button look="icon" label="Open folder" icon={<I.Folder size={16} />} onClick={() => api.openFolder(root)} />
@@ -212,7 +228,7 @@ export function GifsPage({ tasks, downloadDir }: { tasks: Task[]; downloadDir: s
           </div>
         ) : (
           <>
-            <div className={s.grid} ref={gridRef} onMouseDown={startBand}>
+            <div className={mergeClasses(s.grid, isMobile && s.gridMobile)} ref={gridRef} onMouseDown={startBand}>
               {band && <div className={s.band} style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}
               {visible.map((g, i) => (
                 <div
@@ -235,7 +251,19 @@ export function GifsPage({ tasks, downloadDir }: { tasks: Task[]; downloadDir: s
                   }}
                   title={g.name}
                 >
-                  <Media gif={g} />
+                  <Media gif={g}>
+                    {isMobile && (
+                      <span
+                        className={s.pickMobile}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!(e.target as HTMLElement).closest("button")) togglePick(g.path);
+                        }}
+                      >
+                        <Checkbox checked={picked.has(g.path)} aria-label={`Pick ${g.name}`} onChange={() => togglePick(g.path)} />
+                      </span>
+                    )}
+                  </Media>
                   <div className={s.meta}>
                     <div className={s.text}>
                       <span className={s.name}>{g.name}</span>

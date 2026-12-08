@@ -135,7 +135,15 @@ body {
   background-color: var(--windm-smoke);
 }
 
-/* Toasts stand above a page's footer band (Site grabber's "Download N"), not on it (owner, 2026-11-29). */
+/* Toasts stand above mobile bottom navigation and any page footer band (Site grabber's "Download N"), not on them. */
+:root[data-mobile="true"] [data-slot="toast-viewport"] {
+  bottom: calc(16px + var(--windm-bottom-nav-h, 0px));
+}
+@media (max-width: 767px) {
+  [data-slot="toast-viewport"] {
+    bottom: calc(16px + var(--windm-bottom-nav-h, 0px));
+  }
+}
 body:has([data-page-footer]) [data-slot="toast-viewport"] {
-  bottom: 72px;
+  bottom: calc(72px + var(--windm-bottom-nav-h, 0px));
 }

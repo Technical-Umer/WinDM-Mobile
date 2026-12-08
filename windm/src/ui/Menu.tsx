@@ -10,6 +10,7 @@ import * as DM from "@/components/animate-ui/ui/dropdown-menu";
 import * as CM from "@/components/animate-ui/ui/context-menu";
 import { cn } from "@/lib/utils";
 import { FROST } from "./frost";
+import { useIsMobile } from "../responsive";
 
 type Kind = "dropdown" | "context";
 type Checked = Record<string, string[]>;
@@ -29,7 +30,7 @@ const MenuCtx = createContext<Ctx>({ kind: "dropdown", inContent: false, sub: fa
 // No scroll bar on menus (owner, 2026-11-28, and FEEDBACK #158): Animate UI's hover highlight slides out toward a
 // submenu for ~300 ms, the list overflowed for that moment and a scroll bar flashed. A long list still scrolls with
 // the wheel in a very small window.
-const CONTENT = `w-auto min-w-56 ${FROST} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`;
+const CONTENT = `w-auto min-w-56 max-w-[calc(100vw-16px)] ${FROST} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`;
 
 export function Menu({
   children,
@@ -74,12 +75,13 @@ export function Menu({
 
 export function MenuTrigger({ children }: { children: ReactElement; disableButtonEnhancement?: boolean }) {
   const ctx = useContext(MenuCtx);
+  const isMobile = useIsMobile();
   if (ctx.sub) {
     // Fluent's submenu trigger is a MenuItem: draw its icon and text as Animate UI's sub trigger.
     const p = (isValidElement(children) ? children.props : {}) as { icon?: ReactNode; children?: ReactNode };
     const SubTrigger = ctx.kind === "context" ? CM.ContextMenuSubTrigger : DM.DropdownMenuSubTrigger;
     return (
-      <SubTrigger className="gap-2 px-2 py-1.5" data-cuelume-select="" data-cuelume-emphasis="subtle">
+      <SubTrigger className={cn("gap-2 px-2 py-1.5", isMobile && "min-h-10")} data-cuelume-select="" data-cuelume-emphasis="subtle">
         {p.icon && <ItemIcon>{p.icon}</ItemIcon>}
         <span className="flex-1">{p.children}</span>
       </SubTrigger>
@@ -94,7 +96,7 @@ export function MenuSurface({ children, className, style }: { children: ReactNod
   const Content =
     ctx.kind === "context" ? (ctx.sub ? CM.ContextMenuSubContent : CM.ContextMenuContent) : ctx.sub ? DM.DropdownMenuSubContent : DM.DropdownMenuContent;
   const content = (
-    <Content className={cn(CONTENT, className)} style={style}>
+    <Content collisionPadding={8} className={cn(CONTENT, className)} style={style}>
       <MenuCtx.Provider value={{ ...ctx, inContent: true, sub: false }}>{children}</MenuCtx.Provider>
     </Content>
   );
@@ -132,10 +134,11 @@ export function MenuItem({
   className?: string;
 }) {
   const ctx = useContext(MenuCtx);
+  const isMobile = useIsMobile();
   const Item = ctx.kind === "context" ? CM.ContextMenuItem : DM.DropdownMenuItem;
   const Shortcut = ctx.kind === "context" ? CM.ContextMenuShortcut : DM.DropdownMenuShortcut;
   return (
-    <Item className={cn("gap-2 px-2 py-1.5", className)} disabled={disabled} onSelect={() => onClick?.()} data-cuelume-select="" data-cuelume-emphasis="subtle">
+    <Item className={cn("gap-2 px-2 py-1.5", isMobile && "min-h-10", className)} disabled={disabled} onSelect={() => onClick?.()} data-cuelume-select="" data-cuelume-emphasis="subtle">
       {icon && <ItemIcon>{icon}</ItemIcon>}
       <span className="flex-1">{children}</span>
       {secondaryContent && <Shortcut className="pl-6 tracking-normal text-muted-foreground!">{secondaryContent}</Shortcut>}
@@ -146,11 +149,12 @@ export function MenuItem({
 /** A tick item (Fluent MenuItemCheckbox): ticked when `checkedValues[name]` has `value`; the menu stays open. */
 export function MenuItemCheckbox({ name, value, disabled, children }: { name: string; value: string; disabled?: boolean; children?: ReactNode }) {
   const ctx = useContext(MenuCtx);
+  const isMobile = useIsMobile();
   const list = ctx.checked?.[name] ?? [];
   const Item = ctx.kind === "context" ? CM.ContextMenuCheckboxItem : DM.DropdownMenuCheckboxItem;
   return (
     <Item
-      className="px-2 py-1.5"
+      className={cn("px-2 py-1.5", isMobile && "min-h-10")}
       checked={list.includes(value)}
       disabled={disabled}
       onSelect={(e) => e.preventDefault()}
@@ -165,10 +169,11 @@ export function MenuItemCheckbox({ name, value, disabled, children }: { name: st
 /** One choice of several (Fluent MenuItemRadio): picked when `checkedValues[name]` is `[value]`. */
 export function MenuItemRadio({ name, value, disabled, children }: { name: string; value: string; disabled?: boolean; children?: ReactNode }) {
   const ctx = useContext(MenuCtx);
+  const isMobile = useIsMobile();
   const Item = ctx.kind === "context" ? CM.ContextMenuCheckboxItem : DM.DropdownMenuCheckboxItem;
   return (
     <Item
-      className="px-2 py-1.5"
+      className={cn("px-2 py-1.5", isMobile && "min-h-10")}
       checked={(ctx.checked?.[name] ?? [])[0] === value}
       disabled={disabled}
       onCheckedChange={() => ctx.onChecked?.(null, { name, checkedItems: [value] })}
@@ -191,12 +196,20 @@ export function MenuDivider() {
   return ctx.kind === "context" ? <CM.ContextMenuSeparator /> : <DM.DropdownMenuSeparator />;
 }
 
+function clampMenuPos(x: number, y: number, w = 240, h = 48) {
+  if (typeof window === "undefined") return { left: x, top: y };
+  return {
+    left: Math.max(8, Math.min(x, Math.max(8, window.innerWidth - w - 8))),
+    top: Math.max(8, Math.min(y, Math.max(8, window.innerHeight - h - 8))),
+  };
+}
+
 /** A menu at a point (right-click on a row): Animate UI's dropdown menu opened under an empty spot at x, y. */
 export function MenuAt({ x, y, onClose, children, className }: { x: number; y: number; onClose: () => void; children: ReactNode; className?: string }) {
   // A long menu (row menu with "Download window") fit neither above nor below the pointer and got a scroll bar
   // (FEEDBACK #158). Like Windows, move it up until the whole list fits instead, when the window is tall enough.
-  const [top, setTop] = useState(y);
-  useEffect(() => setTop(y), [y]);
+  const [pos, setPos] = useState(() => clampMenuPos(x, y));
+  useEffect(() => setPos(clampMenuPos(x, y)), [x, y]);
   // Only while it opens, once, and only by the pixels it's short: opening and closing a submenu later moved the whole
   // menu to the bottom of the window (owner, v1.9.8 test).
   const fit = useCallback((el: HTMLDivElement | null) => {
@@ -204,12 +217,24 @@ export function MenuAt({ x, y, onClose, children, className }: { x: number; y: n
     const opened = performance.now();
     const ro = new ResizeObserver(() => {
       if (performance.now() - opened > 400) return ro.disconnect();
+      const rect = el.getBoundingClientRect();
       const over = el.scrollHeight - el.clientHeight;
-      if (over <= 1 || el.scrollHeight + 16 > window.innerHeight) return;
-      ro.disconnect();
-      // Below the pointer: move up by what's missing; above it (flipped): move down.
-      const below = el.getBoundingClientRect().top >= y;
-      setTop((t) => Math.max(8, below ? t - over - 4 : t + over + 4));
+      if (over > 1 && el.scrollHeight + 16 <= window.innerHeight) {
+        ro.disconnect();
+        // Below the pointer: move up by what's missing; above it (flipped): move down.
+        const below = rect.top >= y;
+        setPos((p) => ({
+          left: Math.max(8, Math.min(p.left, Math.max(8, window.innerWidth - rect.width - 8))),
+          top: Math.max(8, Math.min(below ? p.top - over - 4 : p.top + over + 4, Math.max(8, window.innerHeight - el.scrollHeight - 8))),
+        }));
+        return;
+      }
+      if (rect.width > 0 && (rect.right > window.innerWidth - 8 || rect.left < 8 || rect.bottom > window.innerHeight - 8 || rect.top < 8)) {
+        setPos((p) => ({
+          left: Math.max(8, Math.min(p.left, Math.max(8, window.innerWidth - rect.width - 8))),
+          top: Math.max(8, Math.min(p.top, Math.max(8, window.innerHeight - rect.height - 8))),
+        }));
+      }
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -217,9 +242,9 @@ export function MenuAt({ x, y, onClose, children, className }: { x: number; y: n
   return (
     <DM.DropdownMenu open onOpenChange={(o) => !o && onClose()} modal={false}>
       <DM.DropdownMenuTrigger asChild>
-        <span aria-hidden style={{ position: "fixed", left: x, top, width: 0, height: 0 }} />
+        <span aria-hidden style={{ position: "fixed", left: pos.left, top: pos.top, width: 0, height: 0 }} />
       </DM.DropdownMenuTrigger>
-      <DM.DropdownMenuContent ref={fit} updatePositionStrategy="always" className={cn(CONTENT, "min-w-60", className)} sideOffset={2}>
+      <DM.DropdownMenuContent ref={fit} collisionPadding={8} updatePositionStrategy="always" className={cn(CONTENT, "min-w-60", className)} sideOffset={2}>
         <MenuCtx.Provider value={{ kind: "dropdown", inContent: true, sub: false }}>{children}</MenuCtx.Provider>
       </DM.DropdownMenuContent>
     </DM.DropdownMenu>

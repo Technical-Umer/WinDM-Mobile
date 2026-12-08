@@ -11,12 +11,16 @@ import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { PageTitle, ScrollGroup } from "./ui/Pane";
 import { Spinner } from "./ui/Spinner";
+import { useIsMobile } from "./responsive";
+import { useNarrower } from "./page";
 
 const ROW = 36;
+const ROW_MOBILE = 44;
 const DEFAULT = "Segoe UI (default)";
 
 const useStyles = makeStyles({
   search: { width: "100%", height: "36px", flexShrink: 0 },
+  searchMobile: { height: "40px" },
   row: {
     position: "absolute",
     left: 0,
@@ -42,6 +46,10 @@ const useStyles = makeStyles({
 
 export function FontPage({ value, onPick, onBack }: { value: string; onPick: (family: string) => void; onBack: () => void }) {
   const s = useStyles();
+  const isMobile = useIsMobile();
+  const narrow = useNarrower(640);
+  const compact = isMobile || narrow;
+  const rowH = compact ? ROW_MOBILE : ROW;
   const [fonts, setFonts] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
   const [top, setTop] = useState(0);
@@ -59,8 +67,8 @@ export function FontPage({ value, onPick, onBack }: { value: string; onPick: (fa
   // "" = Segoe UI, Windows' own font, always first.
   const all = ["", ...(fonts ?? []).filter((f) => !/^segoe ui$/i.test(f))];
   const shown = q ? all.filter((f) => (f || DEFAULT).toLowerCase().includes(q)) : all;
-  const first = Math.max(0, Math.floor(top / ROW) - 4);
-  const last = Math.min(shown.length, Math.ceil((top + height) / ROW) + 4);
+  const first = Math.max(0, Math.floor(top / rowH) - 4);
+  const last = Math.min(shown.length, Math.ceil((top + height) / rowH) + 4);
   const picked = value.trim().toLowerCase();
   // Watch the list's height again whenever it comes back (an empty search removes it).
   useEffect(() => {
@@ -78,7 +86,7 @@ export function FontPage({ value, onPick, onBack }: { value: string; onPick: (fa
       </PageTitle>
       <Field
         search
-        className={s.search}
+        className={mergeClasses(s.search, compact && s.searchMobile)}
         placeholder="Search fonts"
         aria-label="Search fonts"
         value={query}
@@ -94,7 +102,7 @@ export function FontPage({ value, onPick, onBack }: { value: string; onPick: (fa
         <span className={s.note}>No font found</span>
       ) : (
         <ScrollGroup ref={list} label="Fonts" onScroll={() => setTop(list.current?.scrollTop ?? 0)}>
-          <div style={{ height: shown.length * ROW, position: "relative" }}>
+          <div style={{ height: shown.length * rowH, position: "relative" }}>
             {shown.slice(first, last).map((f, i) => {
               const n = first + i;
               const on = f.toLowerCase() === picked;
@@ -105,7 +113,7 @@ export function FontPage({ value, onPick, onBack }: { value: string; onPick: (fa
                   role="option"
                   aria-selected={on}
                   className={mergeClasses(s.row, n === shown.length - 1 && s.last)}
-                  style={{ top: n * ROW, fontFamily: f ? `"${f}", system-ui` : undefined }}
+                  style={{ top: n * rowH, height: rowH, fontFamily: f ? `"${f}", system-ui` : undefined }}
                   onClick={() => onPick(f)}
                 >
                   <span className={s.name}>{f || DEFAULT}</span>

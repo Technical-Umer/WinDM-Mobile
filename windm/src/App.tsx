@@ -39,9 +39,12 @@ import { taskStore, useLiveNumber } from "./taskstore";
 
 import { DownloaderLists, Mode, progressOf, TorrentLists } from "./home";
 import { FileIcon } from "./fileicon";
-import { revealRow, type SearchGroup } from "./search";
+import { revealRow, SearchBox, type SearchGroup } from "./search";
 import { DownloaderHome } from "./downloader";
 import { Brand, Section, Sidebar, SidebarButton, SoundButton } from "./sidebar";
+import { BottomNav } from "./BottomNav";
+import { MobileWindowHost, type MobileModal } from "./MobileWindowHost";
+import { useIsMobile, useKeyboardOpen, useUseInAppWindows } from "./responsive";
 import { cue, startSound } from "./sound";
 import { useTitleButtons } from "./titlebar";
 import { keysOf, pressed, useShortcuts } from "./shortcuts";
@@ -62,7 +65,7 @@ const downSpeed = (ts: Task[]) => ts.filter((t) => t.status === "downloading").r
 const upSpeedOf = (ts: Task[]) => ts.filter((t) => t.kind === "torrent" && (t.status === "downloading" || t.status === "seeding")).reduce((a, t) => a + (t.upSpeed ?? 0), 0);
 // Upload shows in the title bar only while a torrent downloads or seeds (owner, v1.9.9 test #6), even at 0 B/s.
 const torrentsActive = (ts: Task[]) => ts.filter((t) => t.kind === "torrent" && (t.status === "downloading" || t.status === "seeding")).length;
-function LiveSpeedPanel(p: { compact: boolean; limitKbps: number }) {
+function LiveSpeedPanel(p: { compact: boolean; limitKbps: number; platform?: string }) {
   return <SpeedPanel {...p} speed={useLiveNumber(downSpeed)} upSpeed={useLiveNumber(upSpeedOf)} showUp={useLiveNumber(torrentsActive) > 0} />;
 }
 
@@ -76,7 +79,7 @@ const LINK_MIN = 240;
 const useStyles = makeStyles({
   // v1.5 frame (approved mockup): a floating sidebar from top to bottom, then the main column with the title bar
   // (page name, page buttons, speed, window buttons) and the page sitting right on the window (no boxes).
-  shell: { display: "grid", height: "100vh", overflow: "hidden", position: "relative" },
+  shell: { display: "grid", height: "100dvh", overflow: "hidden", position: "relative" },
   sideWrap: { minHeight: 0, display: "flex", flexDirection: "column" },
   // Narrow window: the sidebar opens over the page (owner, FEEDBACK #106), solid in every theme: the Acrylic brush's
   // own FallbackColor, what Windows draws when a flyout can't be see-through. In the see-through theme the blur didn't
@@ -93,7 +96,33 @@ const useStyles = makeStyles({
   },
   // v2 (Figma "Title bar", 52 px): page name, link field + Download (Downloader), panel button, speed, window buttons.
   mainCol: { display: "grid", gridTemplateRows: "52px 1fr", minWidth: 0, minHeight: 0 },
+  mainColMobile: { gridTemplateRows: "auto minmax(0, 1fr)" },
   titleBar: { display: "flex", alignItems: "center", gap: "10px", paddingLeft: "16px", userSelect: "none", minWidth: 0 },
+  mobileHeader: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    minHeight: "52px",
+    padding: "4px 8px 4px 12px",
+    paddingTop: "max(4px, env(safe-area-inset-top, 0px))",
+    userSelect: "none",
+    minWidth: 0,
+    boxSizing: "border-box",
+  },
+  mobileTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: "16px",
+    lineHeight: "22px",
+    fontWeight: tokens.fontWeightSemibold,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  mobileActions: { display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 },
+  mobileIconBtn: { width: "40px", height: "40px", minWidth: "40px", minHeight: "40px", maxWidth: "none" },
+  mobileExpanded: { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "6px" },
+  mobileSearch: { flex: 1, minWidth: 0 },
   linkRow: { flex: 1, display: "flex", alignItems: "center", gap: "10px", minWidth: "80px" },
   // Narrow window (owner, FEEDBACK #105): the field folds into a link icon; the icon opens the field across the title
   // bar (page name and buttons step aside, like File Explorer's search), Enter / Esc / clicking away folds it again.
@@ -141,8 +170,10 @@ const useStyles = makeStyles({
   },
   // Error log (Open, Solved, Activity): its entries are cards, so no gray panel around them (owner, 2026-11-28).
   mainPlain: { backgroundColor: "transparent" },
+  mainMobile: { borderTopLeftRadius: 0 },
   // Settings and Scheduler: frosted pop-ups over WinDM (owner's reference)
   dim: { position: "absolute", inset: 0, zIndex: 30, backgroundColor: "var(--windm-smoke)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" },
+  dimMobile: { padding: 0 },
 });
 
 /** A copied magnet link is already in the list when a torrent with the same info hash exists. */
@@ -170,13 +201,36 @@ function shortError(place: string, message: string) {
 }
 
 export function App() {
+  const [state, setState] = useState<AppState | null>(null);
+  const isMobile = useIsMobile(state?.platform);
+  const keyboardOpen = useKeyboardOpen();
+  const useInAppWindows = useUseInAppWindows(state?.platform);
+  const useInAppWindowsRef = useRef(useInAppWindows);
+  useInAppWindowsRef.current = useInAppWindows;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isMobile) root.setAttribute("data-mobile", "true");
+    else root.removeAttribute("data-mobile");
+  }, [isMobile]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (keyboardOpen) root.setAttribute("data-keyboard-open", "true");
+    else root.removeAttribute("data-keyboard-open");
+  }, [keyboardOpen]);
+
   // Cuelume interface sounds (motion test build, sound.ts).
   useEffect(() => startSound(), []);
   // Settings › Appearance can hide the title bar's sound and theme buttons (owner, 2026-11-28 late).
   const titleButtons = useTitleButtons();
   const s = useStyles();
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
-  const [state, setState] = useState<AppState | null>(null);
+  const [mobileModal, setMobileModal] = useState<MobileModal | null>(null);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  useEffect(() => {
+    if (!isMobile) setMobileSearchOpen(false);
+  }, [isMobile]);
   // Background errors (downloads, video, torrents, browser) show one toast; all errors go to the Error log.
   const [errors, setErrors] = useErrorLog((e, toast) => {
     if (!toast) return;
@@ -310,13 +364,29 @@ export function App() {
   const [prefill, setPrefill] = useState<Prefill | null>(null);
   // Every way in opens a small window of its own, like the browser's (owner, 2026-11-28, pop-ups plan part 1):
   // a file link → Add download, a playlist → Download playlist, a Spotify link → Download audio, a video → Download video.
-  const openAdd = (u: string) => api.openAddWindow(u).catch((e) => notify.error("Couldn't open the Add download window", String(e)));
-  const openVideo = (u: string) =>
+  const openAdd = (u: string) => {
+    if (useInAppWindowsRef.current) {
+      setMobileModal({ kind: "add", url: u });
+      return;
+    }
+    api.openAddWindow(u).catch((e) => notify.error("Couldn't open the Add download window", String(e)));
+  };
+  const openVideo = (u: string) => {
+    if (useInAppWindowsRef.current) {
+      setMobileModal(isSpotify(u) ? { kind: "spotify", url: u } : isPlaylist(u) ? { kind: "playlist", url: u } : { kind: "video", url: u });
+      return;
+    }
     (isSpotify(u) ? api.openSpotifyWindow(u) : isPlaylist(u) ? api.openPlaylistWindow(u) : api.openVideoWindow(u)).catch((e) => notify.error("Couldn't open the download window", String(e)));
+  };
   const [pending, setPending] = useState<{ title: string; action: string; until: number } | null>(null);
   // The download window is a window of its own (owner, v1.4).
   const setWindowId = (id: string | null) => {
-    if (id) api.openDownloadWindow(id).catch(() => {});
+    if (!id) return;
+    if (useInAppWindowsRef.current) {
+      setMobileModal({ kind: "dl", taskId: id });
+      return;
+    }
+    api.openDownloadWindow(id).catch(() => {});
   };
   const [handed, setHanded] = useState<HandedLinks | null>(null);
   const [grabAuto, setGrabAuto] = useState<{ url: string; nonce: number } | null>(null);
@@ -341,16 +411,20 @@ export function App() {
   );
 
   useEffect(() => {
-    refresh();
+    refresh().catch(() => {});
+    const safeListen = <T,>(ev: string, cb: (e: { payload: T }) => void) =>
+      Promise.resolve()
+        .then(() => listen<T>(ev, cb))
+        .catch(() => () => {});
     const subs = [
       // The extension's "Download video" button / right-click: open the video window.
-      listen<string>("open-video", (e) => openVideo(normalizeUrl(e.payload))),
-      listen<Queue[]>("queues", (e) => setState((st) => (st ? { ...st, queues: e.payload } : st))),
+      safeListen<string>("open-video", (e) => openVideo(normalizeUrl(e.payload))),
+      safeListen<Queue[]>("queues", (e) => setState((st) => (st ? { ...st, queues: e.payload } : st))),
       // A queue or a download finished and WinDM will close / sleep / shut down: show a countdown with Cancel.
-      listen<{ title: string; action: string; seconds: number }>("pending-action", (e) =>
+      safeListen<{ title: string; action: string; seconds: number }>("pending-action", (e) =>
         setPending({ title: e.payload.title, action: e.payload.action, until: Date.now() + e.payload.seconds * 1000 }),
       ),
-      listen<SvgGrab>("open-svgs", (e) => {
+      safeListen<SvgGrab>("open-svgs", (e) => {
         setSvgGrab(e.payload);
         setPopup(null);
         setPage("svgs");
@@ -358,62 +432,70 @@ export function App() {
       // The extension pop-up (phase 8): Settings › Browser, and Grab page in the Site grabber.
       // The browser add-on changed a setting it shares with WinDM (Settings › Browser): take it, so the next save
       // from this window doesn't put the old value back.
-      listen<Settings>("settings-changed", (e) => setState((old) => (old ? { ...old, settings: e.payload } : old))),
+      safeListen<Settings>("settings-changed", (e) => setState((old) => (old ? { ...old, settings: e.payload } : old))),
       // Automatic app updates (owner, 2026-11-30): "Update ready · Restart now" (closing it = Later: it installs when
       // WinDM quits); with Update automatically off, only "a new version is available".
-      listen<AppUpdateState>("app-update", (e) => {
+      safeListen<AppUpdateState>("app-update", (e) => {
         const u = e.payload;
         if (u.state === "ready")
           ask({ id: "app-update", title: `Update ready · WinDM ${u.version}`, description: "It installs when you quit WinDM, or now:", action: { label: "Restart now", onClick: () => void api.appUpdateInstall() }, timeout: 30000, onClose: () => {} });
         else if (u.state === "available") notify.info(`WinDM ${u.version} is available`, "A new version is out.", { label: "Download", onClick: () => void api.appUpdateDownload() });
         else if (u.state === "waiting") notify.info(`WinDM ${u.version} installs when the downloads finish`, "WinDM restarts by itself then.");
       }),
-      listen<string>("open-settings", (e) => {
+      safeListen<string>("open-settings", (e) => {
         setSettingsPage(e.payload);
         setPopup("settings");
       }),
-      listen<string>("open-grab", (e) => {
+      safeListen<string>("open-grab", (e) => {
         setPopup(null);
         go({ section: "site", site: "links" });
         setGrabAuto({ url: e.payload, nonce: Date.now() });
       }),
-      listen<HandedLinks>("open-links", (e) => {
+      safeListen<HandedLinks>("open-links", (e) => {
         setHanded(e.payload);
         setPopup(null);
         setPage("grabber");
       }),
       // Started from a magnet link or .torrent file (Windows "Open with" / protocol handler).
-      listen<string>("open-torrent", (e) => openTorrent(e.payload)),
+      safeListen<string>("open-torrent", (e) => openTorrent(e.payload)),
       // Add download (its own window) started a download with the download window turned off.
-      listen<string>("windm-added", (e) => notify.success("Added to Downloads", e.payload)),
-      listen<Task>("task-finished", (e) => {
+      safeListen<string>("windm-added", (e) => notify.success("Added to Downloads", e.payload)),
+      safeListen<Task>("task-finished", (e) => {
         const t = e.payload;
         // Cuelume (motion test build): one cue when a download ends.
         if (t.status === "completed") cue("success");
         else if (t.status === "failed") cue("error");
         // failures show the error toast (errors.rs → error-logged)
         if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => api.open(t.id, false).catch(() => {}) });
-        refresh();
+        refresh().catch(() => {});
       }),
     ];
     // Drop .torrent files on the window to add them.
-    const unDrop = getCurrentWebview().onDragDropEvent((e) => {
-      if (e.payload.type !== "drop") return;
-      const file = e.payload.paths.find((p) => p.toLowerCase().endsWith(".torrent"));
-      if (file) openTorrent(file);
-    });
+    const unDrop = Promise.resolve()
+      .then(() =>
+        getCurrentWebview().onDragDropEvent((e) => {
+          if (e.payload.type !== "drop") return;
+          const file = e.payload.paths.find((p) => p.toLowerCase().endsWith(".torrent"));
+          if (file) openTorrent(file);
+        }),
+      )
+      .catch(() => () => {});
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onMq = () => setSystemDark(mq.matches);
     mq.addEventListener("change", onMq);
-    const win = getCurrentWindow();
-    const unResize = win.onResized(() => win.isMaximized().then(setMaximized));
-    const unTasks = listenMainTasks(setState, refresh);
+    const unResize = Promise.resolve()
+      .then(() => {
+        const win = getCurrentWindow();
+        return win.onResized(() => win.isMaximized().then(setMaximized).catch(() => {}));
+      })
+      .catch(() => () => {});
+    const unTasks = listenMainTasks(setState, () => refresh().catch(() => {}));
     return () => {
       unTasks();
-      subs.forEach((p) => p.then((f) => f()));
+      subs.forEach((p) => p.catch(() => () => {}).then((f) => f()));
       mq.removeEventListener("change", onMq);
-      unResize.then((f) => f());
-      unDrop.then((f) => f());
+      unResize.catch(() => () => {}).then((f) => f());
+      unDrop.catch(() => () => {}).then((f) => f());
     };
   }, [refresh]);
 
@@ -442,9 +524,13 @@ export function App() {
 
   useEffect(() => {
     if (!settings) return;
-    getCurrentWindow()
-      .setTheme(settings.theme === "system" ? null : settings.theme === "light" ? "light" : "dark")
-      .catch(() => {});
+    try {
+      getCurrentWindow()
+        .setTheme(settings.theme === "system" ? null : settings.theme === "light" ? "light" : "dark")
+        .catch(() => {});
+    } catch {
+      /* browser preview */
+    }
   }, [settings?.theme]);
 
   // Offer to download a link when one is copied (checked when WinDM gets focus). The page's focus event doesn't always
@@ -461,10 +547,12 @@ export function App() {
         .catch(() => {});
     check();
     window.addEventListener("focus", check);
-    const unFocus = getCurrentWindow().onFocusChanged(({ payload }) => payload && check());
+    const unFocus = Promise.resolve()
+      .then(() => getCurrentWindow().onFocusChanged(({ payload }) => payload && check()))
+      .catch(() => () => {});
     return () => {
       window.removeEventListener("focus", check);
-      unFocus.then((f) => f());
+      unFocus.catch(() => () => {}).then((f) => f());
     };
   }, [settings?.clipboardWatch, seenClips]);
   // General › Copied links to ignore (Round H): read through a ref, so editing the list doesn't re-read the clipboard.
@@ -579,6 +667,9 @@ export function App() {
   }, [popup]);
   const switchSection = (sec: Section) => {
     setQuery("");
+    setPopup(null);
+    setMobileSearchOpen(false);
+    setLinkOpen(false);
     go({ section: sec });
     setPeek(false);
   };
@@ -634,6 +725,10 @@ export function App() {
   const siteTitle = nav.site === "links" ? "Site grabber" : nav.site === "svgs" ? "SVGs" : nav.site === "gifs" ? "GIFs & stickers" : nav.site;
   const title = showErrors ? "Error log" : nav.section === "downloader" ? "Downloader" : nav.section === "torrents" ? "Torrents" : siteTitle;
   const closeSide = () => setPeek(false);
+  const errorCount = errors.filter((x) => !x.solvedIn).length;
+  const runningQueues = (state?.queues ?? []).filter((q) => q.running).length;
+  const searchPlaceholder = nav.section === "torrents" ? "Search torrents" : nav.section === "site" ? "Search sites" : "Search downloads";
+  const searchHere = nav.section === "site" || showErrors ? null : shownCount;
   // The opened link field covers the title bar (FEEDBACK #105).
   const covering = !showErrors && (nav.section === "downloader" || nav.section === "torrents" ? linkFold && linkOpen : nav.section === "site" && nav.site === "links" && siteCover);
   // The theme button in the title bar (owner, v1.9.2 phase 3).
@@ -714,12 +809,19 @@ export function App() {
     );
 
   return (
-    <FluentProvider theme={theme} customStyleHooks_unstable={winuiStyleHooks} style={{ ...vars, background, height: "100vh" }}>
+    <FluentProvider theme={theme} customStyleHooks_unstable={winuiStyleHooks} style={{ ...vars, background, height: "100dvh" }}>
       <MotionConfig reducedMotion="user">
       <Toaster />
       <QueueConfirm />
-      <div className={s.shell} style={{ gridTemplateColumns: showSidebar && !narrow ? "240px 1fr" : "1fr" }}>
-        {showSidebar && (
+      <div
+        className={s.shell}
+        data-mobile-shell={isMobile ? "" : undefined}
+        style={{
+          gridTemplateColumns: !isMobile && showSidebar && !narrow ? "240px 1fr" : "1fr",
+          gridTemplateRows: isMobile ? "minmax(0, 1fr) auto" : undefined,
+        }}
+      >
+        {!isMobile && showSidebar && (
           <div className={mergeClasses(s.sideWrap, narrow && s.sideOverlay)}>
             <Sidebar
               top={
@@ -734,8 +836,8 @@ export function App() {
               onSection={switchSection}
               query={query}
               onQuery={setQuery}
-              searchPlaceholder={nav.section === "torrents" ? "Search torrents" : nav.section === "site" ? "Search sites" : "Search downloads"}
-              searchHere={nav.section === "site" || showErrors ? null : shownCount}
+              searchPlaceholder={searchPlaceholder}
+              searchHere={searchHere}
               searchGroups={searchGroups}
               onSearchPick={onSearchPick}
               onSettings={() => {
@@ -746,7 +848,7 @@ export function App() {
                 setPopup("scheduler");
                 closeSide();
               }}
-              errorCount={errors.filter((x) => !x.solvedIn).length}
+              errorCount={errorCount}
               errorsOpen={showErrors}
               onErrors={() => {
                 setShowErrors(true);
@@ -757,7 +859,122 @@ export function App() {
             </Sidebar>
           </div>
         )}
-        <div className={s.mainCol} onClick={() => narrow && peek && setPeek(false)}>
+        <div className={mergeClasses(s.mainCol, isMobile && s.mainColMobile)} onClick={() => !isMobile && narrow && peek && setPeek(false)}>
+          {isMobile ? (
+            <div className={s.mobileHeader}>
+              {mobileSearchOpen ? (
+                <div className={s.mobileExpanded}>
+                  <SearchBox
+                    autoFocus
+                    className={s.mobileSearch}
+                    placeholder={searchPlaceholder}
+                    value={query}
+                    onChange={setQuery}
+                    here={searchHere}
+                    groups={searchGroups}
+                    onPick={(g, k) => {
+                      onSearchPick(g, k);
+                      setMobileSearchOpen(false);
+                    }}
+                  />
+                  <V2Button
+                    look="icon"
+                    className={s.mobileIconBtn}
+                    label="Close search"
+                    icon={<I.Close size={18} />}
+                    onClick={() => {
+                      setMobileSearchOpen(false);
+                      setQuery("");
+                    }}
+                  />
+                </div>
+              ) : linkOpen && !showErrors && (nav.section === "downloader" || nav.section === "torrents") ? (
+                <div className={s.mobileExpanded}>
+                  <LinkInput
+                    autoFocus
+                    className={s.link}
+                    value={link}
+                    placeholder={nav.section === "torrents" ? "Paste magnet or .torrent link" : "Paste any link"}
+                    contentBefore={nav.section === "torrents" ? <I.Magnet size={14} /> : <I.Link />}
+                    onChange={(_, d) => setLink(d.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && link.trim()) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        nav.section === "torrents" ? openTorrent(link.trim()) : startLink(link.trim());
+                        setLink("");
+                        setLinkOpen(false);
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        setLinkOpen(false);
+                      }
+                    }}
+                  />
+                  <V2Button
+                    look="primary"
+                    disabled={!link.trim()}
+                    onClick={() => {
+                      nav.section === "torrents" ? openTorrent(link.trim()) : startLink(link.trim());
+                      setLink("");
+                      setLinkOpen(false);
+                    }}
+                  >
+                    {nav.section === "torrents" ? "Add" : "Download"}
+                  </V2Button>
+                  <V2Button look="icon" className={s.mobileIconBtn} label="Close link bar" icon={<I.Close size={18} />} onClick={() => setLinkOpen(false)} />
+                </div>
+              ) : (
+                <>
+                  {showErrors || (nav.section === "site" && nav.site !== "links") ? (
+                    <V2Button
+                      look="icon"
+                      className={s.mobileIconBtn}
+                      label="Back"
+                      icon={<I.Back size={18} />}
+                      onClick={() => {
+                        if (showErrors) setShowErrors(false);
+                        else {
+                          const prev = navStack.list[navStack.i - 1];
+                          if (canBack && prev?.section === "site") setNavStack((st) => ({ ...st, i: Math.max(0, st.i - 1) }));
+                          else go({ site: "links" });
+                        }
+                      }}
+                    />
+                  ) : (
+                    <Image src="/logo.png" width={18} height={18} alt="WinDM" style={{ flexShrink: 0, marginRight: 4 }} />
+                  )}
+                  <Text className={s.mobileTitle}>{title}</Text>
+                  <div className={s.mobileActions}>
+                    {!showErrors && (nav.section === "downloader" || nav.section === "torrents") && (
+                      <V2Button
+                        look="icon"
+                        className={s.mobileIconBtn}
+                        label={nav.section === "torrents" ? "Paste magnet or .torrent link" : "Paste link"}
+                        icon={nav.section === "torrents" ? <I.Magnet size={18} /> : <I.Link size={18} />}
+                        onClick={() => {
+                          setMobileSearchOpen(false);
+                          setLinkOpen(true);
+                        }}
+                      />
+                    )}
+                    <V2Button
+                      look="icon"
+                      className={s.mobileIconBtn}
+                      label="Search"
+                      icon={<I.Search size={18} />}
+                      onClick={() => {
+                        setLinkOpen(false);
+                        setMobileSearchOpen(true);
+                      }}
+                    />
+                    <div style={popup || mobileModal ? { position: "relative", zIndex: 0, pointerEvents: "none" } : { display: "contents" }}>
+                      <LiveSpeedPanel compact platform={state?.platform} limitKbps={settings ? (settings.altEnabled ? settings.altDownKbps : settings.speedLimitKbps) : 0} />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
           <div className={s.titleBar} data-tauri-drag-region>
             {!showSidebar && !covering && (
               <div className={s.titleLeft} data-tauri-drag-region>
@@ -851,9 +1068,10 @@ export function App() {
               // Its panel is drawn on a top layer (z-index 1000) so it opens over the page; with Settings or the
               // Scheduler open it stays under their dim and can't open (owner, 2026-11-29).
               <div style={popup ? { position: "relative", zIndex: 0, pointerEvents: "none" } : { display: "contents" }}>
-                <LiveSpeedPanel compact={tiny} limitKbps={settings ? (settings.altEnabled ? settings.altDownKbps : settings.speedLimitKbps) : 0} />
+                <LiveSpeedPanel compact={tiny} platform={state?.platform} limitKbps={settings ? (settings.altEnabled ? settings.altDownKbps : settings.speedLimitKbps) : 0} />
               </div>
             )}
+            {!isMobile && state?.platform !== "android" && (
             <div className={s.caption}>
               <button className={s.captionBtn} aria-label="Minimize" onClick={() => win.minimize()}>
                 <I.WinMinimize />
@@ -865,8 +1083,10 @@ export function App() {
                 <I.WinClose />
               </button>
             </div>
+            )}
           </div>
-          <main className={mergeClasses(s.main, showErrors && s.mainPlain)}>
+          )}
+          <main className={mergeClasses(s.main, isMobile && s.mainMobile, showErrors && s.mainPlain)}>
             {pending && (
               <MessageBar intent="warning">
                 <MessageBarBody>
@@ -894,7 +1114,7 @@ export function App() {
             ) : nav.section === "site" ? (
               <SiteGrabber
                 view={nav.site}
-                titleSlot={(nav.site === "links" || nav.site === "svgs") && !showErrors ? titleSlot : null}
+                titleSlot={isMobile ? null : (nav.site === "links" || nav.site === "svgs") && !showErrors ? titleSlot : null}
                 onCover={setSiteCover}
                 state={state}
                 handed={handed}
@@ -917,12 +1137,14 @@ export function App() {
               <DownloaderHome
                 tasks={tasks}
                 filter={dlFilter}
+                onFilter={setDlFilter}
                 query={query}
                 queues={state.queues}
                 showPanel={panels.downloader}
                 onAdd={() => openAdd("")}
                 openWindow={setWindowId}
                 onCount={setShownCount}
+                onNewQueue={() => setPopup("scheduler")}
                 onQueueSettings={(id) => {
                   setSchedulerQueue(id);
                   setPopup("scheduler");
@@ -930,13 +1152,42 @@ export function App() {
                 onQueueDeleted={() => setDlFilter("all")}
               />
             ) : (
-              <TorrentsPage state={state} prefill={prefill} onPrefillUsed={() => setPrefill(null)} filter={tFilter} query={query} showPanel={panels.torrents} openSettings={() => openSettings()} onCount={setShownCount} />
+              <TorrentsPage
+                state={state}
+                prefill={prefill}
+                onPrefillUsed={() => setPrefill(null)}
+                filter={tFilter}
+                onFilter={setTFilter}
+                query={query}
+                showPanel={panels.torrents}
+                openSettings={() => openSettings()}
+                openWindow={(id) => setWindowId(id)}
+                onCount={setShownCount}
+              />
             )}
           </main>
         </div>
+        {isMobile && !keyboardOpen && (
+          <BottomNav
+            section={nav.section}
+            showErrors={showErrors}
+            popupOpen={popup !== null}
+            errorCount={errorCount}
+            runningQueues={runningQueues}
+            theme={state?.settings.theme ?? "dark"}
+            onSection={switchSection}
+            onErrors={() => {
+              setPopup(null);
+              setShowErrors(true);
+            }}
+            onScheduler={() => setPopup("scheduler")}
+            onSettings={() => setPopup("settings")}
+            onTheme={saveTheme}
+          />
+        )}
         {popup && state && (
           <div
-            className={s.dim}
+            className={mergeClasses(s.dim, isMobile && s.dimMobile)}
             onClick={(e) => {
               if (e.target === e.currentTarget) setPopup(null);
             }}
@@ -953,6 +1204,13 @@ export function App() {
           </div>
         )}
       </div>
+      <MobileWindowHost
+        modal={mobileModal}
+        state={state}
+        tasks={tasks}
+        onClose={() => setMobileModal(null)}
+        onChange={setMobileModal}
+      />
       </MotionConfig>
     </FluentProvider>
   );

@@ -4,7 +4,7 @@
 // or in a window of its own for a browser download that starts with no window (kind "exists").
 import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { makeStyles } from "@fluentui/react-components";
+import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { api, Existing, Settings } from "./api";
 import { NameIcon } from "./fileicon";
 import { Button } from "./ui/Button";
@@ -13,6 +13,9 @@ import { Checkbox, Radio, RadioGroup } from "./ui/Toggles";
 import { useQuiet, WindowBody, WindowFooter } from "./ui/Window";
 import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { c } from "./theme";
+import { useIsMobile } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export type ExistsChoice = "rename" | "overwrite" | "skip";
 
@@ -29,6 +32,7 @@ const useStyles = makeStyles({
   text: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" },
   name: { fontSize: "14px", lineHeight: "20px", fontWeight: 600, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   line: { fontSize: "12px", lineHeight: "16px", color: c.text2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  lineMobile: { whiteSpace: "normal", overflowWrap: "anywhere" },
   options: { display: "flex", flexDirection: "column", gap: "4px" },
 });
 
@@ -37,6 +41,7 @@ const useStyles = makeStyles({
 export function ExistsView({ found, settings, onAnswer, many }: { found: Existing; settings: Settings; onAnswer: (choice: ExistsChoice | null) => void; many?: { count: number; total: number } }) {
   const s = useStyles();
   const quiet = useQuiet();
+  const mobile = useIsMobile() && !isSmallWin();
   const [choice, setChoice] = useState<ExistsChoice>("rename");
   const [remember, setRemember] = useState(false);
   const several = !!many && many.total > 1;
@@ -48,7 +53,7 @@ export function ExistsView({ found, settings, onAnswer, many }: { found: Existin
           <span className={s.name} title={several ? undefined : found.name}>
             {several ? `${many.count} of ${many.total} files are already there` : found.name}
           </span>
-          <span className={s.line} title={found.folder}>
+          <span className={mergeClasses(s.line, mobile && s.lineMobile)} title={found.folder}>
             {several && many.count === 1 ? `${found.name} is in ${found.folder}.` : `Already in ${found.folder}.`}
           </span>
         </span>
@@ -120,6 +125,7 @@ export function useExistsCheck(settings: Settings) {
  *  the same question as a dialog for the main window's pages. Settings › "When a file already exists" other than Ask
  *  is followed without asking. */
 export function useExistsMany(settings?: Settings) {
+  const isMobile = useIsMobile();
   const [asking, setAsking] = useState<{ found: Existing[]; total: number; settings: Settings; answer: (c: ExistsChoice | null) => void } | null>(null);
   const decide = async (found: Existing[], total: number): Promise<ExistsChoice | null> => {
     if (found.length === 0) return "rename";
@@ -142,7 +148,16 @@ export function useExistsMany(settings?: Settings) {
   );
   const dialog = (
     <DialogRoot open={!!asking} onOpenChange={(o) => !o && asking && (asking.answer(null), setAsking(null))}>
-      <DialogShell className="gap-0 p-0 sm:max-w-none" style={{ width: "min(500px, calc(100vw - 48px))", maxWidth: "none" }} aria-label="File already exists" showCloseButton={false}>
+      <DialogShell
+        className="gap-0 p-0 sm:max-w-none"
+        style={{
+          width: isMobile ? "calc(100vw - 16px)" : "min(500px, calc(100vw - 48px))",
+          maxWidth: "none",
+          ...(isMobile ? { maxHeight: "calc(100dvh - 24px)", overflowY: "auto" } : {}),
+        }}
+        aria-label="File already exists"
+        showCloseButton={false}
+      >
         {/* Kept to the dialog's width, so a long folder ends in "…" instead of running past the edge. */}
         <div style={{ minWidth: 0, overflow: "hidden" }}>{question}</div>
       </DialogShell>
@@ -152,14 +167,15 @@ export function useExistsMany(settings?: Settings) {
 }
 
 /** The window of its own, for a browser download that starts with no window (kind "exists"). */
-export function ExistsWindow({ id, found, settings }: { id: string; found: Existing; settings: Settings }) {
+export function ExistsWindow({ id, found, settings, inApp: _inApp, onClose }: { id: string; found: Existing; settings: Settings; inApp?: boolean; onClose?: () => void }) {
   return (
     <ExistsView
       found={found}
       settings={settings}
       onAnswer={async (choice) => {
         await api.answerExists(id, choice ?? "skip").catch(() => {});
-        getCurrentWindow().destroy();
+        if (onClose) onClose();
+        else getCurrentWindow().destroy();
       }}
     />
   );

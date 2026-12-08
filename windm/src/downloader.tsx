@@ -4,7 +4,7 @@
 // (Rename, Remove all finished / failed; Delete and Add download live in pages.tsx). The link field is in the title bar (App.tsx).
 import { moveToQueue, startQueue } from "./queuemove";
 import { useEffect, useMemo, useState } from "react";
-import { makeStyles, tokens, Tooltip } from "@fluentui/react-components";
+import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
 import { api, formatBytes, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
@@ -18,7 +18,7 @@ import { downloaderFilter, progressOf, ProgressCell } from "./home";
 import { when } from "./errorlog";
 import { c } from "./theme";
 import { Button } from "./ui/Button";
-import { CardToolbar, Grow, ToolbarSep } from "./ui/Card";
+import { CardToolbar, Grow, ToolbarSep, useMobile } from "./ui/Card";
 import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { InfoPanel } from "./ui/InfoPanel";
@@ -27,6 +27,7 @@ import { Highlight, useReveal } from "./search";
 import { Menu, MenuDivider, MenuGroupHeader, MenuItem, MenuList, MenuSurface, MenuTrigger } from "./ui/Menu";
 import { Switcher } from "./ui/Switcher";
 import { Column, StatusLabel, Table, Tone, usePageKeys } from "./ui/Table";
+import { Checkbox } from "./ui/Toggles";
 import { pressed } from "./shortcuts";
 
 /** Opens a download's file or folder; a file that was moved or deleted shows a message instead (FEEDBACK #15). */
@@ -63,6 +64,95 @@ const useStyles = makeStyles({
   tableArea: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, margin: "0 -4px" },
   empty: { padding: "48px 0", textAlign: "center", color: c.text2 },
   note: { color: c.text2, fontSize: tokens.fontSizeBase200 },
+  filterStrip: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    overflowX: "auto",
+    overflowY: "hidden",
+    scrollbarWidth: "none",
+    "::-webkit-scrollbar": { display: "none" },
+    flexShrink: 0,
+    maxWidth: "100%",
+    padding: "2px 0",
+  },
+  filterChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    minHeight: "40px",
+    padding: "0 12px",
+    borderRadius: "9999px",
+    border: `1px solid ${c.divider}`,
+    backgroundColor: c.field,
+    color: c.text2,
+    fontSize: "13px",
+    lineHeight: "18px",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+    cursor: "pointer",
+  },
+  filterChipOn: {
+    backgroundColor: c.selected,
+    color: c.text,
+    borderTopColor: c.text3,
+    borderRightColor: c.text3,
+    borderBottomColor: c.text3,
+    borderLeftColor: c.text3,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  filterCount: { fontSize: "12px", color: c.text3 },
+  cardList: {
+    flex: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    overflowX: "hidden",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    padding: "2px 0 12px",
+  },
+  mCard: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "6px",
+    padding: "10px 8px 10px 4px",
+    borderRadius: "12px",
+    backgroundColor: c.card,
+    border: `1px solid ${c.strokeCard}`,
+    minWidth: 0,
+    flexShrink: 0,
+    cursor: "pointer",
+  },
+  mCardOn: { backgroundColor: c.selected },
+  mCheckWrap: {
+    minWidth: "40px",
+    minHeight: "40px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  mBody: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "8px", paddingTop: "2px" },
+  mHead: { display: "flex", alignItems: "flex-start", gap: "8px", minWidth: 0 },
+  mIcon: { display: "flex", flexShrink: 0, paddingTop: "2px" },
+  mTitleWrap: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" },
+  mTitle: {
+    fontSize: "14px",
+    lineHeight: "19px",
+    fontWeight: tokens.fontWeightSemibold,
+    color: c.text,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+  },
+  mBadges: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
+  mMeta: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "12px", lineHeight: "16px", color: c.text2 },
+  mActions: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
+  mSwitcherWrap: { width: "100%", maxWidth: "100%", minWidth: 0, display: "flex" },
 });
 
 /** Where a download came from (source, quality, format…). */
@@ -115,7 +205,7 @@ const compare: Record<SortKey, (a: Task, b: Task) => number> = {
 };
 
 /** Information panel for the clicked download: Progress / Connection / File. */
-function Details({ task, queues, openWindow }: { task: Task; queues: Queue[]; openWindow: (id: string) => void }) {
+function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queue[]; openWindow: (id: string) => void; sheet?: boolean }) {
   const t = useLiveTask(task); // progress from the task store (M6 part 2)
   const [segs, setSegs] = useState<{ n: number; done: number } | null>(null);
   useEffect(() => {
@@ -150,6 +240,7 @@ function Details({ task, queues, openWindow }: { task: Task; queues: Queue[]; op
   return (
     <InfoPanel
       motionKey={t.id}
+      sheet={sheet}
       icon={<FileIcon task={t} size={20} />}
       title={t.fileName}
       status={<StatusLabel tone={tone}>{label}</StatusLabel>}
@@ -198,6 +289,8 @@ export function DownloaderHome({
   onCount,
   onQueueSettings,
   onQueueDeleted,
+  onFilter,
+  onNewQueue,
 }: {
   /** How many rows show (the count in the search box). */
   onCount?: (n: number) => void;
@@ -205,6 +298,8 @@ export function DownloaderHome({
   onQueueSettings?: (id: string) => void;
   /** More → Delete queue…: the view goes back to All downloads. */
   onQueueDeleted?: () => void;
+  onFilter?: (filter: string) => void;
+  onNewQueue?: () => void;
   tasks: Task[];
   filter: string;
   query: string;
@@ -214,9 +309,11 @@ export function DownloaderHome({
   openWindow: (id: string) => void;
 }) {
   const s = useStyles();
+  const isMobile = useMobile();
   const [type, setType] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [removing, setRemoving] = useState<Task[] | null>(null);
   const [menu, setMenu] = useState<{ task: Task; x: number; y: number } | null>(null);
   // More (…) holds actions for the whole list (owner, v1.9.5 test #6): remove every finished or failed one, retry failed.
@@ -271,6 +368,9 @@ export function DownloaderHome({
   const resumeAll = () => (activeQueue ? scope.filter((t) => t.status === "paused" || t.status === "failed").forEach((t) => api.resume(t.id)) : api.resumeAll());
   const clearList = clearing === "failed" ? failed : completed;
   const activeTask = shown.find((t) => t.id === active) ?? (picked.length === 1 ? picked[0] : undefined);
+  useEffect(() => {
+    if (!isMobile || (!activeTask && picked.length <= 1)) setDetailOpen(false);
+  }, [isMobile, activeTask, picked.length]);
 
   const head = (key: SortKey, title: string) => (
     <span className={s.sort}>
@@ -454,62 +554,139 @@ export function DownloaderHome({
             </MenuList>
           </MenuSurface>
         </Menu>
-        <Grow />
-        <Switcher label="File types" items={types} value={type} onChange={setType} />
-        <ToolbarSep />
-        <ColumnsButton columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Downloads" />
+        {!isMobile && <Grow />}
+        <div className={isMobile ? s.mSwitcherWrap : undefined}>
+          <Switcher label="File types" items={types} value={type} onChange={setType} />
+        </div>
+        {!isMobile && (
+          <>
+            <ToolbarSep />
+            <ColumnsButton columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Downloads" />
+          </>
+        )}
       </CardToolbar>
 
-      <div className={s.tableArea}>
-        <Table
-          label="Downloads"
-          animateKey={query.trim().toLowerCase()}
-          memoKey={`${query}|${[...missing].join(",")}`}
-          live={useLiveTask}
-          // Several rows picked: no row keeps its icons (FEEDBACK #91).
-          activeId={picked.length > 1 ? null : (activeTask?.id ?? null)}
-          columns={columns}
-          rows={shown}
-          rowId={(t) => t.id}
-          wrapHeader={(h) => (
-            <ColumnsContextMenu columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Downloads">
-              {h}
-            </ColumnsContextMenu>
+      {isMobile && (
+        <div className={s.filterStrip} role="tablist" aria-label="Download filters">
+          {[
+            { id: "all", label: "All" },
+            { id: "downloading", label: "Downloading" },
+            { id: "finished", label: "Finished" },
+            { id: "failed", label: "Failed" },
+            ...queues.map((q) => ({ id: `queues/${q.id}`, label: q.running ? `${q.name} (running)` : q.name })),
+          ].map((item) => {
+            const on = filter === item.id;
+            const cnt = tasks.filter(downloaderFilter(item.id)).length;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                className={mergeClasses(s.filterChip, on && s.filterChipOn)}
+                onClick={() => onFilter?.(item.id)}
+              >
+                <span>{item.label}</span>
+                <span className={s.filterCount}>{cnt}</span>
+              </button>
+            );
+          })}
+          {onNewQueue && (
+            <button type="button" className={s.filterChip} onClick={onNewQueue}>
+              <I.Add size={14} />
+              <span>New queue</span>
+            </button>
           )}
-          selected={selected}
-          onSelect={(sel, id) => {
-            setSelected(sel);
-            // Nothing selected any more: the info panel and the row's icons go too (owner, v1.8 test #58).
-            if (id) setActive(id);
-            else if (!sel.size) setActive(null);
-          }}
-          // Double-click: open a finished file, or the download window of one that isn't.
-          onOpen={(t) => (t.status === "completed" ? openFile(t.id, false) : openWindow(t.id))}
-          onMenu={(t, e) => {
-            setActive(t.id);
-            setMenu({ task: t, x: e.clientX, y: e.clientY });
-          }}
-          rowEnd={(t) => (
-            <>
-              <Button look="icon" className={s.rowBtn} label="Show in folder" icon={<I.Folder size={14} />} onClick={() => openFile(t.id, true)} />
-              <Button
-                look="icon"
-                className={s.rowBtn}
-                label="More"
-                icon={<I.More size={14} />}
-                onClick={(e) => {
+        </div>
+      )}
+
+      {isMobile ? (
+        <div className={s.cardList} role="list" aria-label="Downloads">
+          {shown.length === 0 ? (
+            <div className={s.empty}>{tasks.some((t) => t.kind !== "torrent") ? "No downloads here" : "No downloads yet. Paste a link above or copy one."}</div>
+          ) : (
+            shown.map((t) => (
+              <MobileDownloadCard
+                key={t.id}
+                task={t}
+                queues={queues}
+                query={query}
+                isMissing={missing.has(t.id)}
+                isSelected={selected.has(t.id)}
+                onToggleSelect={() => {
+                  const next = new Set(selected);
+                  if (next.has(t.id)) next.delete(t.id);
+                  else next.add(t.id);
+                  setSelected(next);
+                  setActive(next.size ? t.id : null);
+                }}
+                onOpenDetails={() => {
+                  setSelected(new Set([t.id]));
+                  setActive(t.id);
+                  setDetailOpen(true);
+                }}
+                onMore={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   setActive(t.id);
-                  setMenu({ task: t, x: r.left, y: r.bottom });
+                  setMenu({ task: t, x: Math.max(8, Math.min(r.left, window.innerWidth - 248)), y: r.bottom });
                 }}
               />
-            </>
+            ))
           )}
-          empty={tasks.some((t) => t.kind !== "torrent") ? "No downloads here" : "No downloads yet. Paste a link above or copy one."}
-        />
-      </div>
+        </div>
+      ) : (
+        <div className={s.tableArea}>
+          <Table
+            label="Downloads"
+            animateKey={query.trim().toLowerCase()}
+            memoKey={`${query}|${[...missing].join(",")}`}
+            live={useLiveTask}
+            // Several rows picked: no row keeps its icons (FEEDBACK #91).
+            activeId={picked.length > 1 ? null : (activeTask?.id ?? null)}
+            columns={columns}
+            rows={shown}
+            rowId={(t) => t.id}
+            wrapHeader={(h) => (
+              <ColumnsContextMenu columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Downloads">
+                {h}
+              </ColumnsContextMenu>
+            )}
+            selected={selected}
+            onSelect={(sel, id) => {
+              setSelected(sel);
+              // Nothing selected any more: the info panel and the row's icons go too (owner, v1.8 test #58).
+              if (id) setActive(id);
+              else if (!sel.size) setActive(null);
+            }}
+            // Double-click: open a finished file, or the download window of one that isn't.
+            onOpen={(t) => (t.status === "completed" ? openFile(t.id, false) : openWindow(t.id))}
+            onMenu={(t, e) => {
+              setActive(t.id);
+              setMenu({ task: t, x: e.clientX, y: e.clientY });
+            }}
+            rowEnd={(t) => (
+              <>
+                <Button look="icon" className={s.rowBtn} label="Show in folder" icon={<I.Folder size={14} />} onClick={() => openFile(t.id, true)} />
+                <Button
+                  look="icon"
+                  className={s.rowBtn}
+                  label="More"
+                  icon={<I.More size={14} />}
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setActive(t.id);
+                    setMenu({ task: t, x: r.left, y: r.bottom });
+                  }}
+                />
+              </>
+            )}
+            empty={tasks.some((t) => t.kind !== "torrent") ? "No downloads here" : "No downloads yet. Paste a link above or copy one."}
+          />
+        </div>
+      )}
 
-      {showPanel &&
+      {!isMobile &&
+        showPanel &&
         (picked.length > 1 ? (
           <SelectionPanel tasks={picked} />
         ) : activeTask ? (
@@ -517,6 +694,12 @@ export function DownloaderHome({
         ) : (
           <InfoPanel empty="Click a download to see its details." />
         ))}
+
+      {isMobile && detailOpen && (picked.length > 1 || activeTask) && (
+        <Dialog open onClose={() => setDetailOpen(false)} title={picked.length > 1 ? `${picked.length} items selected` : "Download details"} width={560}>
+          {picked.length > 1 ? <SelectionPanel tasks={picked} sheet /> : activeTask && <Details task={activeTask} queues={queues} openWindow={openWindow} sheet />}
+        </Dialog>
+      )}
 
       {menu && (
         <RowMenu
@@ -527,6 +710,14 @@ export function DownloaderHome({
           tasks={selected.has(menu.task.id) && picked.length > 1 ? picked : [menu.task]}
           queues={queues}
           openWindow={openWindow}
+          onDetails={
+            isMobile
+              ? () => {
+                  setActive(menu.task.id);
+                  setDetailOpen(true);
+                }
+              : undefined
+          }
           onDelete={setRemoving}
           onRename={setRenaming}
           onClose={() => setMenu(null)}
@@ -599,6 +790,102 @@ export function DownloaderHome({
   );
 }
 
+function MobileDownloadCard({
+  task: given,
+  queues,
+  query,
+  isMissing,
+  isSelected,
+  onToggleSelect,
+  onOpenDetails,
+  onMore,
+}: {
+  task: Task;
+  queues: Queue[];
+  query: string;
+  isMissing: boolean;
+  isSelected: boolean;
+  onToggleSelect: () => void;
+  onOpenDetails: () => void;
+  onMore: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const s = useStyles();
+  const t = useLiveTask(given);
+  const [tone, statusText] = status(t);
+  const resumable = t.status === "paused" || t.status === "failed";
+  const stoppable = t.status === "downloading" || t.status === "queued";
+  const speedText =
+    t.status === "downloading" && t.speed > 0 && t.stage !== "Connecting"
+      ? `${formatBytes(t.speed)}/s`
+      : t.status === "downloading"
+        ? t.stage && t.stage !== "Downloading" && t.stage !== "Connecting"
+          ? t.stage
+          : "Connecting…"
+        : t.status === "queued"
+          ? "Waiting"
+          : null;
+  const eta = timeLeft(t).replace(" left", "");
+  const queueName = t.queue ? queues.find((q) => q.id === t.queue)?.name : null;
+  const sizeNode = sizeCell(t);
+
+  return (
+    <div
+      role="listitem"
+      data-testid="mobile-download-card"
+      data-selected={isSelected || undefined}
+      className={mergeClasses(s.mCard, isSelected && s.mCardOn)}
+      onClick={onOpenDetails}
+    >
+      <div
+        className={s.mCheckWrap}
+        data-mobile-touch=""
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!(e.target as HTMLElement).closest('button, [role="checkbox"]')) onToggleSelect();
+        }}
+      >
+        <Checkbox checked={isSelected} onChange={() => onToggleSelect()} aria-label={`Select ${t.fileName}`} />
+      </div>
+      <div className={s.mBody}>
+        <div className={s.mHead}>
+          <span className={s.mIcon}>
+            <FileIcon task={t} size={18} />
+          </span>
+          <div className={s.mTitleWrap}>
+            <span className={s.mTitle} style={isMissing ? { color: c.text3, textDecoration: "line-through" } : undefined}>
+              <Highlight text={t.fileName} q={query} />
+            </span>
+            <div className={s.mBadges}>
+              <StatusLabel tone={tone}>{statusText}</StatusLabel>
+              {isMissing && <StatusLabel tone="critical">Missing</StatusLabel>}
+              {queueName && <StatusLabel tone="neutral">{queueName}</StatusLabel>}
+            </div>
+          </div>
+        </div>
+        <ProgressCell task={t} width="fill" />
+        <div className={s.mMeta}>
+          {sizeNode && <span>{sizeNode}</span>}
+          {speedText && <span>· {speedText}</span>}
+          {eta && <span>· {eta}</span>}
+          <span>· {when(t.addedAt)}</span>
+        </div>
+      </div>
+      <div className={s.mActions} onClick={(e) => e.stopPropagation()}>
+        {resumable ? (
+          <Button look="icon" data-mobile-touch="" label="Resume" icon={<I.Play />} onClick={() => api.resume(t.id)} />
+        ) : stoppable ? (
+          <Button look="icon" data-mobile-touch="" label="Stop" icon={<I.Pause />} onClick={() => api.pause(t.id)} />
+        ) : canPlay(t) ? (
+          <Button look="icon" data-mobile-touch="" label="Play" icon={<I.PlayNow />} onClick={() => playFile(t.id)} />
+        ) : (
+          <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => openFile(t.id, true)} />
+        )}
+        <Button look="icon" data-mobile-touch="" label="More" icon={<I.More size={18} />} onClick={onMore} />
+      </div>
+    </div>
+  );
+}
+
 /** Right-click menu on a download row (Windows-style context menu on the frost surface). */
 function RowMenu({
   task,
@@ -607,6 +894,7 @@ function RowMenu({
   y,
   queues,
   openWindow,
+  onDetails,
   onDelete,
   onRename,
   onClose,
@@ -617,6 +905,7 @@ function RowMenu({
   y: number;
   queues: Queue[];
   openWindow: (id: string) => void;
+  onDetails?: () => void;
   onDelete: (t: Task[]) => void;
   onRename: (t: Task) => void;
   onClose: () => void;
@@ -633,6 +922,11 @@ function RowMenu({
   return (
     <ExplorerMenu x={x} y={y} onClose={onClose}>
       {many && <MenuGroupHeader>{tasks.length} downloads</MenuGroupHeader>}
+      {!many && onDetails && (
+        <MenuItem icon={<I.Info />} onClick={run(onDetails)}>
+          Details
+        </MenuItem>
+      )}
       {!many && done && (
         <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openFile(task.id, false))}>
           Open
@@ -750,6 +1044,7 @@ function RenameDialog({ task, onClose }: { task: Task; onClose: () => void }) {
     >
       <Field
         autoFocus
+        style={{ width: "100%" }}
         value={name}
         onChange={(_, d) => setName(d.value)}
         onKeyDown={(e) => {

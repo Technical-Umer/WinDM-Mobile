@@ -4,7 +4,7 @@
 // start / stop times, days, files at the same time, repeat, and what to do when the queue finishes.
 import { moveToQueue, startQueue } from "./queuemove";
 import { useEffect, useState } from "react";
-import { makeStyles, tokens } from "@fluentui/react-components";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Switch } from "./ui/Toggles";
 import { api, AppState, formatBytes, MAIN_QUEUE, Queue, Task } from "./api";
 import { FileIcon } from "./fileicon";
@@ -20,6 +20,8 @@ import { Dialog } from "./ui/Dialog";
 import { Highlight, HighlightItem } from "@animate-ui/react/primitives/effects/highlight";
 import { ToggleGroup, ToggleGroupItem } from "@/components/animate-ui/ui/toggle-group";
 import { StatusLabel } from "./ui/Table";
+import { useIsMobile } from "./responsive";
+import { useNarrower } from "./page";
 
 // Owner's Figma (v1.9.9 test #7): queue rows 8 / 10 / 6 padding, 6 px corners, picked = white 9 %; name 13 px; a status
 // pill + an 11 px line; a 200 px name field; section titles 12 px semibold; day buttons 40 × 28.
@@ -42,11 +44,15 @@ const useStyles = makeStyles({
   qState: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0, overflow: "hidden" },
   qLine: { fontSize: "11px", lineHeight: "14px", color: c.text2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   add: { display: "flex", alignItems: "center", gap: "6px", height: "28px", padding: "0 10px", borderRadius: "8px", fontSize: "14px", lineHeight: "20px", color: c.text, cursor: "default", ":hover": { backgroundColor: c.hover } },
+  addMobile: { minHeight: "40px", height: "auto" },
   head: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
   grow: { flex: 1 },
   section: { display: "block", fontSize: "12px", lineHeight: "16px", fontWeight: tokens.fontWeightSemibold, color: c.text2 },
   file: { display: "flex", alignItems: "center", gap: "10px", minHeight: "40px", borderBottom: `1px solid ${c.divider}` },
+  fileMobile: { flexWrap: "wrap", paddingBlock: "8px", rowGap: "6px" },
   fileText: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column" },
+  fileTextMobile: { flex: "1 1 180px" },
+  fileActionsMobile: { display: "flex", alignItems: "center", gap: "8px", flexBasis: "100%", paddingLeft: "28px", minWidth: 0 },
   ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "13px", lineHeight: "18px" },
   dim: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
   empty: { padding: "32px 0", textAlign: "center", color: c.text2, fontSize: "13px" },
@@ -58,6 +64,8 @@ const useStyles = makeStyles({
 // border (@animate-ui/react internal/controls/highlight.js, linkOf).
 const DAY_LOOK =
   "h-7 w-10 min-w-10 px-2 rounded-lg text-[13px] font-medium shadow-none border-(--windm-control-stroke2) data-[state=on]:border-(--windm-accent) data-[state=on]:bg-(--windm-accent) data-[state=on]:text-(--windm-accent-text) data-[state=on]:hover:bg-(--windm-accent)/90";
+const DAY_LOOK_MOBILE =
+  "min-h-10 min-w-10 h-10 w-auto px-2.5 rounded-lg text-[13px] font-medium shadow-none border-(--windm-control-stroke2) data-[state=on]:border-(--windm-accent) data-[state=on]:bg-(--windm-accent) data-[state=on]:text-(--windm-accent-text) data-[state=on]:hover:bg-(--windm-accent)/90";
 
 const onDoneLabels: Record<Queue["onDone"], string> = {
   nothing: "Do nothing",
@@ -87,6 +95,9 @@ function statusOf(q: Queue, done: number, total: number) {
 
 export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { state: AppState; refresh: () => void; onClose: () => void; initialQueue?: string }) {
   const s = useStyles();
+  const isMobile = useIsMobile(state.platform);
+  const narrow = useNarrower(640);
+  const compact = isMobile || narrow;
   const queues = state.queues;
   const [selectedId, setSelectedId] = useState(initialQueue ?? MAIN_QUEUE);
   const [tab, setTab] = useState<"schedule" | "files">("schedule");
@@ -149,7 +160,7 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
       <div
         role="button"
         tabIndex={0}
-        className={s.add}
+        className={mergeClasses(s.add, compact && s.addMobile)}
         onClick={async () => {
           // The first free "Queue N" (owner, 2026-11-28: after a queue was deleted, a new one got an existing name).
           let n = 1;
@@ -168,9 +179,9 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
   return (
     <Pane title="Scheduler" onClose={onClose} nav={nav} listName="queues" look="scheduler">
       <div className={s.head}>
-        <Field style={{ width: 200 }} value={name} aria-label="Queue name" onChange={(_, d) => setName(d.value)} onBlur={() => name.trim() && name !== q.name && save({ name: name.trim() })} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} />
+        <Field style={{ width: compact ? "100%" : 200, flex: compact ? "1 1 160px" : undefined, maxWidth: "100%" }} value={name} aria-label="Queue name" onChange={(_, d) => setName(d.value)} onBlur={() => name.trim() && name !== q.name && save({ name: name.trim() })} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} />
         <StatusLabel tone={q.running ? "accent" : "neutral"}>{statusOf(q, files.filter((t) => t.status === "completed").length, files.length)}</StatusLabel>
-        <span className={s.grow} />
+        {!compact && <span className={s.grow} />}
         <Button icon={<I.Play size={16} />} disabled={q.running} onClick={() => startQueue(q.id).then(refresh)}>
           Start now
         </Button>
@@ -246,12 +257,12 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
                 size="sm"
                 spacing={1}
                 aria-label="Days"
-                className="flex-wrap justify-end"
+                className={compact ? "flex-wrap justify-start" : "flex-wrap justify-end"}
                 value={q.days.map(String)}
                 onValueChange={(v: string[]) => save({ days: v.map(Number).sort((a, b) => a - b) })}
               >
                 {dayNames.map((label, d) => (
-                  <ToggleGroupItem key={d} value={String(d)} className={DAY_LOOK} data-cuelume-toggle="">
+                  <ToggleGroupItem key={d} value={String(d)} className={compact ? DAY_LOOK_MOBILE : DAY_LOOK} data-cuelume-toggle="">
                     {label}
                   </ToggleGroupItem>
                 ))}
@@ -275,7 +286,7 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
                 }}
               />
               <Select
-                style={{ width: 100 }}
+                style={{ width: 100, maxWidth: "100%" }}
                 value={repeatHours ? "hours" : "minutes"}
                 selectedOptions={[repeatHours ? "hours" : "minutes"]}
                 onOptionSelect={(_, d) => {
@@ -289,7 +300,7 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
               {sw(q.repeatEnabled, (v) => ({ repeatEnabled: v }))}
             </Row>
             <Row title="When the queue finishes" desc={q.repeatEnabled ? "Not used while Repeat is on" : "You get 60 seconds to cancel"}>
-              <Select style={{ width: 160 }} value={onDoneLabels[q.onDone]} selectedOptions={[q.onDone]} onOptionSelect={(_, d) => save({ onDone: (d.optionValue as Queue["onDone"]) ?? "nothing" })}>
+              <Select style={{ width: compact ? "100%" : 160, maxWidth: "100%" }} value={onDoneLabels[q.onDone]} selectedOptions={[q.onDone]} onOptionSelect={(_, d) => save({ onDone: (d.optionValue as Queue["onDone"]) ?? "nothing" })}>
                 {Object.entries(onDoneLabels).map(([id, label]) => (
                   <Option key={id} value={id}>
                     {label}
@@ -304,19 +315,32 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
       ) : (
         <div>
           {files.map((t: Task, i) => (
-            <div key={t.id} className={s.file}>
+            <div key={t.id} className={mergeClasses(s.file, compact && s.fileMobile)}>
               <span className={s.dim} style={{ width: 18, textAlign: "right" }}>
                 {i + 1}
               </span>
               <FileIcon task={t} size={16} />
-              <div className={s.fileText}>
+              <div className={mergeClasses(s.fileText, compact && s.fileTextMobile)}>
                 <span className={s.ell}>{t.fileName}</span>
                 <span className={s.dim}>{t.total ? formatBytes(t.total) : "Size not known yet"}</span>
               </div>
-              <ProgressCell task={t} />
-              <Button look="icon" label="Move up" icon={<span style={{ display: "flex", transform: "rotate(180deg)" }}><I.ChevronDown size={12} /></span>} disabled={i === 0} onClick={() => api.moveTask(t.id, -1).then(refresh)} />
-              <Button look="icon" label="Move down" icon={<I.ChevronDown size={12} />} disabled={i === files.length - 1} onClick={() => api.moveTask(t.id, 1).then(refresh)} />
-              <Button look="icon" label="Take out of this queue" icon={<I.Close size={14} />} onClick={() => moveToQueue([t], null, queues).then(refresh)} />
+              {compact ? (
+                <div className={s.fileActionsMobile}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <ProgressCell task={t} width="fill" />
+                  </div>
+                  <Button look="icon" label="Move up" icon={<span style={{ display: "flex", transform: "rotate(180deg)" }}><I.ChevronDown size={12} /></span>} disabled={i === 0} onClick={() => api.moveTask(t.id, -1).then(refresh)} />
+                  <Button look="icon" label="Move down" icon={<I.ChevronDown size={12} />} disabled={i === files.length - 1} onClick={() => api.moveTask(t.id, 1).then(refresh)} />
+                  <Button look="icon" label="Take out of this queue" icon={<I.Close size={14} />} onClick={() => moveToQueue([t], null, queues).then(refresh)} />
+                </div>
+              ) : (
+                <>
+                  <ProgressCell task={t} />
+                  <Button look="icon" label="Move up" icon={<span style={{ display: "flex", transform: "rotate(180deg)" }}><I.ChevronDown size={12} /></span>} disabled={i === 0} onClick={() => api.moveTask(t.id, -1).then(refresh)} />
+                  <Button look="icon" label="Move down" icon={<I.ChevronDown size={12} />} disabled={i === files.length - 1} onClick={() => api.moveTask(t.id, 1).then(refresh)} />
+                  <Button look="icon" label="Take out of this queue" icon={<I.Close size={14} />} onClick={() => moveToQueue([t], null, queues).then(refresh)} />
+                </>
+              )}
             </div>
           ))}
         </div>

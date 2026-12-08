@@ -3,19 +3,23 @@
 // starts by itself when one finishes; this window only says so. Cancel closes it; Change download limit opens Settings
 // at Speed. The list of what is running is live.
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { makeStyles } from "@fluentui/react-components";
+import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { api, AppState, Task } from "./api";
 import { FileIcon } from "./fileicon";
 import { Button } from "./ui/Button";
 import { Grow } from "./ui/Card";
 import { useQuiet, WindowBody, WindowFooter } from "./ui/Window";
 import { c } from "./theme";
+import { useIsMobile } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 const useStyles = makeStyles({
   head: { display: "flex", alignItems: "center", gap: "12px", minWidth: 0 },
   text: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" },
   title: { fontSize: "14px", lineHeight: "20px", fontWeight: 600, color: c.text },
   line: { fontSize: "12px", lineHeight: "16px", color: c.text2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  lineMobile: { whiteSpace: "normal", overflowWrap: "anywhere" },
   // The rounded box listing what is running (the details card's look, ui/Window.tsx).
   list: { display: "flex", flexDirection: "column", padding: "4px 12px", borderRadius: "10px", backgroundColor: c.field },
   row: { display: "flex", alignItems: "center", gap: "8px", minHeight: "32px", fontSize: "13px", lineHeight: "18px" },
@@ -30,13 +34,14 @@ export function runningOutsideQueues(state: AppState): Task[] {
   return state.tasks.filter((t) => t.status === "downloading" && !(t.queue && running.has(t.queue)));
 }
 
-export function LimitWindow({ taskId, state }: { taskId: string; state: AppState }) {
+export function LimitWindow({ taskId, state, inApp, onClose, onOpenSettings }: { taskId: string; state: AppState; inApp?: boolean; onClose?: () => void; onOpenSettings?: (page: string) => void }) {
   const s = useStyles();
   const quiet = useQuiet();
+  const mobile = useIsMobile() && !isSmallWin();
   const task = state.tasks.find((t) => t.id === taskId);
   const running = runningOutsideQueues(state);
   const limit = state.settings.maxConcurrent;
-  const close = () => getCurrentWindow().destroy();
+  const close = () => (onClose ? onClose() : getCurrentWindow().destroy());
   return (
     <WindowBody role="dialog" aria-label="Download limit reached">
       <div className={s.head}>
@@ -45,7 +50,7 @@ export function LimitWindow({ taskId, state }: { taskId: string; state: AppState
           <span className={s.title}>
             {running.length} {running.length === 1 ? "download is" : "downloads are"} already running
           </span>
-          <span className={s.line} title={task?.fileName}>
+          <span className={mergeClasses(s.line, mobile && s.lineMobile)} title={task?.fileName}>
             {task?.fileName ?? "The new download"} can't start: your limit is {limit} at the same time.
           </span>
         </span>
@@ -74,7 +79,8 @@ export function LimitWindow({ taskId, state }: { taskId: string; state: AppState
         <Button
           look="primary"
           onClick={async () => {
-            await api.openSettingsPage("speed").catch(() => {});
+            if (inApp && onOpenSettings) onOpenSettings("speed");
+            else await api.openSettingsPage("speed").catch(() => {});
             close();
           }}
         >

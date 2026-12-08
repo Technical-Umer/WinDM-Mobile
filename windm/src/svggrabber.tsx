@@ -21,6 +21,7 @@ import { Switcher } from "./ui/Switcher";
 import { Grow } from "./ui/Card";
 import { FOOTER_BAND } from "./ui/Window";
 import { applyEdit, colorsOf, currentColorOf, dataUri, rasterize, reactComponent, sizeOf, SvgEdit, svgSrc, toHex } from "./svgtools";
+import { useIsMobile } from "./responsive";
 
 export interface SvgGrab {
   page: string;
@@ -33,7 +34,7 @@ type Bg = "dark" | "light" | "checker";
 
 const useStyles = makeStyles({
   bar: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", margin: "4px 0 12px" },
-  filter: { width: "260px" },
+  filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
   grow: { flex: 1 },
   secondary: { color: "var(--windm-text-secondary)" },
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "8px" },
@@ -96,26 +97,33 @@ const CHECKER_DARK: React.CSSProperties = { backgroundColor: "#2B2B2B", backgrou
 const EDITOR_BG: Record<Bg, React.CSSProperties> = { checker: CHECKER_DARK, light: { backgroundColor: "#FFFFFF" }, dark: { backgroundColor: "#1A1A1A" } };
 
 const useEditorStyles = makeStyles({
-  surface: { ...frost, width: "860px", maxWidth: "calc(100vw - 48px)", padding: 0, borderRadius: "12px", overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: "0 14px 28px rgba(0, 0, 0, 0.4)" },
-  head: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 10px 10px 20px", borderBottom: `1px solid ${c.divider}` },
+  surface: { ...frost, width: "860px", maxWidth: "calc(100vw - 48px)", maxHeight: "calc(100dvh - 24px)", padding: 0, borderRadius: "12px", overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: "0 14px 28px rgba(0, 0, 0, 0.4)" },
+  surfaceMobile: { width: "calc(100vw - 16px)", maxWidth: "calc(100vw - 16px)", maxHeight: "calc(100dvh - 24px)" },
+  head: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 10px 10px 20px", borderBottom: `1px solid ${c.divider}`, flexShrink: 0, minWidth: 0 },
+  headMobile: { padding: "10px 10px 10px 14px", flexWrap: "wrap" },
   title: { fontSize: "15px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
-  sub: { fontSize: "12px", lineHeight: "16px", color: c.text3, whiteSpace: "nowrap" },
+  sub: { fontSize: "12px", lineHeight: "16px", color: c.text3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
   // Figma 92:20760 (owner, round 4: compact, like Figma's properties panel, as tall as the preview): 860 wide,
   // body 12 20 20, columns 20 apart, stage 380 × 380.
-  body: { display: "flex", gap: "20px", padding: "12px 20px 20px", alignItems: "flex-start", maxHeight: "calc(100vh - 160px)", overflowY: "auto" },
+  body: { display: "flex", gap: "20px", padding: "12px 20px 20px", alignItems: "flex-start", maxHeight: "calc(100vh - 160px)", overflowY: "auto", minHeight: 0 },
+  bodyMobile: { flexDirection: "column", alignItems: "stretch", gap: "12px", padding: "12px 14px 16px", flex: 1, maxHeight: "none" },
   left: { width: "380px", flexShrink: 0, display: "flex", flexDirection: "column", gap: "10px" },
+  leftMobile: { width: "100%", maxWidth: "100%" },
   stage: { height: "380px", borderRadius: "8px", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" },
+  stageMobile: { height: "220px", maxWidth: "100%" },
   stageImg: { width: "120px", height: "120px", objectFit: "contain" },
-  options: { display: "flex", alignItems: "center", gap: "8px" },
+  options: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 },
+  switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   right: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column" },
   // A panel section: 12 px above and below, 8 px inside, a line between sections.
   panel: { display: "flex", flexDirection: "column", gap: "8px", padding: "12px 0", ":not(:first-child)": { borderTop: `1px solid ${c.divider}` } },
   panelHead: { display: "flex", alignItems: "center", gap: "4px", minHeight: "16px" },
-  panelRow: { display: "flex", alignItems: "center", gap: "8px" },
+  panelRow: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
   half: { flex: 1, minWidth: 0 },
   // Colors: two per row; past three rows the list scrolls so the panel keeps the preview's height (owner).
   colorGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", maxHeight: `${3 * 28 + 2 * 8}px`, overflowY: "auto" },
-  colorField: { width: "100%" },
+  colorGridMobile: { gridTemplateColumns: "minmax(0, 1fr)", maxHeight: "none" },
+  colorField: { width: "100%", minWidth: 0 },
   lockOn: { backgroundColor: c.selected },
   section: { display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-start" },
   sectionTitle: { fontSize: "12px", lineHeight: "16px", fontWeight: tokens.fontWeightSemibold, color: c.text2 },
@@ -128,10 +136,13 @@ const useEditorStyles = makeStyles({
   buttons: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" },
   scale: { width: "130px", minWidth: "130px" },
   // The grey footer band every dialog has (Figma "Footer": 14 20, 8 between buttons).
-  foot: FOOTER_BAND,
+  foot: { ...FOOTER_BAND, flexWrap: "wrap", flexShrink: 0 },
+  footMobile: { padding: "12px 14px" },
 });
 
-export function Editor({ item, site, onClose, onSaved }: { item: SvgGrab["items"][number]; site: string; onClose: () => void; onSaved: (msg: string, folder: string) => void }) {
+export function Editor({ item, site, isMobile: propMobile, onClose, onSaved }: { item: SvgGrab["items"][number]; site: string; isMobile?: boolean; onClose: () => void; onSaved: (msg: string, folder: string) => void }) {
+  const viewportMobile = useIsMobile();
+  const isMobile = propMobile ?? viewportMobile;
   const original = useMemo(() => sizeOf(item.svg), [item.svg]);
   const colors = useMemo(() => colorsOf(item.svg), [item.svg]);
   const [edit, setEdit] = useState<SvgEdit>({ colors: {} });
@@ -167,9 +178,9 @@ export function Editor({ item, site, onClose, onSaved }: { item: SvgGrab["items"
   // Figma 175024-7929: SVG editor dialog (values in docs/plans/phase-6.md).
   return (
     <DialogRoot open onOpenChange={(o) => !o && onClose()}>
-      <DialogShell className={mergeClasses(e.surface, "sm:max-w-none")} showCloseButton={false}>
+      <DialogShell className={mergeClasses(e.surface, isMobile && e.surfaceMobile, "sm:max-w-none")} showCloseButton={false}>
         {exists.dialog}
-        <div className={e.head}>
+        <div className={mergeClasses(e.head, isMobile && e.headMobile)}>
           <span className={e.title}>{fileName(item.name)}</span>
           <span className={e.sub}>
             {item.source} · {formatBytes(new Blob([item.svg]).size)} · {site}
@@ -177,13 +188,15 @@ export function Editor({ item, site, onClose, onSaved }: { item: SvgGrab["items"
           <Grow />
           <V2Button look="icon" label="Close" icon={<I.Close size={16} />} onClick={onClose} />
         </div>
-        <div className={e.body}>
-          <div className={e.left}>
-            <div className={e.stage} style={EDITOR_BG[bg]}>
+        <div className={mergeClasses(e.body, isMobile && e.bodyMobile)}>
+          <div className={mergeClasses(e.left, isMobile && e.leftMobile)}>
+            <div className={mergeClasses(e.stage, isMobile && e.stageMobile)} style={EDITOR_BG[bg]}>
               <img className={e.stageImg} src={svgSrc(out)} alt={item.name} />
             </div>
             <div className={e.options}>
-              <Switcher<Bg> label="Background" value={bg} onChange={setBg} items={[{ value: "checker", label: "Checker" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+              <div className={e.switcherWrap}>
+                <Switcher<Bg> label="Background" value={bg} onChange={setBg} items={[{ value: "checker", label: "Checker" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+              </div>
               <Grow />
               <span className={e.sub}>
                 {width} × {height} px
@@ -201,7 +214,7 @@ export function Editor({ item, site, onClose, onSaved }: { item: SvgGrab["items"
               {colors.length === 0 ? (
                 <span className={e.sub}>No colors to change.</span>
               ) : (
-                <div className={e.colorGrid}>
+                <div className={mergeClasses(e.colorGrid, isMobile && e.colorGridMobile)}>
                   {colors.map((col) => (
                     <ColorField
                       key={col}
@@ -257,7 +270,7 @@ export function Editor({ item, site, onClose, onSaved }: { item: SvgGrab["items"
           </div>
         </div>
         {/* Owner (round 4, Figma 92:20760 + menus 100:21690): Reset · … · Copy as ▾ · Save as picture ▾ · Save SVG. */}
-        <div className={e.foot}>
+        <div className={mergeClasses(e.foot, isMobile && e.footMobile)}>
           <V2Button look="subtle" onClick={() => setEdit({ colors: {} })}>
             Reset
           </V2Button>
@@ -322,13 +335,17 @@ const useGalleryStyles = makeStyles({
   back: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 },
   title: { fontSize: "15px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
   drag: { flex: 1, alignSelf: "stretch", minWidth: "8px" },
-  toolbar: { display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px 6px", flexShrink: 0, flexWrap: "wrap" },
-  filter: { width: "220px" },
+  toolbar: { display: "flex", alignItems: "center", gap: "10px", padding: "10px 16px 6px", flexShrink: 0, flexWrap: "wrap", minWidth: 0 },
+  toolbarMobile: { padding: "8px 12px 6px", gap: "8px" },
+  filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
+  switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   scroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden" },
-  grid: { display: "flex", flexWrap: "wrap", gap: "12px", padding: "6px 16px 16px" },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(136px, 1fr))", gap: "12px", padding: "6px 16px 16px" },
+  gridMobile: { gap: "10px", padding: "6px 12px 16px" },
   tile: {
     position: "relative",
-    width: "136px",
+    width: "100%",
+    minWidth: 0,
     display: "flex",
     flexDirection: "column",
     borderRadius: "10px",
@@ -344,6 +361,7 @@ const useGalleryStyles = makeStyles({
   preview: { height: "96px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   previewImg: { width: "40px", height: "40px", objectFit: "contain" },
   pick: { position: "absolute", top: "8px", left: "8px", zIndex: 1, "& .fui-Checkbox__indicator": { margin: 0, backgroundColor: "rgba(0, 0, 0, 0.3)" } },
+  pickMobile: { top: 0, left: 0, minWidth: "40px", minHeight: "40px", display: "flex", alignItems: "center", justifyContent: "center" },
   label: { display: "flex", alignItems: "center", gap: "4px", padding: "6px 6px 8px 10px", minWidth: 0 },
   text: { flex: 1, display: "flex", flexDirection: "column", gap: "1px", minWidth: 0, fontSize: "12px", lineHeight: "16px" },
   name: { color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -361,9 +379,11 @@ const PREVIEW_BG: Record<Bg, React.CSSProperties> = {
   checker: { backgroundColor: "#FFFFFF", backgroundImage: "conic-gradient(#E6E6E6 25%, #FFFFFF 0 50%, #E6E6E6 0 75%, #FFFFFF 0)", backgroundSize: "16px 16px" },
 };
 
-export function SvgGrabberPage({ grab, titleSlot, onBack, onClear }: { grab: SvgGrab | null; titleSlot?: HTMLElement | null; onBack?: () => void; onClear?: () => void }) {
+export function SvgGrabberPage({ grab, titleSlot, isMobile: propMobile, onBack, onClear }: { grab: SvgGrab | null; titleSlot?: HTMLElement | null; isMobile?: boolean; onBack?: () => void; onClear?: () => void }) {
   const s = useStyles();
   const g = useGalleryStyles();
+  const viewportMobile = useIsMobile();
+  const isMobile = propMobile ?? viewportMobile;
   const [text, setText] = useState("");
   const [bg, setBg] = useState<Bg>("dark");
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -429,10 +449,17 @@ export function SvgGrabberPage({ grab, titleSlot, onBack, onClear }: { grab: Svg
     <div className={g.page}>
       {head}
       {exists.dialog}
-      <div className={g.toolbar}>
+      <div className={mergeClasses(g.toolbar, isMobile && g.toolbarMobile)}>
         <V2Field className={g.filter} contentBefore={<I.Filter size={14} />} value={text} placeholder="Filter by name" aria-label="Filter by name" onChange={(_, d) => setText(d.value)} />
-        <Switcher<Bg> label="Background" value={bg} onChange={setBg} items={[{ value: "checker", label: "Checker" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        <div className={g.switcherWrap}>
+          <Switcher<Bg> label="Background" value={bg} onChange={setBg} items={[{ value: "checker", label: "Checker" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        </div>
         <Grow />
+        {!titleSlot && onClear && (
+          <V2Button icon={<I.Close size={14} />} onClick={onClear}>
+            Clear
+          </V2Button>
+        )}
         <V2Button look="icon" className={g.folderBtn} label="Open folder" icon={<I.Folder size={14} />} onClick={async () => api.openFolder(await api.grabFolder("SVG Grabber", site))} />
         <V2Button onClick={() => setPicked(all ? new Set() : new Set(grab.items.map((_, i) => i)))}>{all ? "Select none" : "Select all"}</V2Button>
         <V2Button look="primary" icon={<I.Download size={14} />} disabled={picked.size === 0} onClick={() => saveFiles([...picked])}>
@@ -450,10 +477,18 @@ export function SvgGrabberPage({ grab, titleSlot, onBack, onClear }: { grab: Svg
         </MessageBar>
       )}
       <div className={g.scroll}>
-        <div className={g.grid}>
+        <div className={mergeClasses(g.grid, isMobile && g.gridMobile)}>
           {shown.map(({ it, i }) => (
             <div key={i} className={mergeClasses(g.tile, picked.has(i) && g.tileOn)} role="button" tabIndex={0} aria-label={`Edit ${it.name}`} onClick={() => setOpen(i)} onKeyDown={(e) => e.key === "Enter" && setOpen(i)}>
-              <Checkbox className={g.pick} checked={picked.has(i)} aria-label={`Pick ${it.name}`} onClick={(e) => e.stopPropagation()} onChange={() => toggle(i)} />
+              <span
+                className={mergeClasses(g.pick, isMobile && g.pickMobile)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!(e.target as HTMLElement).closest("button")) toggle(i);
+                }}
+              >
+                <Checkbox checked={picked.has(i)} aria-label={`Pick ${it.name}`} onChange={() => toggle(i)} />
+              </span>
               <div className={g.preview} style={PREVIEW_BG[bg]}>
                 <img className={g.previewImg} src={svgSrc(it.svg)} alt="" loading="lazy" />
               </div>
@@ -473,7 +508,7 @@ export function SvgGrabberPage({ grab, titleSlot, onBack, onClear }: { grab: Svg
         </div>
         {shown.length === 0 && <div className={s.empty}>No SVGs match the filter.</div>}
       </div>
-      {open !== null && grab.items[open] && <Editor item={grab.items[open]} site={site} onClose={() => setOpen(null)} onSaved={(msg, folder) => setSaved({ msg, folder })} />}
+      {open !== null && grab.items[open] && <Editor item={grab.items[open]} site={site} isMobile={isMobile} onClose={() => setOpen(null)} onSaved={(msg, folder) => setSaved({ msg, folder })} />}
     </div>
   );
 }

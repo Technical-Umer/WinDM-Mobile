@@ -4,6 +4,13 @@ import { Button as FluentButton, makeStyles, mergeClasses, tokens, Tooltip } fro
 import type { ButtonProps } from "@fluentui/react-components";
 import { forwardRef } from "react";
 import { size } from "../theme";
+import { useIsMobile } from "../responsive";
+
+function useMobileButton(): boolean {
+  const isMobile = useIsMobile();
+  const isSmallWin = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
+  return isMobile && !isSmallWin;
+}
 
 const useStyles = makeStyles({
   base: {
@@ -17,7 +24,9 @@ const useStyles = makeStyles({
     // Figma: the icon sits 6 px from the label (Fluent keeps a 20 px box around a 14 / 16 px icon).
     "& .fui-Button__icon": { width: "auto", height: "auto", marginInline: 0 },
   },
+  baseMobile: { minHeight: "40px", height: "auto" },
   icon: { width: size.control, maxWidth: size.control, paddingInline: 0 },
+  iconMobile: { width: "40px", maxWidth: "40px", minWidth: "40px", height: "40px", paddingInline: 0 },
   // A disabled main button keeps Windows' own disabled accent look instead of Fluent's flat gray (owner, 2026-11-28:
   // "Start download" looked wrong before a link was entered). WinUI AccentFillColorDisabled /
   // TextOnAccentFillColorDisabled (theme.ts winui.*.accentDisabled).
@@ -39,13 +48,22 @@ export type ButtonLook = "primary" | "secondary" | "subtle" | "icon";
 // forwardRef: a Flyout / Menu trigger needs the button's element to place its pop-up next to it.
 export const Button = forwardRef<HTMLButtonElement, ButtonProps & { look?: ButtonLook; label?: string }>(function Button({ look = "secondary", label, className, ...p }, ref) {
   const s = useStyles();
+  const mobile = useMobileButton();
+  const compact = "data-compact" in p && (p as Record<string, unknown>)["data-compact"] !== undefined;
+  const useTouch = mobile && !compact && p.role !== "tab";
   const b = (
     <FluentButton
       {...p}
       ref={ref}
       aria-label={label ?? p["aria-label"]}
       appearance={look === "icon" ? "subtle" : look}
-      className={mergeClasses(s.base, look === "icon" && s.icon, look === "primary" && (p.disabled || p.disabledFocusable) && s.primaryOff, className)}
+      className={mergeClasses(
+        s.base,
+        useTouch && s.baseMobile,
+        look === "icon" && (useTouch ? s.iconMobile : s.icon),
+        look === "primary" && (p.disabled || p.disabledFocusable) && s.primaryOff,
+        className,
+      )}
     />
   );
   return look === "icon" && label ? (

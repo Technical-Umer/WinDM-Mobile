@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Checkbox } from "./ui/Toggles";
-import { api, formatBytes, formatDuration, PlaylistInfo, Queue, Quality, Settings, VideoInfo } from "./api";
+import { api, formatBytes, formatDuration, PlaylistInfo, Queue, Quality, Settings, Task, VideoInfo } from "./api";
 import { I } from "./icons";
 import { NameIcon } from "./fileicon";
 import { pickFolder } from "./pages";
@@ -18,6 +18,9 @@ import { FormRow, WindowBody } from "./ui/Window";
 import { applyPreSpeed, StartFooter } from "./startfooter";
 import { useExistsMany } from "./exists";
 import { c } from "./theme";
+import { useIsMobile } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export interface PendingPlaylist {
   id: string;
@@ -42,10 +45,12 @@ export const usePlaylistStyles = makeStyles({
   name: { fontSize: "14px", lineHeight: "20px", fontWeight: 600, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   line: { fontSize: "12px", lineHeight: "16px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   thumb: { width: "112px", height: "63px", objectFit: "cover", borderRadius: "6px", flexShrink: 0 },
+  thumbMobile: { width: "88px", height: "50px" },
   section: { display: "flex", flexDirection: "column", gap: "8px" },
-  toolbar: { display: "flex", alignItems: "center", gap: "8px" },
+  toolbar: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
   box: { display: "flex", flexDirection: "column", padding: "4px", borderRadius: "8px", backgroundColor: c.infoPanel, maxHeight: "300px", overflowY: "auto" },
   row: { display: "flex", alignItems: "center", gap: "10px", padding: "5px 10px", borderRadius: "6px", borderTop: `1px solid ${c.divider}`, fontSize: "12px", lineHeight: "16px" },
+  rowMobile: { minHeight: "44px", gap: "8px", padding: "6px 8px" },
   headRow: { padding: "6px 10px", borderTop: "none", color: c.text3 },
   check: { flexShrink: 0 },
   checkIndicator: { margin: 0 },
@@ -55,6 +60,7 @@ export const usePlaylistStyles = makeStyles({
   sub: { fontSize: "11px", lineHeight: "15px", color: c.text3 },
   len: { color: c.text2, whiteSpace: "nowrap" },
   size: { width: "64px", flexShrink: 0, textAlign: "right", color: c.text2, whiteSpace: "nowrap" },
+  sizeMobile: { width: "auto", minWidth: "48px" },
   summary: { fontSize: "12px", color: c.text2 },
   grow: { flex: 1, minWidth: 0 },
 });
@@ -73,8 +79,9 @@ function videoQuality(info: VideoInfo, max: string): Quality | undefined {
   return info.qualities.filter((q) => height(q) > 0 && height(q) <= limit).sort((a, b) => height(b) - height(a))[0];
 }
 
-export function PlaylistWindow({ pending, settings, queues, onDone }: { pending: PendingPlaylist; settings: Settings; queues?: Queue[]; onDone: () => void }) {
+export function PlaylistWindow({ pending, settings, queues, onDone, inApp, onClose }: { pending: PendingPlaylist; settings: Settings; queues?: Queue[]; onDone: (started?: Task | null) => void; inApp?: boolean; onClose?: () => void }) {
   const s = usePlaylistStyles();
+  const mobile = useIsMobile() && !isSmallWin();
   const [list, setList] = useState<PlaylistInfo | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"video" | "audio">("video");
@@ -173,7 +180,8 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
         added.push(t.id);
       }
       await applyPreSpeed(pending.id, added);
-      onDone();
+      onDone(null);
+      onClose?.();
     } catch {
       setBusy(false);
     }
@@ -185,7 +193,7 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
   return (
     <WindowBody role="dialog" aria-label="Download playlist">
       <div className={s.head}>
-        {list?.thumbnail ? <img className={s.thumb} src={list.thumbnail} alt="" /> : <NameIcon name="a.mp4" category="video" size={32} />}
+        {list?.thumbnail ? <img className={mergeClasses(s.thumb, mobile && s.thumbMobile)} src={list.thumbnail} alt="" /> : <NameIcon name="a.mp4" category="video" size={32} />}
         <div className={s.headText}>
           <span className={s.name} title={list?.title}>
             {list?.title ?? (error ? "Couldn't read this playlist" : "Reading the playlist…")}
@@ -211,9 +219,9 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
             value={tab}
             onChange={setTab}
           />
-          <Grow />
+          {!mobile && <Grow />}
           {tab === "video" && (
-            <Select style={{ width: 150, minWidth: 150 }} value={QUALITIES.find(([v]) => v === max)?.[1]} selectedOptions={[max]} onOptionSelect={(_, d) => d.optionValue && setMax(d.optionValue)}>
+            <Select style={{ width: mobile ? "100%" : 150, minWidth: mobile ? 0 : 150, flex: mobile ? "1 1 130px" : undefined, maxWidth: "100%" }} value={QUALITIES.find(([v]) => v === max)?.[1]} selectedOptions={[max]} onOptionSelect={(_, d) => d.optionValue && setMax(d.optionValue)}>
               {QUALITIES.map(([v, label]) => (
                 <Option key={v} value={v}>
                   {label}
@@ -221,10 +229,10 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
               ))}
             </Select>
           )}
-          <Field search style={{ width: 150 }} placeholder="Search" aria-label="Search the list" value={filter} onChange={(_, d) => setFilter(d.value)} />
+          <Field search style={{ width: mobile ? "100%" : 150, flex: mobile ? "1 1 130px" : undefined, maxWidth: "100%" }} placeholder="Search" aria-label="Search the list" value={filter} onChange={(_, d) => setFilter(d.value)} />
         </div>
         <div className={s.box}>
-          <div className={mergeClasses(s.row, s.headRow)}>
+          <div className={mergeClasses(s.row, mobile && s.rowMobile, s.headRow)}>
             <Checkbox
               className={s.check}
               indicator={{ className: s.checkIndicator }}
@@ -241,7 +249,7 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
             />
             <span className={s.grow}>Select all</span>
             <span>Length</span>
-            <span className={s.size} style={{ color: c.text3 }}>
+            <span className={mergeClasses(s.size, mobile && s.sizeMobile)} style={{ color: c.text3 }}>
               Size
             </span>
           </div>
@@ -249,7 +257,7 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
           {shown.map(({ e, i }) => {
             const r = e.unavailable ? null : rowInfo(e.url);
             return (
-              <div key={i} className={s.row}>
+              <div key={i} className={mergeClasses(s.row, mobile && s.rowMobile)}>
                 <Checkbox
                   className={s.check}
                   indicator={{ className: s.checkIndicator }}
@@ -272,7 +280,7 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
                   <span className={mergeClasses(s.sub, s.ell)}>{e.unavailable ? "Can't be downloaded" : [e.uploader, r?.sub].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className={s.len}>{e.unavailable ? "—" : formatDuration(e.duration)}</span>
-                <span className={s.size}>{e.unavailable ? "—" : r?.size ? formatBytes(r.size) : ""}</span>
+                <span className={mergeClasses(s.size, mobile && s.sizeMobile)}>{e.unavailable ? "—" : r?.size ? formatBytes(r.size) : ""}</span>
               </div>
             );
           })}
@@ -303,8 +311,10 @@ export function PlaylistWindow({ pending, settings, queues, onDone }: { pending:
         queues={queues}
         busy={busy}
         ready={!!picked.size}
+        inApp={inApp}
+        appLimitKbps={settings.speedLimitKbps}
         startLabel={`Download ${picked.size} ${tab === "audio" ? (picked.size === 1 ? "song" : "songs") : picked.size === 1 ? "video" : "videos"}`}
-        onCancel={() => applyPreSpeed(pending.id, []).then(onDone)}
+        onCancel={() => applyPreSpeed(pending.id, []).then(() => { onDone(null); onClose?.(); })}
         onLater={(q) => start(true, q)}
         onStart={() => start(false)}
       />

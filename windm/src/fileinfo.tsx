@@ -3,7 +3,7 @@
 // (FEEDBACK #2, owner 2026-11-25): hidden from WinDM's lists until Start download / Download later; Cancel deletes it.
 // Videos start early only when their quality was already picked on the page.
 import { useEffect, useRef, useState } from "react";
-import { makeStyles } from "@fluentui/react-components";
+import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Radio, RadioGroup } from "./ui/Toggles";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -19,6 +19,9 @@ import { FormRow, Note, RowError, WindowBody } from "./ui/Window";
 import { applyPreSpeed, StartFooter } from "./startfooter";
 import { useExistsCheck } from "./exists";
 import { c } from "./theme";
+import { useIsMobile } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export interface PendingDownload {
   id: string;
@@ -56,15 +59,18 @@ const useStyles = makeStyles({
   name: { fontSize: "14px", lineHeight: "20px", fontWeight: 600, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   line: { fontSize: "12px", lineHeight: "16px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   thumb: { width: "112px", height: "63px", objectFit: "cover", borderRadius: "6px", flexShrink: 0 },
+  thumbMobile: { width: "88px", height: "50px" },
   hint: { fontSize: "13px", lineHeight: "18px", color: c.text3, whiteSpace: "nowrap" },
   grow: { flex: 1, minWidth: 0 },
   // quality picker
   quality: { display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-start" },
   list: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: "2px", padding: "4px", borderRadius: "8px", backgroundColor: c.infoPanel },
   row: { display: "flex", alignSelf: "stretch", width: "100%", boxSizing: "border-box", alignItems: "center", gap: "10px", padding: "6px 10px", borderRadius: "6px", ":hover": { backgroundColor: c.hover } },
+  rowMobile: { minHeight: "40px", padding: "8px 10px" },
   rowOn: { backgroundColor: c.hover },
   radioIndicator: { margin: 0 },
-  radioLabel: { flex: 1, display: "flex", alignItems: "center", gap: "10px", padding: 0, fontSize: "12px", color: c.text2, cursor: "pointer" },
+  radioLabel: { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "10px", padding: 0, fontSize: "12px", color: c.text2, cursor: "pointer" },
+  radioLabelMobile: { flexWrap: "wrap", rowGap: "2px" },
   // At least 56 px so "1080p", "720p" line up; wider names ("Best audio") grow on one line (owner, 2026-11-28 late).
   qName: { minWidth: "56px", flexShrink: 0, whiteSpace: "nowrap", color: c.text },
 });
@@ -87,7 +93,7 @@ function SaveTo({ directory, setDirectory, placeholder }: { directory: string; s
   );
 }
 
-export function FileInfoDialog({ pending, settings, onDone, queues }: { pending: PendingDownload; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[] }) {
+export function FileInfoDialog({ pending, settings, onDone, queues, inApp, onClose }: { pending: PendingDownload; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; inApp?: boolean; onClose?: () => void }) {
   const s = useStyles();
   const [info, setInfo] = useState<LinkInfo | null>(null);
   const [fileName, setFileName] = useState(pending.fileName ?? "");
@@ -123,7 +129,9 @@ export function FileInfoDialog({ pending, settings, onDone, queues }: { pending:
         await applyPreSpeed(pending.id, []);
         if (pending.taskId) await api.answerPrestarted(pending.taskId, "cancel");
         await api.confirmDownload(pending.id, null, false);
-        return onDone(null);
+        onDone(null);
+        onClose?.();
+        return;
       }
       const start = mode === "start";
       const name = nameEdited ? fileName.trim() || undefined : undefined;
@@ -176,7 +184,17 @@ export function FileInfoDialog({ pending, settings, onDone, queues }: { pending:
         </FormRow>
         <SaveTo directory={directory} setDirectory={setDirectory} placeholder={typeFolder(settings.downloadDir, category)} />
       </div>
-      <StartFooter id={pending.id} url={pending.url} queues={queues} busy={busy} onCancel={() => finish("cancel")} onLater={(q) => finish("later", q)} onStart={() => finish("start")} />
+      <StartFooter
+        id={pending.id}
+        url={pending.url}
+        queues={queues}
+        busy={busy}
+        inApp={inApp}
+        appLimitKbps={settings.speedLimitKbps}
+        onCancel={() => finish("cancel")}
+        onLater={(q) => finish("later", q)}
+        onStart={() => finish("start")}
+      />
     </WindowBody>
   );
 }
@@ -184,8 +202,9 @@ export function FileInfoDialog({ pending, settings, onDone, queues }: { pending:
 const size = (q: { size: number | null; approx?: boolean }) => (q.size ? `${q.approx ? "about " : ""}${formatBytes(q.size)}` : "");
 
 /** Download video: the picked video with its quality picker (Video / Audio only), then the download window opens. */
-export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, tasks, onSettled }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tools?: AppState["tools"]; tasks?: Task[]; onSettled?: () => void }) {
+export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, tasks, onSettled, inApp, onClose }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tools?: AppState["tools"]; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void }) {
   const s = useStyles();
+  const mobile = useIsMobile() && !isSmallWin();
   const [directory, setDirectory] = useState(pending.folder ?? "");
   const [busy, setBusy] = useState(false);
   const streams = !!pending.streams?.length; // Instagram: the browser's own tracks, no choice
@@ -277,6 +296,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
     await applyPreSpeed(pending.id, []);
     if (pending.taskId) await api.answerPrestarted(pending.taskId, "cancel").catch(() => {});
     onDone(null);
+    onClose?.();
   };
 
   // A link pasted in WinDM comes without them: the lookup fills them in (FEEDBACK #32).
@@ -289,7 +309,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
   return (
     <WindowBody role="dialog" aria-label="Download video">
       <div className={s.head}>
-        {thumbnail ? <img className={s.thumb} src={thumbnail} alt="" /> : <NameIcon name={audio ? "a.mp3" : "a.mp4"} category={audio ? "music" : "video"} size={32} />}
+        {thumbnail ? <img className={mergeClasses(s.thumb, mobile && s.thumbMobile)} src={thumbnail} alt="" /> : <NameIcon name={audio ? "a.mp3" : "a.mp4"} category={audio ? "music" : "video"} size={32} />}
         <div className={s.headText}>
           <span className={s.name} title={title ?? pending.url}>
             {title ?? (info ? pending.url : "Reading the video…")}
@@ -336,10 +356,10 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
                   <Radio
                     key={q.id}
                     value={q.id}
-                    className={`${s.row} ${q.id === pickedRow ? s.rowOn : ""}`}
+                    className={mergeClasses(s.row, mobile && s.rowMobile, q.id === pickedRow && s.rowOn)}
                     indicator={{ className: s.radioIndicator }}
                     label={{
-                      className: s.radioLabel,
+                      className: mergeClasses(s.radioLabel, mobile && s.radioLabelMobile),
                       children: (
                         <>
                           <span className={s.qName} style={{ fontWeight: q.id === pickedRow ? 600 : 400 }}>
@@ -360,7 +380,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <SaveTo directory={directory} setDirectory={setDirectory} placeholder={typeFolder(settings.downloadDir, tab === "audio" ? "music" : "video")} />
       </div>
-      <StartFooter id={pending.id} url={pending.url} queues={queues} busy={busy} ready={!noVideo} onCancel={cancel} onLater={(q) => start(true, q)} onStart={() => start()} />
+      <StartFooter id={pending.id} url={pending.url} queues={queues} busy={busy} ready={!noVideo} inApp={inApp} appLimitKbps={settings.speedLimitKbps} onCancel={cancel} onLater={(q) => start(true, q)} onStart={() => start()} />
     </WindowBody>
   );
 }
@@ -378,7 +398,25 @@ function openVideoWindow(url: string) {
 
 /** Add download (Figma pop-ups frame 25:12339 / 100:20809): a file link pasted in WinDM or + Add, in the same small
  *  window as a browser download (owner, 2026-11-28, pop-ups plan part 1). The heading appears once the link is read. */
-export function AddWindow({ pending, settings, queues, tasks, onDone }: { pending: PendingAdd; settings: Settings; queues?: Queue[]; tasks: Task[]; onDone: (started: Task | null) => void }) {
+export function AddWindow({
+  pending,
+  settings,
+  queues,
+  tasks,
+  onDone,
+  inApp,
+  onClose,
+  onOpenVideo,
+}: {
+  pending: PendingAdd;
+  settings: Settings;
+  queues?: Queue[];
+  tasks: Task[];
+  onDone: (started: Task | null) => void;
+  inApp?: boolean;
+  onClose?: () => void;
+  onOpenVideo?: (url: string) => void;
+}) {
   const s = useStyles();
   const [url, setUrl] = useState(normalizeUrl(pending.url));
   const [info, setInfo] = useState<LinkInfo | null>(null);
@@ -394,8 +432,16 @@ export function AddWindow({ pending, settings, queues, tasks, onDone }: { pendin
     if (!u) return;
     // A video page typed here: its own window opens instead (owner's pick, 2026-11-28).
     if (linkKind(u) === "video") {
+      if (onOpenVideo) {
+        onOpenVideo(u);
+        return;
+      }
+      if (inApp) {
+        onClose?.();
+        return;
+      }
       await openVideoWindow(u).catch(() => {});
-      return getCurrentWindow().destroy();
+      return onClose ? onClose() : getCurrentWindow().destroy();
     }
     if (linkKind(u) !== "file") return;
     setChecking(true);
@@ -437,7 +483,9 @@ export function AddWindow({ pending, settings, queues, tasks, onDone }: { pendin
       if (choice === null) return setBusy(false);
       if (choice === "skip") {
         await applyPreSpeed(pending.id, []);
-        return onDone(null);
+        onDone(null);
+        onClose?.();
+        return;
       }
       const task = await api.addTask({ url: normalizeUrl(url), fileName: fileName.trim() || undefined, directory: directory || undefined, connections: settings.connections, start, queue: start ? undefined : queue, overwrite: choice === "overwrite" });
       await applyPreSpeed(pending.id, [task.id]);
@@ -526,7 +574,9 @@ export function AddWindow({ pending, settings, queues, tasks, onDone }: { pendin
         queues={queues}
         busy={busy}
         ready={!!url.trim()}
-        onCancel={() => applyPreSpeed(pending.id, []).then(() => onDone(null))}
+        inApp={inApp}
+        appLimitKbps={settings.speedLimitKbps}
+        onCancel={() => applyPreSpeed(pending.id, []).then(() => { onDone(null); onClose?.(); })}
         onLater={(q) => submit(false, q)}
         onStart={() => submit(true)}
       />
@@ -543,7 +593,7 @@ function useToolsProgress() {
       const [name, done, total] = e.payload;
       setP(name === "" ? "done" : name === "failed" ? null : { name, done, total });
     });
-    return () => void un.then((f) => f());
+    return () => void un.then((f) => f(), () => {});
   }, []);
   return p;
 }

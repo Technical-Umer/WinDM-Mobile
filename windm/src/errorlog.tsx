@@ -11,7 +11,7 @@ import { api, ErrorEntry } from "./api";
 import { I } from "./icons";
 import { c } from "./theme";
 import { Button } from "./ui/Button";
-import { CardToolbar, Grow } from "./ui/Card";
+import { CardToolbar, Grow, useMobile } from "./ui/Card";
 import { Switcher } from "./ui/Switcher";
 import { StatusLabel } from "./ui/Table";
 
@@ -24,7 +24,9 @@ export function useErrorLog(onLogged?: (e: ErrorEntry, toast: boolean) => void) 
       setList((l) => [ev.payload.entry, ...l.filter((x) => x.id !== ev.payload.entry.id)]);
       onLogged?.(ev.payload.entry, ev.payload.toast);
     });
-    return () => void un.then((f) => f());
+    return () => {
+      void un.then((f) => f()).catch(() => {});
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return [list, setList] as const;
@@ -47,12 +49,14 @@ export const errorText = (e: ErrorEntry) =>
     .join(" · ");
 
 const useStyles = makeStyles({
-  page: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
-  toolbar: { margin: "0 -12px", padding: "2px 12px 10px", gap: "8px" }, // space between Clear, Export, Copy all (owner)
+  page: { flex: 1, minHeight: 0, minWidth: 0, maxWidth: "100%", display: "flex", flexDirection: "column", overflowX: "hidden" },
+  toolbar: { margin: "0 -12px", padding: "2px 12px 10px", gap: "8px", flexWrap: "wrap" }, // space between Clear, Export, Copy all (owner)
+  toolbarMobile: { margin: 0, padding: "2px 0 10px" },
   msg: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0, padding: "11px 0" }, // more room per line (owner, v1.9.8 test)
   // The whole message; the row grows to fit it (owner, FEEDBACK #40).
   msgText: { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: "18px", minWidth: 0 },
-  ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
+  ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, maxWidth: "100%" },
+  ellWrap: { whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "break-word", overflow: "visible", textOverflow: "clip" },
   // empty state: icon, one line title, one grey line, centered (no table header when there's nothing to show)
   emptyBox: { display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", padding: "72px 24px", textAlign: "center" },
   emptyIcon: { display: "flex", color: c.text3, marginBottom: "4px" },
@@ -61,7 +65,7 @@ const useStyles = makeStyles({
   // Entries as cards (owner, v1.9.9 test #8: "like the toast cards", Figma 82-26103 "Toast · frosted"): icon 20,
   // title 14 semibold, text 12 secondary, buttons after 8 px, a close (here: delete) button at the top right;
   // padding 14 / 10 / 14 / 16, gap 12, 12 px corners, the pop-up surface (frosted in the Frosted theme).
-  list: { flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px", padding: "2px 0 12px" },
+  list: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", gap: "8px", padding: "2px 0 12px" },
   card: {
     display: "flex",
     alignItems: "flex-start",
@@ -72,13 +76,18 @@ const useStyles = makeStyles({
     border: `1px solid ${c.strokeFlyout}`,
     // No shadow: in a list the shadows ran together into a dark band between the cards (owner, 2026-11-28).
     flexShrink: 0,
+    minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
   },
+  cardMobile: { padding: "12px 8px 12px 12px", gap: "10px" },
   cardIcon: { display: "flex", flexShrink: 0 },
   cardBody: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" },
-  cardTitle: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0, fontSize: "14px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text },
+  cardTitle: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", rowGap: "4px", minWidth: 0, fontSize: "14px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text },
   cardText: { fontSize: "12px", lineHeight: "16px", color: c.text2, whiteSpace: "normal", overflowWrap: "anywhere" },
-  cardMeta: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
-  cardActions: { display: "flex", gap: "8px", paddingTop: "8px" },
+  cardMeta: { fontSize: "12px", lineHeight: "16px", color: c.text3, overflowWrap: "anywhere" },
+  cardActions: { display: "flex", flexWrap: "wrap", gap: "8px", paddingTop: "8px" },
+  switcherWrap: { maxWidth: "100%", minWidth: 0, display: "flex" },
   selected: { backgroundColor: c.selected },
   note: { color: c.text3, fontSize: tokens.fontSizeBase200, padding: "12px 8px", borderTop: `1px solid ${c.divider}`, flexShrink: 0 },
 });
@@ -89,13 +98,16 @@ function useActivity() {
   useEffect(() => {
     api.activityLog().then((l) => setList(l ?? [])).catch(() => {});
     const un = listen<ErrorEntry>("activity-logged", (ev) => setList((l) => [ev.payload, ...l.filter((x) => x.id !== ev.payload.id)]));
-    return () => void un.then((f) => f());
+    return () => {
+      void un.then((f) => f()).catch(() => {});
+    };
   }, []);
   return [list, setList] as const;
 }
 
 export function ErrorLogPage({ list, setList }: { list: ErrorEntry[]; setList: (l: ErrorEntry[]) => void }) {
   const s = useStyles();
+  const isMobile = useMobile();
   const [tab, setTab] = useState<"open" | "solved" | "activity">("open");
   const [selected, setSelected] = useState<number | null>(null);
   const [activity, setActivity] = useActivity();
@@ -139,25 +151,27 @@ export function ErrorLogPage({ list, setList }: { list: ErrorEntry[]; setList: (
 
   return (
     <div className={s.page}>
-      <CardToolbar className={s.toolbar}>
-        <Switcher
-          label="Errors"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { value: "open", label: `Open · ${open.length}` },
-            { value: "solved", label: `Solved · ${solved.length}` },
-            { value: "activity", label: `Activity · ${activity.length}` },
-          ]}
-        />
-        <Grow />
-        <Button look="secondary" icon={<I.Close size={16} />} disabled={rows.length === 0} onClick={clear}>
+      <CardToolbar className={mergeClasses(s.toolbar, isMobile && s.toolbarMobile)}>
+        <div className={s.switcherWrap}>
+          <Switcher
+            label="Errors"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: "open", label: `Open · ${open.length}` },
+              { value: "solved", label: `Solved · ${solved.length}` },
+              { value: "activity", label: `Activity · ${activity.length}` },
+            ]}
+          />
+        </div>
+        {!isMobile && <Grow />}
+        <Button look="secondary" data-mobile-touch="" icon={<I.Close size={16} />} disabled={rows.length === 0} onClick={clear}>
           {tab === "solved" ? "Clear solved" : "Clear"}
         </Button>
-        <Button look="secondary" icon={<I.Download size={16} />} disabled={list.length + activity.length === 0} onClick={exportAll}>
+        <Button look="secondary" data-mobile-touch="" icon={<I.Download size={16} />} disabled={list.length + activity.length === 0} onClick={exportAll}>
           Export
         </Button>
-        <Button look="primary" icon={<I.CopyAll />} disabled={rows.length === 0} onClick={() => writeText(rows.map(errorText).join("\n"))}>
+        <Button look="primary" data-mobile-touch="" icon={<I.CopyAll />} disabled={rows.length === 0} onClick={() => writeText(rows.map(errorText).join("\n"))}>
           Copy all
         </Button>
       </CardToolbar>
@@ -178,26 +192,35 @@ export function ErrorLogPage({ list, setList }: { list: ErrorEntry[]; setList: (
       ) : (
         <div className={s.list} role="list" aria-label="Error log">
           {rows.slice(0, limit).map((e) => (
-            <div key={e.id} role="listitem" data-errorlog-card="" data-selected={selected === e.id || undefined} className={mergeClasses(s.card, selected === e.id && s.selected)} onClick={() => setSelected(e.id)}>
+            <div key={e.id} role="listitem" data-errorlog-card="" data-selected={selected === e.id || undefined} className={mergeClasses(s.card, isMobile && s.cardMobile, selected === e.id && s.selected)} onClick={() => setSelected(e.id)}>
               <span className={s.cardIcon} style={{ color: tab === "open" ? c.critical : tab === "solved" ? c.success : c.text2 }}>
                 {tab === "open" ? <I.ErrorOpen /> : tab === "solved" ? <I.ErrorSolved /> : <I.ErrorInfo />}
               </span>
               <div className={s.cardBody}>
                 <span className={s.cardTitle}>
-                  <span className={s.ell}>{e.place ? `${e.area} · ${e.place}` : e.area}</span>
+                  <span className={mergeClasses(s.ell, isMobile && s.ellWrap)}>{e.place ? `${e.area} · ${e.place}` : e.area}</span>
                   {e.seenAgain && <StatusLabel tone="critical">Seen again (was solved in {e.seenAgain})</StatusLabel>}
                 </span>
                 <span className={mergeClasses(s.cardText, "selectable")}>{e.message}</span>
                 <span className={s.cardMeta}>
                   {when(e.at)} · {tab === "solved" ? `Solved in ${e.solvedIn}` : `WinDM ${e.version}`}
                 </span>
-                <div className={s.cardActions}>
-                  <Button look="secondary" icon={<I.Copy size={16} />} onClick={() => writeText(errorText(e))}>
+                <div className={s.cardActions} onClick={(ev) => ev.stopPropagation()}>
+                  <Button look="secondary" data-mobile-touch="" icon={<I.Copy size={16} />} onClick={() => writeText(errorText(e))}>
                     Copy
                   </Button>
                 </div>
               </div>
-              <Button look="icon" label="Delete" icon={<I.Close size={16} />} onClick={() => remove(e)} />
+              <Button
+                look="icon"
+                data-mobile-touch=""
+                label="Delete"
+                icon={<I.Close size={16} />}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  remove(e);
+                }}
+              />
             </div>
           ))}
           {rows.length > limit && <div ref={more} style={{ height: 1, flexShrink: 0 }} />}

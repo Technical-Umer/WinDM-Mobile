@@ -628,6 +628,7 @@ const useCellStyles = makeStyles({
     position: "relative",
     height: "16px",
     width: "116px",
+    minWidth: 0,
     maxWidth: "100%",
     borderRadius: "5px",
     backgroundColor: c.button,

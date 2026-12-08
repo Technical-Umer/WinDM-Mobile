@@ -3,7 +3,7 @@
 // kept in memory for that download until WinDM closes, never saved (engine/login.rs).
 import { useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { makeStyles } from "@fluentui/react-components";
+import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { api } from "./api";
 import { NameIcon } from "./fileicon";
 import { Button } from "./ui/Button";
@@ -11,6 +11,9 @@ import { Field } from "./ui/Field";
 import { Grow } from "./ui/Card";
 import { FormRow, Note, useQuiet, WindowBody, WindowFooter } from "./ui/Window";
 import { c } from "./theme";
+import { useIsMobile } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export interface PendingLogin {
   taskId: string;
@@ -27,25 +30,28 @@ const useStyles = makeStyles({
   text: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" },
   name: { fontSize: "14px", lineHeight: "20px", fontWeight: 600, color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   line: { fontSize: "12px", lineHeight: "16px", color: c.text2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  lineMobile: { whiteSpace: "normal", overflowWrap: "anywhere" },
   fields: { display: "flex", flexDirection: "column", gap: "8px" },
   grow: { flex: 1, minWidth: 0 },
   hint: { fontSize: "12px", lineHeight: "16px", color: c.text2 },
 });
 
-export function LoginWindow({ pending }: { pending: PendingLogin }) {
+export function LoginWindow({ pending, inApp: _inApp, onClose }: { pending: PendingLogin; inApp?: boolean; onClose?: () => void }) {
   const s = useStyles();
   const quiet = useQuiet();
+  const mobile = useIsMobile() && !isSmallWin();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const where = pending.kind === "site" ? pending.host : `${pending.kind} server ${pending.host}`;
+  const close = () => (onClose ? onClose() : getCurrentWindow().destroy());
   const submit = async () => {
     if (!user.trim() || busy) return;
     setBusy(true);
     try {
       await api.signIn(pending.taskId, user.trim(), password);
-      getCurrentWindow().destroy();
+      close();
     } catch (e) {
       setError(String(e));
       setBusy(false);
@@ -59,7 +65,7 @@ export function LoginWindow({ pending }: { pending: PendingLogin }) {
           <span className={s.name} title={pending.name}>
             {pending.name}
           </span>
-          <span className={s.line} title={where}>
+          <span className={mergeClasses(s.line, mobile && s.lineMobile)} title={where}>
             {where} asks for a user name and password.
           </span>
         </span>
@@ -85,7 +91,7 @@ export function LoginWindow({ pending }: { pending: PendingLogin }) {
       <span className={s.hint}>Kept only for this download, until WinDM closes.</span>
       <WindowFooter>
         <Grow />
-        <Button look="subtle" className={quiet} onClick={() => getCurrentWindow().destroy()}>
+        <Button look="subtle" className={quiet} onClick={close}>
           Cancel
         </Button>
         <Button look="primary" disabled={!user.trim() || busy} onClick={submit}>

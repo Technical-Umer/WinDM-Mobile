@@ -3,13 +3,16 @@
 // one grey line (12 px) on the left, the control on the right, a line between rows. Used by Settings and Scheduler.
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { AnimatePresence, motion } from "motion/react";
-import { forwardRef, useEffect, useState } from "react";
+import { createContext, forwardRef, useContext, useEffect, useState } from "react";
 import { useNarrower } from "../page";
 import { ScrollFade } from "@animate-ui/react/primitives/effects/scroll-fade";
 import type { ReactNode } from "react";
 import { c, frost, size } from "../theme";
 import { I } from "../icons";
 import { Button } from "./Button";
+import { useIsMobile } from "../responsive";
+
+const PaneCompactCtx = createContext(false);
 
 const useStyles = makeStyles({
   pop: {
@@ -24,9 +27,15 @@ const useStyles = makeStyles({
     overflow: "hidden",
     boxShadow: tokens.shadow64,
   },
+  popMobile: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 0,
+    gridTemplateRows: "48px 1fr",
+  },
   top: { display: "flex", alignItems: "center", gap: "4px", padding: "0 10px 0 16px", borderBottom: `1px solid ${c.divider}` },
-  topNarrow: { paddingLeft: "8px" },
-  title: { flex: 1, fontSize: "14px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold },
+  topNarrow: { paddingLeft: "6px", paddingRight: "6px" },
+  title: { flex: 1, fontSize: "14px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   body: { display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", minHeight: 0, position: "relative" },
   bodyNarrow: { gridTemplateColumns: "minmax(0, 1fr)" },
   // Narrow window (owner, FEEDBACK #107): one page at a time; the ☰ button opens the page list over the page, frosted
@@ -49,19 +58,24 @@ const useStyles = makeStyles({
   },
   nav: { padding: "8px", borderRight: `1px solid ${c.divider}`, display: "flex", flexDirection: "column", gap: "2px", minHeight: 0, overflowY: "auto" },
   content: { padding: "14px 16px 20px", overflowY: "auto", minWidth: 0 },
+  contentMobile: { padding: "12px 12px calc(24px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: "12px" },
   pageTitle: { display: "block", fontSize: "20px", lineHeight: "28px", fontWeight: tokens.fontWeightSemibold, marginBottom: "6px" },
   pageTitleBack: { display: "flex", alignItems: "center", gap: "4px", marginLeft: "-6px" },
+  pageTitleBackMobile: { marginLeft: 0, flexWrap: "wrap", gap: "8px" },
   // The words keep at least 220 px; when the controls don't fit beside them they go under them, at the right (owner,
   // 2026-11-29: "Use the slower limits on a schedule" was squeezed onto 4 lines).
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "16px", rowGap: "6px", minHeight: "50px", padding: "6px 0", borderBottom: `1px solid ${c.divider}`, boxSizing: "border-box" },
+  rowMobile: { justifyContent: "space-between", columnGap: "12px", rowGap: "8px" },
   rowClick: { cursor: "default" },
   // Preview icon (final Settings design, frame 02 / 02b): a 28 px tile in the card's own fill; half strength when off.
   rowIcon: { width: "28px", height: "28px", borderRadius: "6px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, backgroundColor: c.hover, color: c.text, transitionProperty: "opacity", transitionDuration: "150ms" },
   rowIconDim: { opacity: 0.45 },
   rowText: { flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column" },
+  rowTextMobile: { flex: "1 1 180px" },
   rowTitle: { fontSize: "13px", lineHeight: "18px", color: c.text },
   rowDesc: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
   controls: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto", fontSize: "12px", color: c.text2 },
+  controlsMobile: { flexShrink: 1, minWidth: 0, maxWidth: "100%", justifyContent: "flex-start", marginLeft: 0 },
   sub: { display: "block", fontSize: "12px", lineHeight: "16px", fontWeight: tokens.fontWeightSemibold, color: c.text2, padding: "16px 0 2px" },
   // Settings look (owner's Figma "Settings · General and Appearance", 2026-11-27): 900 × 640, a 32 px title bar with
   // the WinDM icon, a 220 px page list, pages of cards.
@@ -69,6 +83,8 @@ const useStyles = makeStyles({
   topSettings: { gap: "8px", padding: "0 0 0 12px" },
   titleSettings: { fontSize: "12px", lineHeight: "16px", fontWeight: tokens.fontWeightRegular },
   closeSettings: { width: "46px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center", border: "none", background: "transparent", color: c.text, cursor: "default", ":hover": { backgroundColor: c.hover } },
+  closeMobile: { width: "44px", height: "44px", minWidth: "44px", minHeight: "44px", borderRadius: "8px" },
+  mobileIconBtn: { width: "44px", height: "44px", minWidth: "44px", minHeight: "44px" },
   bodySettings: { gridTemplateColumns: "220px minmax(0, 1fr)" },
   navSettings: { padding: "12px 8px" },
   contentSettings: { padding: "20px 24px 24px", display: "flex", flexDirection: "column", gap: "12px" },
@@ -86,6 +102,7 @@ const useStyles = makeStyles({
     "& > .windm-row:last-child": { borderBottomStyle: "none" },
     "& .windm-row-desc": { color: c.text2 },
   },
+  groupMobile: { padding: "0 12px" },
   scrollGroup: { flex: "1 1 0", minHeight: "160px", overflowY: "auto", position: "relative" },
   subSettings: { fontSize: "13px", lineHeight: "18px", color: c.text, padding: "4px 0 0" },
   noteSettings: { padding: 0 },
@@ -100,79 +117,99 @@ export function Pane({ title, onClose, nav, listName = "pages", look, children }
   const settingsLook = look === "settings" || look === "scheduler";
   const schedulerLook = look === "scheduler";
   const s = useStyles();
+  const isMobile = useIsMobile();
   const narrow = useNarrower(NARROW);
+  const compact = isMobile || narrow;
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
-    if (!narrow) setNavOpen(false);
-  }, [narrow]);
+    if (!compact) setNavOpen(false);
+  }, [compact]);
   return (
-    <motion.div
-      className={mergeClasses(s.pop, settingsLook && s.popSettings)}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        if (navOpen) {
-          e.stopPropagation();
-          setNavOpen(false);
-        } else onClose();
-      }}
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.18, ease: "easeOut" }}
-    >
-      <div className={mergeClasses(s.top, settingsLook && s.topSettings, narrow && s.topNarrow)}>
-        {narrow && <Button look="icon" label={`${navOpen ? "Hide" : "Show"} ${listName}`} icon={<I.Menu size={16} />} aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)} />}
-        {settingsLook && !narrow && <img src="/logo.png" width={16} height={16} alt="" />}
-        <span className={mergeClasses(s.title, settingsLook && s.titleSettings)}>{title}</span>
-        {settingsLook ? (
-          <button type="button" aria-label="Close" className={s.closeSettings} onClick={onClose}>
-            <I.Close size={14} />
-          </button>
-        ) : (
-          <Button look="icon" label="Close" icon={<I.Close size={16} />} onClick={onClose} />
-        )}
-      </div>
-      <div className={mergeClasses(s.body, settingsLook && s.bodySettings, schedulerLook && s.bodyScheduler, narrow && s.bodyNarrow)}>
-        {/* Long lists and pages fade out at the edge they scroll past: Animate UI's scroll fade
-            (https://animate-ui.com/docs/primitives/animate-ui/scroll-fade), its demo's values (owner, v1.9.2 phase 3). */}
-        {!narrow && (
-          <ScrollFade className={mergeClasses(s.nav, settingsLook && s.navSettings)} size={40} shrink={0.03} blur={0}>
-            {nav}
-          </ScrollFade>
-        )}
-        <ScrollFade className={mergeClasses(s.content, settingsLook && s.contentSettings, schedulerLook && s.contentScheduler)} size={40} shrink={0.03} blur={0} onMouseDown={() => navOpen && setNavOpen(false)}>
-          {children}
-        </ScrollFade>
-        <AnimatePresence>
-          {narrow && navOpen && (
-            <motion.div
-              className={mergeClasses(s.nav, s.navOver)}
-              // A picked page (or queue) closes the list; the empty space and the group headers don't.
-              onClick={(e) => (e.target as HTMLElement).closest("[role=treeitem], [role=option], button, a") && setNavOpen(false)}
-              initial={{ x: -24, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -24, opacity: 0, transition: { duration: 0.12 } }}
-              transition={{ type: "spring", stiffness: 520, damping: 44 }}
-            >
-              {nav}
-            </motion.div>
+    <PaneCompactCtx.Provider value={compact}>
+      <motion.div
+        className={mergeClasses(s.pop, settingsLook && s.popSettings, compact && s.popMobile)}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          if (navOpen) {
+            e.stopPropagation();
+            setNavOpen(false);
+          } else onClose();
+        }}
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+      >
+        <div className={mergeClasses(s.top, settingsLook && s.topSettings, compact && s.topNarrow)}>
+          {compact && (
+            <Button
+              look="icon"
+              className={s.mobileIconBtn}
+              label={`${navOpen ? "Hide" : "Show"} ${listName}`}
+              icon={<I.Menu size={18} />}
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen((o) => !o)}
+            />
           )}
-        </AnimatePresence>
-      </div>
-    </motion.div>
+          {settingsLook && !compact && <img src="/logo.png" width={16} height={16} alt="" />}
+          <span className={mergeClasses(s.title, settingsLook && !compact && s.titleSettings)}>{title}</span>
+          {settingsLook && !compact ? (
+            <button type="button" aria-label="Close" className={s.closeSettings} onClick={onClose}>
+              <I.Close size={14} />
+            </button>
+          ) : (
+            <Button
+              look="icon"
+              className={compact ? s.mobileIconBtn : undefined}
+              label="Close"
+              icon={<I.Close size={16} />}
+              onClick={onClose}
+            />
+          )}
+        </div>
+        <div className={mergeClasses(s.body, settingsLook && s.bodySettings, schedulerLook && s.bodyScheduler, compact && s.bodyNarrow)}>
+          {/* Long lists and pages fade out at the edge they scroll past: Animate UI's scroll fade
+              (https://animate-ui.com/docs/primitives/animate-ui/scroll-fade), its demo's values (owner, v1.9.2 phase 3). */}
+          {!compact && (
+            <ScrollFade className={mergeClasses(s.nav, settingsLook && s.navSettings)} size={40} shrink={0.03} blur={0}>
+              {nav}
+            </ScrollFade>
+          )}
+          <ScrollFade className={mergeClasses(s.content, settingsLook && s.contentSettings, schedulerLook && s.contentScheduler, compact && s.contentMobile)} size={40} shrink={0.03} blur={0} onMouseDown={() => navOpen && setNavOpen(false)}>
+            {children}
+          </ScrollFade>
+          <AnimatePresence>
+            {compact && navOpen && (
+              <motion.div
+                className={mergeClasses(s.nav, s.navOver)}
+                // A picked page (or queue) closes the list; the empty space and the group headers don't.
+                onClick={(e) => (e.target as HTMLElement).closest("[role=treeitem], [role=option], [role=button], button, a") && setNavOpen(false)}
+                initial={{ x: -24, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: -24, opacity: 0, transition: { duration: 0.12 } }}
+                transition={{ type: "spring", stiffness: 520, damping: 44 }}
+              >
+                {nav}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </motion.div>
+    </PaneCompactCtx.Provider>
   );
 }
 
 /** A page's title; `back` makes it a sub-page title with ‹ in front (Figma "Settings · Font" / "Video tools"). */
 export function PageTitle({ children, back, action }: { children: ReactNode; back?: () => void; action?: ReactNode }) {
   const s = useStyles();
+  const compact = useContext(PaneCompactCtx);
   if (!back) return <span className={s.pageTitle}>{children}</span>;
   return (
-    <span className={mergeClasses(s.pageTitle, s.pageTitleBack)}>
-      <Button look="icon" label="Back" icon={<I.Back size={18} />} onClick={back} />
+    <span className={mergeClasses(s.pageTitle, s.pageTitleBack, compact && s.pageTitleBackMobile)}>
+      <Button look="icon" className={compact ? s.mobileIconBtn : undefined} label="Back" icon={<I.Back size={18} />} onClick={back} />
       {children}
       {action && <span style={{ marginLeft: "auto" }}>{action}</span>}
     </span>
@@ -187,13 +224,18 @@ export const Note = ({ children, card }: { children: ReactNode; card?: boolean }
   return <span className={mergeClasses(s.note, card && s.noteSettings)}>{children}</span>;
 };
 /** A card of rows (Settings). */
-export const Group = ({ children }: { children: ReactNode }) => <div className={useStyles().group}>{children}</div>;
+export const Group = ({ children }: { children: ReactNode }) => {
+  const s = useStyles();
+  const compact = useContext(PaneCompactCtx);
+  return <div className={mergeClasses(s.group, compact && s.groupMobile)}>{children}</div>;
+};
 
 /** A card that fills the rest of the page and scrolls by itself (Settings › Font's long list). */
 export const ScrollGroup = forwardRef<HTMLDivElement, { children: ReactNode; onScroll?: () => void; label: string }>(function ScrollGroup({ children, onScroll, label }, ref) {
   const s = useStyles();
+  const compact = useContext(PaneCompactCtx);
   return (
-    <div ref={ref} role="listbox" aria-label={label} className={mergeClasses(s.group, s.scrollGroup)} onScroll={onScroll}>
+    <div ref={ref} role="listbox" aria-label={label} className={mergeClasses(s.group, compact && s.groupMobile, s.scrollGroup)} onScroll={onScroll}>
       {children}
     </div>
   );
@@ -203,14 +245,15 @@ export const ScrollGroup = forwardRef<HTMLDivElement, { children: ReactNode; onS
 /** `icon`: a small preview in front of the words (Appearance's Motion / Top bar rows), dimmed with `dim` (switch off). */
 export function Row({ title, desc, children, id, onClick, icon, dim }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; id?: string; onClick?: () => void; icon?: ReactNode; dim?: boolean }) {
   const s = useStyles();
+  const compact = useContext(PaneCompactCtx);
   return (
-    <div className={mergeClasses("windm-row", s.row, onClick && s.rowClick)} data-setting={id} onClick={onClick}>
+    <div className={mergeClasses("windm-row", s.row, compact && s.rowMobile, onClick && s.rowClick)} data-setting={id} onClick={onClick}>
       {icon && <span className={mergeClasses(s.rowIcon, dim && s.rowIconDim)}>{icon}</span>}
-      <div className={s.rowText}>
+      <div className={mergeClasses(s.rowText, compact && s.rowTextMobile)}>
         <span className={s.rowTitle}>{title}</span>
         {desc && <span className={mergeClasses("windm-row-desc", s.rowDesc)}>{desc}</span>}
       </div>
-      {children && <div className={s.controls}>{children}</div>}
+      {children && <div className={mergeClasses(s.controls, compact && s.controlsMobile)}>{children}</div>}
     </div>
   );
 }

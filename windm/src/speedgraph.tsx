@@ -39,11 +39,11 @@ export function SpeedGraph() {
   const hp = hover !== null ? pts[hover] : null;
   const periods: Record<number, string> = { 60: "1 minute", 300: "5 minutes", 1800: "30 minutes" };
   return (
-    <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 8, flexWrap: "wrap" }}>
+    <div style={{ minWidth: 0, maxWidth: "100%" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 8, flexWrap: "wrap", rowGap: 8 }}>
         <div className={s.row}>
           <Body1>Period</Body1>
-          <Select style={{ minWidth: 150 }} value={periods[period]} selectedOptions={[String(period)]} onOptionSelect={(_, d) => setPeriod(Number(d.optionValue))}>
+          <Select style={{ minWidth: 130, maxWidth: "100%" }} value={periods[period]} selectedOptions={[String(period)]} onOptionSelect={(_, d) => setPeriod(Number(d.optionValue))}>
             {Object.entries(periods).map(([v, l]) => (
               <Option key={v} value={v}>
                 {l}
@@ -63,8 +63,8 @@ export function SpeedGraph() {
         </div>
         <Caption1 style={{ color: "var(--windm-text-secondary)" }}>All torrents together</Caption1>
       </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: H, textAlign: "right", minWidth: 64 }}>
+      <div style={{ display: "flex", gap: 8, minWidth: 0, maxWidth: "100%" }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: H, textAlign: "right", minWidth: 64, flexShrink: 0 }}>
           <Caption1>{formatBytes(max)}/s</Caption1>
           <Caption1>{formatBytes(max / 2)}/s</Caption1>
           <Caption1>0 B/s</Caption1>
@@ -72,7 +72,7 @@ export function SpeedGraph() {
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
-          style={{ width: "100%", height: H, overflow: "visible" }}
+          style={{ flex: 1, minWidth: 0, width: "100%", height: H, overflow: "visible" }}
           role="img"
           aria-label="Download and upload speed over time"
           onMouseMove={(e) => {

@@ -2,8 +2,8 @@
 // Downloader — toolbar, ui/Table, information panel (torrentpanel.tsx) — plus the Add torrent dialog and the
 // right-click menu. The magnet / .torrent link field sits in the title bar (App.tsx). Values: docs/plans/phase-5.md.
 import { useLiveTask, useLiveTasks } from "./taskstore";
-import { useEffect, useMemo, useState } from "react";
-import { makeStyles } from "@fluentui/react-components";
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "./clipboard";
@@ -17,13 +17,14 @@ import { I } from "./icons";
 import { SelectionPanel } from "./selection";
 import { Highlight, useReveal } from "./search";
 import { Button } from "./ui/Button";
-import { CardToolbar, Grow, ToolbarSep } from "./ui/Card";
+import { CardToolbar, Grow, ToolbarSep, useMobile } from "./ui/Card";
 import { Dialog, DialogRow } from "./ui/Dialog";
 import { DownloadLater } from "./startfooter";
 import { Field } from "./ui/Field";
-import { Column, Table, usePageKeys } from "./ui/Table";
+import { Column, StatusLabel, Table, usePageKeys } from "./ui/Table";
+import { Checkbox } from "./ui/Toggles";
 import { pressed } from "./shortcuts";
-import { FileList, TorrentPanel } from "./torrentpanel";
+import { FileList, TorrentPanel, torrentStatus } from "./torrentpanel";
 import type { Prefill } from "./App";
 import { c } from "./theme";
 
@@ -35,10 +36,100 @@ const useStyles = makeStyles({
   name: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 },
   ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   sort: { display: "inline-flex", alignItems: "center", gap: "4px" },
-  row: { display: "flex", gap: "8px", alignItems: "center", minWidth: 0 },
+  row: { display: "flex", gap: "8px", alignItems: "center", minWidth: 0, flexWrap: "wrap" },
   note: { color: c.text3, fontSize: "12px" },
   error: { color: c.critical, fontSize: "12px" },
+  empty: { padding: "48px 0", textAlign: "center", color: c.text2 },
+  filterStrip: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    overflowX: "auto",
+    overflowY: "hidden",
+    scrollbarWidth: "none",
+    "::-webkit-scrollbar": { display: "none" },
+    flexShrink: 0,
+    maxWidth: "100%",
+    padding: "2px 0",
+  },
+  filterChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    minHeight: "40px",
+    padding: "0 12px",
+    borderRadius: "9999px",
+    border: `1px solid ${c.divider}`,
+    backgroundColor: c.field,
+    color: c.text2,
+    fontSize: "13px",
+    lineHeight: "18px",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+    cursor: "pointer",
+  },
+  filterChipOn: {
+    backgroundColor: c.selected,
+    color: c.text,
+    borderTopColor: c.text3,
+    borderRightColor: c.text3,
+    borderBottomColor: c.text3,
+    borderLeftColor: c.text3,
+    fontWeight: tokens.fontWeightSemibold,
+  },
+  filterCount: { fontSize: "12px", color: c.text3 },
+  cardList: {
+    flex: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    overflowX: "hidden",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    padding: "2px 0 12px",
+  },
+  mCard: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "6px",
+    padding: "10px 8px 10px 4px",
+    borderRadius: "12px",
+    backgroundColor: c.card,
+    border: `1px solid ${c.strokeCard}`,
+    minWidth: 0,
+    flexShrink: 0,
+    cursor: "pointer",
+  },
+  mCardOn: { backgroundColor: c.selected },
+  mCheckWrap: {
+    minWidth: "40px",
+    minHeight: "40px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  mBody: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "8px", paddingTop: "2px" },
+  mHead: { display: "flex", alignItems: "flex-start", gap: "8px", minWidth: 0 },
+  mIcon: { display: "flex", flexShrink: 0, paddingTop: "2px" },
+  mTitleWrap: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" },
+  mTitle: {
+    fontSize: "14px",
+    lineHeight: "19px",
+    fontWeight: tokens.fontWeightSemibold,
+    color: c.text,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+  },
+  mMeta: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "12px", lineHeight: "16px", color: c.text2 },
+  mActions: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
 });
+
+const MOBILE_FILTER_IDS = new Set(["all", "downloading", "seeding", "completed", "stopped", "active", "errored"]);
 
 export const torrentFilters: { id: string; label: string; test: (t: Task) => boolean }[] = [
   { id: "all", label: "All", test: () => true },
@@ -90,9 +181,13 @@ export function TorrentsPage({
   query,
   showPanel,
   onCount,
+  onFilter,
+  openWindow: openWindowProp,
 }: {
   /** How many rows show (the count in the search box). */
   onCount?: (n: number) => void;
+  onFilter?: (filter: string) => void;
+  openWindow?: (id: string) => void;
   state: AppState;
   prefill: Prefill | null;
   onPrefillUsed: () => void;
@@ -102,8 +197,11 @@ export function TorrentsPage({
   openSettings: () => void;
 }) {
   const s = useStyles();
+  const isMobile = useMobile(state.platform);
+  const openWindow = openWindowProp ?? ((id: string) => void api.openDownloadWindow(id).catch(() => {}));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Task[] | null>(null);
   const [menu, setMenu] = useState<{ task: Task; x: number; y: number } | null>(null);
@@ -136,6 +234,9 @@ export function TorrentsPage({
     setActive(id);
   });
   const current = shown.find((t) => t.id === active) ?? (picked.length === 1 ? picked[0] : undefined);
+  useEffect(() => {
+    if (!isMobile || (!current && picked.length <= 1)) setDetailOpen(false);
+  }, [isMobile, current, picked.length]);
   const startable = picked.filter((t) => t.status === "paused" || t.status === "failed" || t.status === "completed");
   const stoppable = picked.filter((t) => t.status === "downloading" || t.status === "seeding" || t.status === "queued");
   const allStarted = startable.length > 0 && startable.every((t) => t.status === "completed");
@@ -223,52 +324,135 @@ export function TorrentsPage({
         <Button look="icon" label={allSeeding ? "Stop seeding" : "Stop"} icon={<I.Pause />} onClick={() => stoppable.forEach((t) => api.pause(t.id))} disabled={!stoppable.length} />
         <ToolbarSep />
         <Button look="icon" label="Delete" icon={<I.Delete />} onClick={() => setRemoving(picked)} disabled={!picked.length} />
-        <Grow />
-        <ColumnsButton columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Torrents" />
+        {!isMobile && (
+          <>
+            <Grow />
+            <ColumnsButton columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Torrents" />
+          </>
+        )}
       </CardToolbar>
 
-      <div className={s.tableArea}>
-        <Table
-          label="Torrents"
-          animateKey={query.trim().toLowerCase()}
-          memoKey={query}
-          live={useLiveTask}
-          activeId={picked.length > 1 ? null : (current?.id ?? null)}
-          columns={columns}
-          rows={shown}
-          rowId={(t) => t.id}
-          wrapHeader={(h) => (
-            <ColumnsContextMenu columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Torrents">
-              {h}
-            </ColumnsContextMenu>
-          )}
-          selected={selected}
-          onSelect={(sel, id) => {
-            setSelected(sel);
-            // Nothing selected any more: the info panel and the row's icons go too (owner, v1.8 test #58).
-            if (id) setActive(id);
-            else if (!sel.size) setActive(null);
-          }}
-          // Double-click: open a finished torrent, or the download window of one that isn't (owner, v1.9.2 #89).
-          onOpen={(t) => (t.status === "completed" || t.status === "seeding" ? api.open(t.id, false) : api.openDownloadWindow(t.id).catch(() => {}))}
-          onMenu={(t, e) => {
-            setActive(t.id);
-            setMenu({ task: t, x: e.clientX, y: e.clientY });
-          }}
-          empty={torrents.length ? "No torrents here" : "Add a magnet link or a .torrent file to start"}
-        />
-      </div>
+      {isMobile && (
+        <div className={s.filterStrip} role="tablist" aria-label="Torrent filters">
+          {torrentFilters
+            .filter((f) => MOBILE_FILTER_IDS.has(f.id))
+            .map((f) => {
+              const on = filter === f.id;
+              const cnt = torrents.filter(f.test).length;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  className={mergeClasses(s.filterChip, on && s.filterChipOn)}
+                  onClick={() => onFilter?.(f.id)}
+                >
+                  <span>{f.label}</span>
+                  <span className={s.filterCount}>{cnt}</span>
+                </button>
+              );
+            })}
+        </div>
+      )}
 
-      {showPanel && (picked.length > 1 ? <SelectionPanel tasks={picked} /> : <TorrentPanel task={current} />)}
-      {adding !== null && <AddTorrentDialog state={state} initial={adding} onClose={() => setAdding(null)} />}
+      {isMobile ? (
+        <div className={s.cardList} role="list" aria-label="Torrents">
+          {shown.length === 0 ? (
+            <div className={s.empty}>{torrents.length ? "No torrents here" : "Add a magnet link or a .torrent file to start"}</div>
+          ) : (
+            shown.map((t) => (
+              <MobileTorrentCard
+                key={t.id}
+                task={t}
+                query={query}
+                isSelected={selected.has(t.id)}
+                onToggleSelect={() => {
+                  const next = new Set(selected);
+                  if (next.has(t.id)) next.delete(t.id);
+                  else next.add(t.id);
+                  setSelected(next);
+                  setActive(next.size ? t.id : null);
+                }}
+                onOpenDetails={() => {
+                  setSelected(new Set([t.id]));
+                  setActive(t.id);
+                  setDetailOpen(true);
+                }}
+                onMore={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setActive(t.id);
+                  setMenu({ task: t, x: Math.max(8, Math.min(r.left, window.innerWidth - 248)), y: r.bottom });
+                }}
+              />
+            ))
+          )}
+        </div>
+      ) : (
+        <div className={s.tableArea}>
+          <Table
+            label="Torrents"
+            animateKey={query.trim().toLowerCase()}
+            memoKey={query}
+            live={useLiveTask}
+            activeId={picked.length > 1 ? null : (current?.id ?? null)}
+            columns={columns}
+            rows={shown}
+            rowId={(t) => t.id}
+            wrapHeader={(h) => (
+              <ColumnsContextMenu columns={columnChoices} hidden={hidden} setHidden={setHidden} table="Torrents">
+                {h}
+              </ColumnsContextMenu>
+            )}
+            selected={selected}
+            onSelect={(sel, id) => {
+              setSelected(sel);
+              // Nothing selected any more: the info panel and the row's icons go too (owner, v1.8 test #58).
+              if (id) setActive(id);
+              else if (!sel.size) setActive(null);
+            }}
+            // Double-click: open a finished torrent, or the download window of one that isn't (owner, v1.9.2 #89).
+            onOpen={(t) => (t.status === "completed" || t.status === "seeding" ? api.open(t.id, false) : openWindow(t.id))}
+            onMenu={(t, e) => {
+              setActive(t.id);
+              setMenu({ task: t, x: e.clientX, y: e.clientY });
+            }}
+            empty={torrents.length ? "No torrents here" : "Add a magnet link or a .torrent file to start"}
+          />
+        </div>
+      )}
+
+      {!isMobile && showPanel && (picked.length > 1 ? <SelectionPanel tasks={picked} /> : <TorrentPanel task={current} />)}
+      {isMobile && detailOpen && (picked.length > 1 || current) && (
+        <Dialog open onClose={() => setDetailOpen(false)} title={picked.length > 1 ? `${picked.length} torrents selected` : "Torrent details"} width={580}>
+          {picked.length > 1 ? <SelectionPanel tasks={picked} sheet /> : <TorrentPanel task={current} sheet />}
+        </Dialog>
+      )}
+      {adding !== null && <AddTorrentDialog state={state} initial={adding} openWindow={openWindow} onClose={() => setAdding(null)} />}
       <RemoveDialog tasks={removing} onClose={() => setRemoving(null)} />
-      {menu && <TorrentMenu {...menu} tasks={selected.has(menu.task.id) && picked.length > 1 ? picked : [menu.task]} onDelete={setRemoving} onClose={() => setMenu(null)} />}
+      {menu && (
+        <TorrentMenu
+          {...menu}
+          tasks={selected.has(menu.task.id) && picked.length > 1 ? picked : [menu.task]}
+          openWindow={openWindow}
+          onDetails={
+            isMobile
+              ? () => {
+                  setActive(menu.task.id);
+                  setDetailOpen(true);
+                }
+              : undefined
+          }
+          onDelete={setRemoving}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </>
   );
 }
 
 /** Add torrent (Figma 175016-8545): link + Next, the file list, Save to; Cancel · Add stopped · Download. */
-function AddTorrentDialog({ state, initial, onClose }: { state: AppState; initial: string; onClose: () => void }) {
+function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppState; initial: string; openWindow: (id: string) => void; onClose: () => void }) {
   const s = useStyles();
   const [src, setSrc] = useState(initial);
   const [info, setInfo] = useState<TorrentInfo | null>(null);
@@ -301,7 +485,7 @@ function AddTorrentDialog({ state, initial, onClose }: { state: AppState; initia
       const t = await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start });
       if (!start && queue) await api.setTaskQueue([t.id], queue);
       // Like files: its download window opens when "Show the download window" is on (owner, v1.9.2 #89).
-      if (start && state.settings.showDownloadWindow) api.openDownloadWindow(t.id).catch(() => {});
+      if (start && state.settings.showDownloadWindow) openWindow(t.id);
       onClose();
     } catch (e) {
       setError(String(e));
@@ -328,7 +512,7 @@ function AddTorrentDialog({ state, initial, onClose }: { state: AppState; initia
     >
       <div className={s.row}>
         <Field
-          style={{ flex: 1, minWidth: 0 }}
+          style={{ flex: "1 1 180px", minWidth: 0 }}
           value={src}
           placeholder="magnet:?xt=urn:btih:…"
           contentBefore={<I.Magnet size={14} />}
@@ -350,7 +534,7 @@ function AddTorrentDialog({ state, initial, onClose }: { state: AppState; initia
       {info && <FileList files={info.files} selected={sel} setSelected={setSel} />}
       <DialogRow label="Save to">
         <div className={s.row}>
-          <Field style={{ flex: 1, minWidth: 0 }} value={dir} placeholder={windmPath(state.settings.downloadDir, "Torrents", "<torrent name>")} contentBefore={<I.Folder size={14} />} onChange={(_, d) => setDir(d.value)} />
+          <Field style={{ flex: "1 1 160px", minWidth: 0 }} value={dir} placeholder={windmPath(state.settings.downloadDir, "Torrents", "<torrent name>")} contentBefore={<I.Folder size={14} />} onChange={(_, d) => setDir(d.value)} />
           <Button
             onClick={async () => {
               const d = await openDialog({ directory: true, defaultPath: dir || state.settings.downloadDir });
@@ -365,8 +549,116 @@ function AddTorrentDialog({ state, initial, onClose }: { state: AppState; initia
   );
 }
 
+function MobileTorrentCard({
+  task: given,
+  query,
+  isSelected,
+  onToggleSelect,
+  onOpenDetails,
+  onMore,
+}: {
+  task: Task;
+  query: string;
+  isSelected: boolean;
+  onToggleSelect: () => void;
+  onOpenDetails: () => void;
+  onMore: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+}) {
+  const s = useStyles();
+  const t = useLiveTask(given);
+  const [tone, label] = torrentStatus(t);
+  const startable = t.status === "paused" || t.status === "failed" || t.status === "completed";
+  const stoppable = t.status === "downloading" || t.status === "seeding" || t.status === "queued";
+  const eta = timeLeft(t).replace(" left", "") || "∞";
+
+  return (
+    <div
+      role="listitem"
+      data-testid="mobile-torrent-card"
+      data-selected={isSelected || undefined}
+      className={mergeClasses(s.mCard, isSelected && s.mCardOn)}
+      onClick={onOpenDetails}
+    >
+      <div
+        className={s.mCheckWrap}
+        data-mobile-touch=""
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!(e.target as HTMLElement).closest('button, [role="checkbox"]')) onToggleSelect();
+        }}
+      >
+        <Checkbox checked={isSelected} onChange={() => onToggleSelect()} aria-label={`Select ${t.fileName}`} />
+      </div>
+      <div className={s.mBody}>
+        <div className={s.mHead}>
+          <span className={s.mIcon}>
+            <I.Magnet size={18} />
+          </span>
+          <div className={s.mTitleWrap}>
+            <span className={s.mTitle}>
+              <Highlight text={t.fileName} q={query} />
+            </span>
+            <div>
+              <StatusLabel tone={tone}>{label}</StatusLabel>
+            </div>
+          </div>
+        </div>
+        <ProgressCell task={t} width="fill" />
+        <div className={s.mMeta}>
+          {t.total ? <span>{formatBytes(t.total)}</span> : null}
+          <span>{`↓ ${formatBytes(t.status === "downloading" ? t.speed : 0)}/s`}</span>
+          <span>{`↑ ${formatBytes(t.upSpeed)}/s`}</span>
+          <span>{`${t.peers ?? 0} (${t.peersSeen ?? 0}) peers`}</span>
+          <span>{`Ratio ${ratio(t).toFixed(2)}`}</span>
+          <span>{`ETA ${eta}`}</span>
+        </div>
+      </div>
+      <div className={s.mActions} onClick={(e) => e.stopPropagation()}>
+        {startable ? (
+          <Button
+            look="icon"
+            data-mobile-touch=""
+            label={t.status === "completed" ? "Start seeding" : "Start"}
+            icon={<I.Play />}
+            onClick={() => api.resume(t.id)}
+          />
+        ) : stoppable ? (
+          <Button
+            look="icon"
+            data-mobile-touch=""
+            label={t.status === "seeding" ? "Stop seeding" : "Stop"}
+            icon={<I.Pause />}
+            onClick={() => api.pause(t.id)}
+          />
+        ) : (
+          <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => api.open(t.id, true)} />
+        )}
+        <Button look="icon" data-mobile-touch="" label="More" icon={<I.More size={18} />} onClick={onMore} />
+      </div>
+    </div>
+  );
+}
+
 /** Right-click menu (Figma 175016-7805): Show in folder | Stop / Start | Copy magnet link | Delete…. */
-function TorrentMenu({ task, tasks, x, y, onDelete, onClose }: { task: Task; tasks: Task[]; x: number; y: number; onDelete: (t: Task[]) => void; onClose: () => void }) {
+function TorrentMenu({
+  task,
+  tasks,
+  x,
+  y,
+  openWindow,
+  onDetails,
+  onDelete,
+  onClose,
+}: {
+  task: Task;
+  tasks: Task[];
+  x: number;
+  y: number;
+  openWindow: (id: string) => void;
+  onDetails?: () => void;
+  onDelete: (t: Task[]) => void;
+  onClose: () => void;
+}) {
   const many = tasks.length > 1;
   const done = task.status === "completed" || task.status === "seeding";
   const startable = tasks.filter((t) => t.status === "paused" || t.status === "failed" || t.status === "completed");
@@ -378,6 +670,11 @@ function TorrentMenu({ task, tasks, x, y, onDelete, onClose }: { task: Task; tas
   return (
     <ExplorerMenu x={x} y={y} onClose={onClose}>
       {many && <MenuGroupHeader>{tasks.length} torrents</MenuGroupHeader>}
+      {!many && onDetails && (
+        <MenuItem icon={<I.Info />} onClick={run(onDetails)}>
+          Details
+        </MenuItem>
+      )}
       {!many && done && (
         <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => api.open(task.id, false))}>
           Open
@@ -389,7 +686,7 @@ function TorrentMenu({ task, tasks, x, y, onDelete, onClose }: { task: Task; tas
         </MenuItem>
       )}
       {!many && !done && (
-        <MenuItem icon={<I.Window />} secondaryContent="Enter" onClick={run(() => api.openDownloadWindow(task.id).catch(() => {}))}>
+        <MenuItem icon={<I.Window />} secondaryContent="Enter" onClick={run(() => openWindow(task.id))}>
           Download window
         </MenuItem>
       )}

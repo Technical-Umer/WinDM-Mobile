@@ -7,8 +7,12 @@ import { Dialog as V2Dialog } from "./ui/Dialog";
 import { Button as V2Button } from "./ui/Button";
 
 export async function pickFolder(current: string) {
-  const dir = await openDialog({ directory: true, defaultPath: current || undefined });
-  return typeof dir === "string" ? dir : null;
+  try {
+    const dir = await openDialog({ directory: true, defaultPath: current || undefined });
+    return typeof dir === "string" ? dir : null;
+  } catch {
+    return null;
+  }
 }
 
 function pct(t: Task) {
@@ -78,7 +82,7 @@ export function RemoveDialog({ task, tasks, onClose }: { task?: Task | null; tas
     >
       <div>
         {list.slice(0, 5).map((t) => (
-          <Body1 key={t.id} block style={{ fontWeight: 600 }}>
+          <Body1 key={t.id} block style={{ fontWeight: 600, overflowWrap: "anywhere" }}>
             {t.fileName}
           </Body1>
         ))}

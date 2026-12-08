@@ -2,6 +2,14 @@
 
 All notable changes to **WinDM-Mobile** are documented in this file.
 
+## [Unreleased] - 2026-12-08
+
+### Added
+- Added responsive mobile shell & navigation (`windm/src/responsive.ts`, `windm/src/BottomNav.tsx`, `windm/src/MobileWindowHost.tsx`) converting the desktop sidebar into a mobile bottom navigation bar on narrow viewports (`< 768px` / Android `< 960px`) and routing small windows in-app.
+- Added mobile-responsive layouts, touch-friendly controls, and responsive dialogs/sheets/cards/tables across primary views (`App.tsx`, `downloader.tsx`, `torrents.tsx`, `sitegrabber.tsx`, `grabber.tsx`, `settings.tsx`, `scheduler.tsx`, `search.tsx`, `speedpanel.tsx`, `torrentpanel.tsx`, `ui/*`).
+- Added IME keyboard inset handling and light/dark system bar icon contrast in `MainActivity.kt`.
+- Added Playwright responsive verification suite (`windm/tests/verify-responsive.mjs`).
+
 ## [Unreleased] - 2026-12-07
 
 ### Added

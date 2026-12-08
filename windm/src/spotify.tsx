@@ -21,6 +21,9 @@ import { FormRow, WindowBody } from "./ui/Window";
 import { applyPreSpeed, StartFooter } from "./startfooter";
 import { useExistsCheck, useExistsMany } from "./exists";
 import { c } from "./theme";
+import { useIsMobile } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export interface PendingSpotify {
   id: string;
@@ -38,17 +41,20 @@ const FORMATS: { value: Format; label: string }[] = [
 const useStyles = makeStyles({
   match: { display: "flex", flexDirection: "column", gap: "6px", padding: "10px 12px", borderRadius: "8px", backgroundColor: c.infoPanel, fontSize: "12px" },
   matchRow: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
+  matchRowMobile: { flexWrap: "wrap", rowGap: "4px" },
   matchLabel: { width: "84px", flexShrink: 0, color: c.text3 },
-  matchValue: { flex: 1, minWidth: 0, color: c.text },
+  matchLabelMobile: { width: "100%" },
+  matchValue: { flex: 1, minWidth: 0, color: c.text, overflowWrap: "anywhere" },
 });
 
 const clean = (s: string) => s.replace(/[<>:"/\\|?*]/g, " ").trim().slice(0, 120);
 
 /** `onDone(task)`: the one song that was started now (its download window opens, like every other download:
  * FEEDBACK #98); nothing for a list, "Download later" or Cancel. */
-export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: PendingSpotify; settings: Settings; queues?: Queue[]; onDone: (started?: Task | null) => void }) {
+export function SpotifyWindow({ pending, settings, queues, onDone, inApp, onClose }: { pending: PendingSpotify; settings: Settings; queues?: Queue[]; onDone: (started?: Task | null) => void; inApp?: boolean; onClose?: () => void }) {
   const s = usePlaylistStyles();
   const m = useStyles();
+  const mobile = useIsMobile() && !isSmallWin();
   const [info, setInfo] = useState<SpotifyInfo | null>(null);
   const [error, setError] = useState("");
   const [format, setFormat] = useState<Format>(settings.musicFormat ?? "mp3"); // Settings › Music format (owner: MP3 by default)
@@ -66,7 +72,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
       .then((i) => {
         setInfo(i);
         setPicked(new Set(i.songs.map((_, n) => n)));
-        if (i.kind !== "track") getCurrentWindow().setTitle("Download playlist · WinDM").catch(() => {});
+        if (!inApp && i.kind !== "track") getCurrentWindow().setTitle("Download playlist · WinDM").catch(() => {});
       })
       .catch((e) => setError(String(e)));
   }, [pending.url]);
@@ -177,7 +183,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
     }
   };
 
-  const cancel = () => applyPreSpeed(pending.id, []).then(() => onDone());
+  const cancel = () => applyPreSpeed(pending.id, []).then(() => { onDone(null); onClose?.(); });
 
   // "Change": another YouTube link for the song.
   const useOther = async () => {
@@ -193,7 +199,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
   const length = songs.reduce((sum, x) => sum + x.duration, 0);
   const header = (
     <div className={s.head}>
-      {info?.cover ? <img className={s.thumb} src={info.cover} alt="" /> : <NameIcon name="a.mp3" category="music" size={32} />}
+      {info?.cover ? <img className={mergeClasses(s.thumb, mobile && s.thumbMobile)} src={info.cover} alt="" /> : <NameIcon name="a.mp3" category="music" size={32} />}
       <div className={s.headText}>
         <span className={s.name} title={info?.name}>
           {info?.name ?? (error ? "Couldn't read this Spotify link" : "Reading Spotify…")}
@@ -241,12 +247,12 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
         <div className={s.section} style={{ alignItems: "flex-start" }}>
           {switcher}
           <div className={m.match} style={{ alignSelf: "stretch" }}>
-            <div className={m.matchRow}>
-              <span className={m.matchLabel}>Audio file</span>
+            <div className={mergeClasses(m.matchRow, mobile && m.matchRowMobile)}>
+              <span className={mergeClasses(m.matchLabel, mobile && m.matchLabelMobile)}>Audio file</span>
               <span className={m.matchValue}>{[fmt, "best available", songs[0] && sizeOf(songs[0]) ? formatBytes(sizeOf(songs[0])) : null].filter(Boolean).join(" · ")}</span>
             </div>
-            <div className={m.matchRow}>
-              <span className={m.matchLabel}>Found on</span>
+            <div className={mergeClasses(m.matchRow, mobile && m.matchRowMobile)}>
+              <span className={mergeClasses(m.matchLabel, mobile && m.matchLabelMobile)}>Found on</span>
               {changing ? (
                 <>
                   <Field className={m.matchValue} placeholder="Paste a YouTube link" value={otherLink} onChange={(_, d) => setOtherLink(d.value)} autoFocus />
@@ -269,14 +275,14 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
                 </>
               )}
             </div>
-            <div className={m.matchRow}>
-              <span className={m.matchLabel}>Adds</span>
+            <div className={mergeClasses(m.matchRow, mobile && m.matchRowMobile)}>
+              <span className={mergeClasses(m.matchLabel, mobile && m.matchLabelMobile)}>Adds</span>
               <span className={m.matchValue}>Cover, title, artist, album and track number</span>
             </div>
           </div>
         </div>
         {fields}
-        <StartFooter id={pending.id} url={pending.url} queues={queues} busy={busy} ready={!!match} onCancel={cancel} onLater={(q) => start(true, q)} onStart={() => start(false)} />
+        <StartFooter id={pending.id} url={pending.url} queues={queues} busy={busy} ready={!!match} inApp={inApp} appLimitKbps={settings.speedLimitKbps} onCancel={cancel} onLater={(q) => start(true, q)} onStart={() => start(false)} />
       </WindowBody>
     );
   }
@@ -291,11 +297,11 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
       <div className={s.section}>
         <div className={s.toolbar}>
           {switcher}
-          <Grow />
-          <Field search style={{ width: 150 }} placeholder="Search" aria-label="Search the list" value={filter} onChange={(_, d) => setFilter(d.value)} />
+          {!mobile && <Grow />}
+          <Field search style={{ width: mobile ? "100%" : 150, flex: mobile ? "1 1 130px" : undefined, maxWidth: "100%" }} placeholder="Search" aria-label="Search the list" value={filter} onChange={(_, d) => setFilter(d.value)} />
         </div>
         <div className={s.box}>
-          <div className={mergeClasses(s.row, s.headRow)}>
+          <div className={mergeClasses(s.row, mobile && s.rowMobile, s.headRow)}>
             <Checkbox
               className={s.check}
               indicator={{ className: s.checkIndicator }}
@@ -311,7 +317,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
             />
             <span className={s.grow}>Select all</span>
             <span>Length</span>
-            <span className={s.size} style={{ color: c.text3 }}>
+            <span className={mergeClasses(s.size, mobile && s.sizeMobile)} style={{ color: c.text3 }}>
               Size
             </span>
           </div>
@@ -319,7 +325,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
             const match = matches[song.id];
             const missing = match !== undefined && !usable(song);
             return (
-              <div key={song.id + n} className={s.row}>
+              <div key={song.id + n} className={mergeClasses(s.row, mobile && s.rowMobile)}>
                 <Checkbox
                   className={s.check}
                   indicator={{ className: s.checkIndicator }}
@@ -342,7 +348,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
                   <span className={mergeClasses(s.sub, s.ell)}>{missing ? `${song.title} · skipped` : `${song.artists} · ${formatDuration(song.duration)}`}</span>
                 </span>
                 <span className={s.len}>{missing ? "—" : formatDuration(song.duration)}</span>
-                <span className={s.size}>{missing ? "—" : sizeOf(song) ? formatBytes(sizeOf(song)) : ""}</span>
+                <span className={mergeClasses(s.size, mobile && s.sizeMobile)}>{missing ? "—" : sizeOf(song) ? formatBytes(sizeOf(song)) : ""}</span>
               </div>
             );
           })}
@@ -366,6 +372,8 @@ export function SpotifyWindow({ pending, settings, queues, onDone }: { pending: 
         queues={queues}
         busy={busy}
         ready={!!picked.size && !pickedLooking}
+        inApp={inApp}
+        appLimitKbps={settings.speedLimitKbps}
         startLabel={`Download ${picked.size} ${picked.size === 1 ? "song" : "songs"}`}
         onCancel={cancel}
         onLater={(q) => start(true, q)}

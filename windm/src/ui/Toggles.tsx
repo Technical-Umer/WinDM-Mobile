@@ -8,6 +8,13 @@ import { Checkbox as AnimateCheckbox } from "@/components/animate-ui/ui/checkbox
 import { Switch as AnimateSwitch } from "@/components/animate-ui/ui/switch";
 import { RadioGroup as AnimateRadioGroup, RadioGroupItem } from "@/components/animate-ui/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "../responsive";
+
+function useMobileToggle(): boolean {
+  const isMobile = useIsMobile();
+  const isSmallWin = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
+  return isMobile && !isSmallWin;
+}
 
 type Checked = boolean | "mixed";
 /** Fluent's slot form (`{ className, style, children }`) or plain content. */
@@ -40,6 +47,7 @@ export function Checkbox({
   /** Fluent's indicator slot: no longer used (Animate UI draws its own). */
   indicator?: unknown;
 }) {
+  const mobile = useMobileToggle();
   const l = labelParts(label);
   const box = (
     <AnimateCheckbox
@@ -52,9 +60,9 @@ export function Checkbox({
       data-cuelume-toggle=""
     />
   );
-  if (!l.children) return <span className={cn("inline-flex items-center", className)} style={style}>{box}</span>;
+  if (!l.children) return <span className={cn("inline-flex items-center", mobile && "min-h-10 min-w-10 justify-center", className)} style={style}>{box}</span>;
   return (
-    <label className={cn("inline-flex items-center gap-2 cursor-pointer select-none", disabled && "opacity-50 cursor-default", className)} style={style}>
+    <label className={cn("inline-flex items-center gap-2 cursor-pointer select-none", mobile && "min-h-10", disabled && "opacity-50 cursor-default", className)} style={style}>
       {box}
       <span className={l.className} style={l.style}>
         {l.children}
@@ -80,10 +88,11 @@ export function Switch({
   disabled?: boolean;
   "aria-label"?: string;
 }) {
+  const mobile = useMobileToggle();
   const sw = <AnimateSwitch checked={!!checked} onCheckedChange={(v) => onChange?.(null, { checked: v })} disabled={disabled} aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)} data-cuelume-toggle="" />;
-  if (!label) return <span className={cn("inline-flex items-center", className)}>{sw}</span>;
+  if (!label) return <span className={cn("inline-flex items-center", mobile && "min-h-10", className)}>{sw}</span>;
   return (
-    <label className={cn("inline-flex items-center gap-3 cursor-pointer select-none", disabled && "opacity-50 cursor-default", className)}>
+    <label className={cn("inline-flex items-center gap-3 cursor-pointer select-none", mobile && "min-h-10", disabled && "opacity-50 cursor-default", className)}>
       {labelPosition === "before" && <span>{label}</span>}
       {sw}
       {labelPosition === "after" && <span>{label}</span>}
@@ -101,9 +110,10 @@ export function RadioGroup({ value, onChange, className, children, "aria-label":
 
 /** One choice: Animate UI's radio item with its label (a whole row can be the label). */
 export function Radio({ value, label, className, disabled }: { value: string; label?: LabelProp; className?: string; disabled?: boolean; indicator?: unknown }) {
+  const mobile = useMobileToggle();
   const l = labelParts(label);
   return (
-    <label className={cn("flex items-center gap-2 cursor-pointer select-none", disabled && "opacity-50 cursor-default", className)}>
+    <label className={cn("flex items-center gap-2 cursor-pointer select-none", mobile && "min-h-10", disabled && "opacity-50 cursor-default", className)}>
       <RadioGroupItem value={value} disabled={disabled} data-cuelume-select="" data-cuelume-emphasis="subtle" />
       {l.children && (
         <span className={l.className} style={l.style}>

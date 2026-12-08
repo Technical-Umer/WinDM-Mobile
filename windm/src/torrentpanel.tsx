@@ -9,6 +9,7 @@ import { Checkbox } from "./ui/Toggles";
 import { api, formatBytes, Task, timeLeft, TorrentDetails, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
+import { useMobile } from "./ui/Card";
 import { InfoPanel } from "./ui/InfoPanel";
 import { Switcher } from "./ui/Switcher";
 import { sideways, StatusLabel, Tone } from "./ui/Table";
@@ -29,12 +30,29 @@ const useStyles = makeStyles({
   files: { display: "flex", flexDirection: "column", padding: "4px", borderRadius: "10px", backgroundColor: c.field },
   fileScroll: { maxHeight: "220px", overflowY: "auto", display: "flex", flexDirection: "column" },
   file: { display: "flex", alignItems: "center", gap: "10px", height: "30px", padding: "0 8px", fontSize: "13px", lineHeight: "18px", flexShrink: 0 },
+  fileMobile: { height: "auto", minHeight: "40px", padding: "6px 8px", gap: "8px", flexWrap: "wrap" },
+  fileMain: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" },
   check: { flexShrink: 0 },
   checkIndicator: { margin: 0 },
   fileName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   fileBar: { width: "120px", height: "4px", borderRadius: "2px", backgroundColor: c.divider, overflow: "hidden", flexShrink: 0 },
+  fileBarMobile: { width: "100%" },
   fileFill: { height: "4px", backgroundColor: "var(--colorBrandBackground)" },
   fileSize: { width: "64px", textAlign: "right", color: c.text3, flexShrink: 0 },
+  mobileCards: { display: "flex", flexDirection: "column", gap: "8px", maxHeight: "260px", overflowY: "auto", minWidth: 0 },
+  mobileCard: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    padding: "10px 12px",
+    borderRadius: "8px",
+    backgroundColor: c.field,
+    border: `1px solid ${c.divider}`,
+    minWidth: 0,
+  },
+  mobileCardTop: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", minWidth: 0 },
+  mobileCardTitle: { fontSize: "13px", lineHeight: "18px", color: c.text, overflowWrap: "anywhere", wordBreak: "break-word", minWidth: 0, flex: 1 },
+  mobileCardSub: { fontSize: "12px", lineHeight: "16px", color: c.text3, overflowWrap: "anywhere" },
 });
 
 /** The torrent's state as a pill (Figma "Status pill": "Downloading · 39%"). */
@@ -54,6 +72,7 @@ export function torrentStatus(t: Task): [Tone, string] {
 /** Ticked files with their size (and progress in the Content tab). Figma: white 4 % box, 30 px rows. */
 export function FileList({ files, selected, setSelected, showProgress }: { files: TorrentFile[]; selected: Set<number>; setSelected: (s: Set<number>) => void; showProgress?: boolean }) {
   const s = useStyles();
+  const isMobile = useMobile();
   const all = selected.size === files.length;
   const size = files.filter((f) => selected.has(f.index)).reduce((a, f) => a + f.length, 0);
   const box = (checked: boolean | "mixed", onChange: () => void, label: string) => (
@@ -61,7 +80,7 @@ export function FileList({ files, selected, setSelected, showProgress }: { files
   );
   return (
     <div className={s.files}>
-      <div className={s.file}>
+      <div className={mergeClasses(s.file, isMobile && s.fileMobile)}>
         {box(all ? true : selected.size ? "mixed" : false, () => setSelected(all ? new Set() : new Set(files.map((f) => f.index))), "Select all")}
         <span className={s.fileName} style={{ fontWeight: 600, color: c.text }}>
           {`${selected.size} of ${files.length} ${files.length === 1 ? "file" : "files"} · ${formatBytes(size)} selected`}
@@ -70,8 +89,9 @@ export function FileList({ files, selected, setSelected, showProgress }: { files
       <div className={s.fileScroll}>
         {files.map((f) => {
           const on = selected.has(f.index);
+          const pct = `${(f.length ? f.progress / f.length : 1) * 100}%`;
           return (
-            <div key={f.index} className={s.file}>
+            <div key={f.index} className={mergeClasses(s.file, isMobile && s.fileMobile)}>
               {box(
                 on,
                 () => {
@@ -81,13 +101,26 @@ export function FileList({ files, selected, setSelected, showProgress }: { files
                 },
                 f.name,
               )}
-              <span className={s.fileName} style={{ color: on ? c.text : c.text3 }} title={f.name}>
-                {f.name}
-              </span>
-              {showProgress && (
-                <span className={s.fileBar}>
-                  <span className={s.fileFill} style={{ display: "block", width: `${(f.length ? f.progress / f.length : 1) * 100}%` }} />
-                </span>
+              {isMobile && showProgress ? (
+                <div className={s.fileMain}>
+                  <span className={s.fileName} style={{ color: on ? c.text : c.text3 }} title={f.name}>
+                    {f.name}
+                  </span>
+                  <span className={mergeClasses(s.fileBar, s.fileBarMobile)}>
+                    <span className={s.fileFill} style={{ display: "block", width: pct }} />
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <span className={s.fileName} style={{ color: on ? c.text : c.text3 }} title={f.name}>
+                    {f.name}
+                  </span>
+                  {showProgress && (
+                    <span className={s.fileBar}>
+                      <span className={s.fileFill} style={{ display: "block", width: pct }} />
+                    </span>
+                  )}
+                </>
               )}
               <span className={s.fileSize}>{formatBytes(f.length)}</span>
             </div>
@@ -157,9 +190,11 @@ function Content({ task, d }: { task: Task; d: TorrentDetails }) {
 
 type Tab = "general" | "trackers" | "peers" | "content" | "speed";
 
-export function TorrentPanel({ task: given }: { task: Task | undefined }) {
+export function TorrentPanel({ task: given, sheet }: { task: Task | undefined; sheet?: boolean }) {
   const task = useLiveTask(given); // progress from the task store (M6 part 2)
   const s = useStyles();
+  const isMobile = useMobile();
+  const compact = isMobile || !!sheet;
   const [tab, setTab] = useState<Tab>("general");
   const [d, setD] = useState<TorrentDetails | null>(null);
   const [err, setErr] = useState("");
@@ -198,7 +233,7 @@ export function TorrentPanel({ task: given }: { task: Task | undefined }) {
     return () => clearInterval(timer);
   }, [task?.id]);
 
-  if (!task) return <InfoPanel empty="Click a torrent to see its details." />;
+  if (!task) return <InfoPanel empty="Click a torrent to see its details." sheet={sheet} />;
   const [tone, label] = torrentStatus(task);
   const tabs = (
     <Switcher<Tab>
@@ -224,7 +259,7 @@ export function TorrentPanel({ task: given }: { task: Task | undefined }) {
     body = (
       <>
         <div className={s.pieces}>
-          <span style={{ width: 96, flexShrink: 0 }}>Pieces</span>
+          <span style={{ width: compact ? 56 : 96, flexShrink: 0 }}>Pieces</span>
           <span className={s.pieceMap} role="img" aria-label={`${done.toFixed(1)}% of pieces downloaded`}>
             {(d.pieceMap.length ? d.pieceMap : [0]).map((f, i) => (
               <span key={i} className={s.piece} style={{ backgroundColor: f > 0 ? "var(--colorBrandBackground)" : c.divider, opacity: f > 0 ? Math.max(0.4, f) : 1 }} />
@@ -266,24 +301,58 @@ export function TorrentPanel({ task: given }: { task: Task | undefined }) {
     ];
   } else if (tab === "trackers") {
     body = d.trackers.length ? (
-      <MiniTable cols={[["URL"], ["From", 160]]} rows={d.trackers.map((t) => [t.url, t.public ? "Public tracker list" : "Torrent"])} />
+      compact ? (
+        <div className={s.mobileCards}>
+          {d.trackers.map((t, idx) => (
+            <div key={`${t.url}-${idx}`} className={s.mobileCard}>
+              <span className={s.mobileCardTitle}>{t.url}</span>
+              <span className={s.mobileCardSub}>{t.public ? "Public tracker list" : "Torrent"}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <MiniTable cols={[["URL"], ["From", 160]]} rows={d.trackers.map((t) => [t.url, t.public ? "Public tracker list" : "Torrent"])} />
+      )
     ) : (
       <span className={s.empty}>No trackers</span>
     );
   } else if (tab === "peers") {
     body = d.peerList.length ? (
-      <MiniTable
-        cols={[["Address"], ["Client", 150], ["Connection", 90], ["Down speed", 96], ["Up speed", 96], ["Downloaded", 96], ["Uploaded", 96]]}
-        rows={d.peerList.map((p) => [
-          p.addr,
-          p.client ?? "",
-          p.kind === "utp" ? "uTP" : p.kind === "tcp" ? "TCP" : p.kind ?? "",
-          `${formatBytes(peerSpeed.get(p.addr)?.down ?? 0)}/s`,
-          `${formatBytes(peerSpeed.get(p.addr)?.up ?? 0)}/s`,
-          formatBytes(p.downloaded),
-          formatBytes(p.uploaded),
-        ])}
-      />
+      compact ? (
+        <div className={s.mobileCards}>
+          {d.peerList.map((p) => {
+            const proto = p.kind === "utp" ? "uTP" : p.kind === "tcp" ? "TCP" : p.kind ?? "";
+            const sp = peerSpeed.get(p.addr);
+            return (
+              <div key={p.addr} className={s.mobileCard}>
+                <div className={s.mobileCardTop}>
+                  <span className={s.mobileCardTitle} style={{ fontWeight: 600 }}>
+                    {p.addr}
+                  </span>
+                  {proto && <span className={s.mobileCardSub}>{proto}</span>}
+                </div>
+                {p.client && <span className={s.mobileCardSub}>{p.client}</span>}
+                <span className={s.mobileCardSub}>
+                  {`↓ ${formatBytes(sp?.down ?? 0)}/s · ↑ ${formatBytes(sp?.up ?? 0)}/s · Got ${formatBytes(p.downloaded)} · Sent ${formatBytes(p.uploaded)}`}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <MiniTable
+          cols={[["Address"], ["Client", 150], ["Connection", 90], ["Down speed", 96], ["Up speed", 96], ["Downloaded", 96], ["Uploaded", 96]]}
+          rows={d.peerList.map((p) => [
+            p.addr,
+            p.client ?? "",
+            p.kind === "utp" ? "uTP" : p.kind === "tcp" ? "TCP" : p.kind ?? "",
+            `${formatBytes(peerSpeed.get(p.addr)?.down ?? 0)}/s`,
+            `${formatBytes(peerSpeed.get(p.addr)?.up ?? 0)}/s`,
+            formatBytes(p.downloaded),
+            formatBytes(p.uploaded),
+          ])}
+        />
+      )
     ) : (
       <span className={s.empty}>Not connected to any peers</span>
     );
@@ -305,6 +374,7 @@ export function TorrentPanel({ task: given }: { task: Task | undefined }) {
       body={body}
       groups={groups}
       labelWidth={96}
+      sheet={sheet}
     />
   );
 }

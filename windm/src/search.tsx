@@ -11,6 +11,7 @@ import { I } from "./icons";
 import { Field } from "./ui/Field";
 import { Keys } from "./ui/Keys";
 import { keysOf, useShortcuts } from "./shortcuts";
+import { useIsMobile } from "./responsive";
 
 const useStyles = makeStyles({
   after: { display: "flex", alignItems: "center", gap: "2px", color: c.text3, fontSize: "12px", whiteSpace: "nowrap" },
@@ -30,6 +31,7 @@ const useStyles = makeStyles({
     cursor: "pointer",
     ":hover": { backgroundColor: c.hover, color: c.text },
   },
+  clearMobile: { width: "28px", height: "28px" },
   mark: { backgroundColor: `color-mix(in srgb, ${tokens.colorBrandBackground} 30%, transparent)`, color: "inherit", borderRadius: "3px", padding: "0 1px", margin: "0 -1px" },
   drop: { ...frost, fontFamily: tokens.fontFamilyBase, position: "fixed", zIndex: 1100, borderRadius: size.radius, padding: "4px", maxHeight: "60vh", overflowY: "auto", boxSizing: "border-box" },
   // Spacing of WinDM's Animate UI menus (owner, v1.9.5 test #5): the group name as their label (px-1.5 py-1, 12 px,
@@ -48,6 +50,7 @@ const useStyles = makeStyles({
     lineHeight: "18px",
     color: c.text,
   },
+  itemMobile: { minHeight: "44px", padding: "8px 10px" },
   itemOn: { backgroundColor: c.hover },
   itemIcon: { display: "flex", flexShrink: 0 },
   itemText: { display: "flex", flexDirection: "column", minWidth: 0, flex: 1 },
@@ -100,6 +103,7 @@ export function SearchBox({
   groups,
   onPick,
   className,
+  autoFocus,
 }: {
   value: string;
   onChange: (q: string) => void;
@@ -109,8 +113,10 @@ export function SearchBox({
   groups: SearchGroup[];
   onPick: (group: string, key: string) => void;
   className?: string;
+  autoFocus?: boolean;
 }) {
   const s = useStyles();
+  const isMobile = useIsMobile();
   const box = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   useShortcuts(); // the hint follows a changed key
@@ -124,9 +130,18 @@ export function SearchBox({
   useEffect(() => setCursor(-1), [q]);
   useLayoutEffect(() => {
     if (!open || !box.current) return;
-    const r = box.current.getBoundingClientRect();
-    // At least 340 px wide (the sidebar is 220): it may reach over the page.
-    setPlace({ left: r.left, top: r.bottom + 4, width: Math.max(340, r.width) });
+    const update = () => {
+      if (!box.current) return;
+      const r = box.current.getBoundingClientRect();
+      // At least 340 px wide on desktop, clamped to viewport with 8 px margin on narrow/mobile screens.
+      const maxW = Math.max(200, window.innerWidth - 16);
+      const width = Math.min(Math.max(340, r.width), maxW);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      setPlace({ left, top: r.bottom + 4, width });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
   }, [open]);
 
   const pick = (g: string, key: string) => {
@@ -155,6 +170,7 @@ export function SearchBox({
     <div ref={box} className={className} onKeyDown={keys}>
       <Field
         search
+        autoFocus={autoFocus}
         style={{ width: "100%" }}
         placeholder={placeholder}
         value={value}
@@ -187,7 +203,7 @@ export function SearchBox({
                   </motion.span>
                 )}
               </AnimatePresence>
-              <button type="button" className={s.clear} aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => onChange("")}>
+              <button type="button" data-compact="" className={mergeClasses(s.clear, isMobile && s.clearMobile)} aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => onChange("")}>
                 <I.Close size={12} />
               </button>
             </span>
@@ -205,7 +221,11 @@ export function SearchBox({
               id="windm-search-results"
               role="listbox"
               className={s.drop}
-              style={place}
+              style={{
+                ...place,
+                maxWidth: "calc(100vw - 16px)",
+                maxHeight: `calc(100dvh - ${Math.max(0, Math.round(place.top))}px - 16px)`,
+              }}
               initial={{ opacity: 0, y: -6, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1 } }}
@@ -229,7 +249,7 @@ export function SearchBox({
                         i += 1;
                         const on = i === cursor;
                         return (
-                          <div key={it.key} role="option" aria-selected={on} className={mergeClasses(s.item, on && s.itemOn)} onMouseEnter={((n) => () => setCursor(n))(i)} onClick={() => pick(g.id, it.key)} data-cuelume-select="" data-cuelume-emphasis="subtle">
+                          <div key={it.key} role="option" aria-selected={on} className={mergeClasses(s.item, isMobile && s.itemMobile, on && s.itemOn)} onMouseEnter={((n) => () => setCursor(n))(i)} onClick={() => pick(g.id, it.key)} data-cuelume-select="" data-cuelume-emphasis="subtle">
                             {it.icon && <span className={s.itemIcon}>{it.icon}</span>}
                             <span className={s.itemText}>
                               <span className={s.name}>

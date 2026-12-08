@@ -12,22 +12,28 @@ import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Grow } from "./ui/Card";
+import { Popover, PopoverSurface, PopoverTrigger } from "./ui/Popover";
 import { useQuiet, WindowFooter } from "./ui/Window";
 import { c, uiZoom } from "./theme";
+import { PreSpeedFlyout } from "./downloadwindow";
+import { useIsMobile, useUseInAppWindows } from "./responsive";
+
+const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 const useStyles = makeStyles({
   open: { backgroundColor: c.segmentOn },
   // Figma split button (94:13907): one button with a thin line between its two parts (owner, 2026-11-28: they looked
   // like two buttons). No gap; the halves carry `data-split`, and controls.ts squares the inner corners and draws the
   // line (it has to: its button hook runs after these classes and would round every corner again).
-  split: { display: "flex", gap: 0 },
+  split: { display: "flex", gap: 0, maxWidth: "100%" },
   // The ▾ half: 28 × 28 (Figma "Queue menu ▾").
   arrow: { width: "28px", maxWidth: "28px", paddingInline: 0 },
+  arrowMobile: { width: "40px", maxWidth: "40px", minWidth: "40px", paddingInline: 0 },
   // "Download later · <queue>": a long queue name is cut short (owner, 2026-11-28 late), the full name on hover.
   laterText: { whiteSpace: "nowrap" },
   queueName: { display: "inline-block", maxWidth: "90px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" },
   // The queue flyout (the When done flyout's look: rows 30 px, 8 px corners, white-5 % hover).
-  queues: { width: "240px", boxSizing: "border-box", padding: "4px", display: "flex", flexDirection: "column" },
+  queues: { width: "240px", maxWidth: "calc(100vw - 24px)", boxSizing: "border-box", padding: "4px", display: "flex", flexDirection: "column" },
   queueRow: {
     height: "30px",
     flexShrink: 0,
@@ -46,6 +52,7 @@ const useStyles = makeStyles({
     cursor: "default",
     ":hover": { backgroundColor: c.hover },
   },
+  queueRowMobile: { height: "auto", minHeight: "40px" },
   queueRowName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   queueLine: { height: "1px", margin: "4px 6px", backgroundColor: c.divider },
 });
@@ -121,22 +128,47 @@ export async function openFlyoutUnder(btn: HTMLElement, kind: "speed" | "when" |
   return api.openFlyout(kind, id, pos.x / scale + r.left * uiZoom(), pos.y / scale + (r.bottom + 4) * uiZoom(), width, height, true, pos.y / scale + r.top * uiZoom());
 }
 
-function SpeedButton({ id, url }: { id: string; url: string }) {
+function SpeedButton({ id, url, inApp, appLimitKbps = 0 }: { id: string; url: string; inApp?: boolean; appLimitKbps?: number }) {
   const s = useStyles();
+  const inAppFallback = useUseInAppWindows();
+  const inline = inApp ?? (!isSmallWin() && inAppFallback);
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // The backend says when the flyout closes; while it's open, a press anywhere else here closes it (owner, 2026-11-28).
-  useEffect(() => onFlyoutHidden(id, () => setOpen(false)), [id]);
-  useEffect(() => (open ? closeFlyoutsOnPress(id) : undefined), [open, id]);
+  useEffect(() => {
+    if (inline) return;
+    return onFlyoutHidden(id, () => setOpen(false));
+  }, [id, inline]);
+  useEffect(() => (open && !inline ? closeFlyoutsOnPress(id) : undefined), [open, id, inline]);
   // Built hidden right away, so the click only shows it (2026-11-28). Its choice starts empty until Speed ▾ is used.
   useEffect(() => {
-    api.openFlyout("prespeed", id, 0, 0, 280, 120, false).catch(() => {});
-  }, [id]);
+    if (!inline) api.openFlyout("prespeed", id, 0, 0, 280, 120, false).catch(() => {});
+  }, [id, inline]);
   const toggle = async () => {
     if (!btn.current) return;
     writePreSpeed(id, { on: false, limit: 512, remember: false, ...readPreSpeed(id), host: hostOf(url) ?? "" });
     openFlyoutUnder(btn.current, "prespeed", id, 280, 120).then((shown) => setOpen(!!shown), () => setOpen(false));
   };
+  if (inline) {
+    return (
+      <Popover
+        open={open}
+        onOpenChange={(o) => {
+          if (o) writePreSpeed(id, { on: false, limit: 512, remember: false, ...readPreSpeed(id), host: hostOf(url) ?? "" });
+          setOpen(o);
+        }}
+      >
+        <PopoverTrigger>
+          <Button ref={btn} data-flyout-button="" className={mergeClasses(open && s.open)} icon={<I.Speed size={14} />}>
+            Speed{open ? <I.ChevronUp size={12} /> : <I.ChevronDown size={12} />}
+          </Button>
+        </PopoverTrigger>
+        <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
+          <PreSpeedFlyout id={id} appLimitKbps={appLimitKbps} />
+        </PopoverSurface>
+      </Popover>
+    );
+  }
   return (
     <Button ref={btn} data-flyout-button="" className={mergeClasses(open && s.open)} icon={<I.Speed size={14} />} onClick={toggle}>
       Speed{open ? <I.ChevronUp size={12} /> : <I.ChevronDown size={12} />}
@@ -170,11 +202,16 @@ const queuesHeight = (n: number) => 4 + n * 30 + 9 + 30 + 4; // queues, a line, 
  *  Speed ▾, so the window's edge can't cut it). Picking a queue only picks it: the button then says "Download later ·
  *  <queue>" (a long name is cut short, the full name on hover), and pressing it puts the download there. Starts with
  *  the queue used last. `id`: the start window's id; torrents (no start window) get one of their own. */
-export function DownloadLater({ id: windowId, queues, disabled, onLater }: { id?: string; queues?: Queue[]; disabled?: boolean; onLater: (queue: string) => void }) {
+export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }: { id?: string; queues?: Queue[]; disabled?: boolean; onLater: (queue: string) => void; inApp?: boolean }) {
   const s = useStyles();
+  const inAppFallback = useUseInAppWindows();
+  const inline = inApp ?? (!isSmallWin() && inAppFallback);
+  const mobile = useIsMobile() && !isSmallWin();
   const [ownId] = useState(() => `later${Math.random().toString(36).slice(2, 10)}`);
   const id = windowId ?? ownId;
-  const list = queues?.length ? queues : [{ id: MAIN_QUEUE, name: "Main queue" } as Queue];
+  const [extraQueues, setExtraQueues] = useState<Queue[]>([]);
+  const baseList = queues?.length ? queues : [{ id: MAIN_QUEUE, name: "Main queue" } as Queue];
+  const list = [...baseList, ...extraQueues.filter((e) => !baseList.some((b) => b.id === e.id))];
   const [picked, setPicked] = useState(() => readPick(id) ?? lastQueue(list));
   const current = list.some((q) => q.id === picked) ? picked : lastQueue(list);
   const name = list.find((q) => q.id === current)?.name ?? "Main queue";
@@ -188,18 +225,34 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater }: { id?
     return () => window.removeEventListener("storage", sync);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  useEffect(() => onFlyoutHidden(id, () => setOpen(false)), [id]);
-  useEffect(() => (open ? closeFlyoutsOnPress(id) : undefined), [open, id]);
+  useEffect(() => {
+    if (inline) return;
+    return onFlyoutHidden(id, () => setOpen(false));
+  }, [id, inline]);
+  useEffect(() => (open && !inline ? closeFlyoutsOnPress(id) : undefined), [open, id, inline]);
   // Built hidden right away, so the click only shows it (like Speed ▾).
   useEffect(() => {
-    api.openFlyout("queues", id, 0, 0, QUEUES_WIDTH, queuesHeight(list.length), false).catch(() => {});
+    if (!inline) api.openFlyout("queues", id, 0, 0, QUEUES_WIDTH, queuesHeight(list.length), false).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, inline]);
   const toggle = () => {
     if (!arrow.current) return;
     writePick(id, current);
     openFlyoutUnder(arrow.current, "queues", id, QUEUES_WIDTH, queuesHeight(list.length)).then((shown) => setOpen(!!shown), () => setOpen(false));
   };
+  const arrowButton = (
+    <Button
+      ref={arrow}
+      data-split="end"
+      data-flyout-button=""
+      className={mergeClasses(mobile ? s.arrowMobile : s.arrow, open && s.open)}
+      aria-label="Pick a queue"
+      title="Pick a queue"
+      disabled={disabled}
+      icon={open ? <I.ChevronUp size={14} /> : <I.ChevronDown size={14} />}
+      onClick={inline ? undefined : toggle}
+    />
+  );
   return (
     <div className={s.split}>
       <Button data-split="start" disabled={disabled} icon={<I.Queue size={14} />} title={`Download later in ${name}`} onClick={() => (rememberQueue(current), onLater(current))}>
@@ -207,15 +260,41 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater }: { id?
           Download later · <span className={s.queueName}>{name}</span>
         </span>
       </Button>
-      <Button ref={arrow} data-split="end" data-flyout-button="" className={mergeClasses(s.arrow, open && s.open)} aria-label="Pick a queue" title="Pick a queue" disabled={disabled} icon={open ? <I.ChevronUp size={14} /> : <I.ChevronDown size={14} />} onClick={toggle} />
+      {inline ? (
+        <Popover
+          open={open}
+          onOpenChange={(o) => {
+            if (o) writePick(id, current);
+            setOpen(o);
+          }}
+        >
+          <PopoverTrigger>{arrowButton}</PopoverTrigger>
+          <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
+            <QueuesFlyout
+              id={id}
+              queues={list}
+              inApp
+              onPick={(qId, created) => {
+                if (created) setExtraQueues((xs) => (xs.some((x) => x.id === created.id) ? xs : [...xs, created]));
+                setPicked(qId);
+                writePick(id, qId);
+                setOpen(false);
+              }}
+            />
+          </PopoverSurface>
+        </Popover>
+      ) : (
+        arrowButton
+      )}
     </div>
   );
 }
 
 /** The queue list under Download later ▾ (a flyout window, kind "queues"): every queue (the picked one ticked), a line,
  *  then New queue (named right here). Picking writes the pick for the start window and closes the flyout. */
-export function QueuesFlyout({ id, queues }: { id: string; queues: Queue[] }) {
+export function QueuesFlyout({ id, queues, inApp, onPick }: { id: string; queues: Queue[]; inApp?: boolean; onPick?: (queueId: string, created?: Queue) => void }) {
   const s = useStyles();
+  const mobile = useIsMobile() && !isSmallWin();
   const [picked, setPicked] = useState(() => readPick(id) ?? lastQueue(queues));
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -225,23 +304,24 @@ export function QueuesFlyout({ id, queues }: { id: string; queues: Queue[] }) {
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, [id]);
-  const pick = (q: string) => {
+  const pick = (q: string, created?: Queue) => {
     setPicked(q);
     writePick(id, q);
     setNaming(false);
-    api.flyoutDone().catch(() => {});
+    if (inApp) onPick?.(q, created);
+    else api.flyoutDone().catch(() => {});
   };
   const create = async () => {
     const n = name.trim();
     if (!n) return setNaming(false);
     const q = await api.putQueue({ ...queues[0], id: "", name: n, running: false, nextRun: null, startEnabled: false, stopEnabled: false, repeatEnabled: false, onDone: "nothing" }).catch(() => null);
     setName("");
-    if (q) pick(q.id);
+    if (q) pick(q.id, q);
   };
   return (
     <div className={s.queues} role="menu" aria-label="Queues">
       {queues.map((q) => (
-        <button key={q.id} type="button" role="menuitemradio" aria-checked={q.id === picked} className={s.queueRow} onClick={() => pick(q.id)}>
+        <button key={q.id} type="button" role="menuitemradio" aria-checked={q.id === picked} className={mergeClasses(s.queueRow, mobile && s.queueRowMobile)} onClick={() => pick(q.id)}>
           <span className={s.queueRowName} title={q.name}>
             {q.name}
           </span>
@@ -266,7 +346,7 @@ export function QueuesFlyout({ id, queues }: { id: string; queues: Queue[] }) {
           contentAfter={<Button look="icon" label="Create queue" icon={<I.Done size={14} />} onMouseDown={(e) => e.preventDefault()} onClick={create} />}
         />
       ) : (
-        <button type="button" role="menuitem" className={s.queueRow} onClick={() => setNaming(true)}>
+        <button type="button" role="menuitem" className={mergeClasses(s.queueRow, mobile && s.queueRowMobile)} onClick={() => setNaming(true)}>
           <I.Add size={16} />
           <span className={s.queueRowName}>New queue</span>
         </button>
@@ -285,6 +365,8 @@ export function StartFooter({
   busy,
   ready = true,
   startLabel = "Start download",
+  inApp,
+  appLimitKbps,
   onCancel,
   onLater,
   onStart,
@@ -295,6 +377,8 @@ export function StartFooter({
   busy: boolean;
   ready?: boolean;
   startLabel?: ReactNode;
+  inApp?: boolean;
+  appLimitKbps?: number;
   onCancel: () => void;
   onLater: (queue: string) => void;
   onStart: () => void;
@@ -306,8 +390,8 @@ export function StartFooter({
       <Button look="subtle" className={quiet} disabled={busy} onClick={onCancel}>
         Cancel
       </Button>
-      {id && <SpeedButton id={id} url={url ?? ""} />}
-      <DownloadLater id={id} queues={queues} disabled={busy || !ready} onLater={onLater} />
+      {id && <SpeedButton id={id} url={url ?? ""} inApp={inApp} appLimitKbps={appLimitKbps} />}
+      <DownloadLater id={id} queues={queues} disabled={busy || !ready} inApp={inApp} onLater={onLater} />
       <Button look="primary" disabled={busy || !ready} icon={<I.Download size={14} />} onClick={onStart}>
         {startLabel}
       </Button>
