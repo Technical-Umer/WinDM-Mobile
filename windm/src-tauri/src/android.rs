@@ -1,0 +1,315 @@
+//! Android glue: calls into `MainActivity`'s static methods (gen/android/.../MainActivity.kt) over JNI.
+//!
+//! - the foreground download service, so Android doesn't stop downloads when WinDM goes to the background;
+//! - whether WinDM is on screen (system notifications are only for when it isn't);
+//! - opening downloaded files, folders and web links with other apps (no `xdg-open` on Android);
+//! - links shared to WinDM or opened with it (Share › WinDM, magnet links, .torrent files).
+//!
+//! The summary and text helpers are plain Rust so they are tested on every platform; only the JNI calls are
+//! Android-only.
+
+use crate::engine::{Status, Task};
+#[cfg(target_os = "android")]
+use jni::objects::JValue;
+
+/// What the "Downloading…" notification shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Summary {
+    pub active: usize,
+    pub speed: f64,
+    pub title: String,
+    pub text: String,
+    /// 0–100, or -1 when the total size isn't known.
+    pub progress: i32,
+}
+
+/// One running download, as the notification needs it: name, bytes done, total size, speed (bytes/s).
+pub type Row<'a> = (&'a str, u64, Option<u64>, f64);
+
+impl Summary {
+    pub fn of(tasks: &[Task]) -> Self {
+        Self::from_rows(tasks.iter().filter(|t| t.status == Status::Downloading).map(|t| (t.file_name.as_str(), t.downloaded, t.total, t.speed)).collect())
+    }
+
+    pub fn from_rows(running: Vec<Row>) -> Self {
+        let active = running.len();
+        let speed: f64 = running.iter().map(|r| r.3).sum();
+        let done: u64 = running.iter().map(|r| r.1).sum();
+        let total: Option<u64> = running.iter().map(|r| r.2.filter(|&n| n > 0)).sum();
+        let progress = match total {
+            Some(total) if active > 0 => ((done.min(total) as f64 / total as f64) * 100.0).floor() as i32,
+            _ => -1,
+        };
+        let title = match running.as_slice() {
+            [] => String::new(),
+            [one] => one.0.to_string(),
+            _ => format!("Downloading {active} files"),
+        };
+        let mut text = format!("{}/s", bytes(speed as u64));
+        match total {
+            Some(total) if active > 0 => text.push_str(&format!(" · {} of {}", bytes(done), bytes(total))),
+            _ if done > 0 => text.push_str(&format!(" · {}", bytes(done))),
+            _ => {}
+        }
+        Self { active, speed, title, text, progress }
+    }
+}
+
+/// "3.4 MB", "820 KB", "12 B" (1024-based, like the rest of WinDM's sizes).
+pub fn bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < UNITS.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{n} B")
+    } else if v < 10.0 {
+        format!("{v:.1} {}", UNITS[i])
+    } else {
+        format!("{v:.0} {}", UNITS[i])
+    }
+}
+
+/// When to call the service: keeps JNI traffic to one call every couple of seconds, and waits a little before
+/// stopping so the gap between one download ending and the next queued one starting doesn't stop the service
+/// (Android 12+ won't let a background app start it again).
+#[derive(Debug, Default)]
+pub struct Pacer {
+    running: bool,
+    last_active: usize,
+    last_sent_ms: u64,
+    idle_since_ms: Option<u64>,
+}
+
+pub const REFRESH_MS: u64 = 2_000;
+pub const STOP_AFTER_MS: u64 = 8_000;
+
+impl Pacer {
+    /// `Some(active)` when the service should be told now (0 = stop).
+    pub fn decide(&mut self, active: usize, now_ms: u64) -> Option<usize> {
+        if active > 0 {
+            self.idle_since_ms = None;
+            let due = !self.running || active != self.last_active || now_ms.saturating_sub(self.last_sent_ms) >= REFRESH_MS;
+            if due {
+                self.running = true;
+                self.last_active = active;
+                self.last_sent_ms = now_ms;
+                return Some(active);
+            }
+            return None;
+        }
+        if !self.running {
+            return None;
+        }
+        let since = *self.idle_since_ms.get_or_insert(now_ms);
+        if now_ms.saturating_sub(since) >= STOP_AFTER_MS {
+            self.running = false;
+            self.last_active = 0;
+            self.idle_since_ms = None;
+            return Some(0);
+        }
+        None
+    }
+}
+
+/// One incoming link from another app.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Incoming {
+    /// "torrent" (magnet link or .torrent file) or "link".
+    pub kind: &'static str,
+    pub value: String,
+}
+
+/// Parses `MainActivity.takeIncoming()`'s lines ("t\t…" / "l\t…").
+pub fn parse_incoming(text: &str) -> Vec<Incoming> {
+    text.lines()
+        .filter_map(|line| {
+            let (tag, value) = line.split_once('\t')?;
+            let value = value.trim();
+            if value.is_empty() {
+                return None;
+            }
+            let kind = match tag {
+                "t" => "torrent",
+                "l" => "link",
+                _ => return None,
+            };
+            Some(Incoming { kind, value: value.to_string() })
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------ JNI (Android only)
+
+#[cfg(target_os = "android")]
+mod jvm {
+    use jni::objects::{JClass, JObject, JString, JValue};
+    use jni::JNIEnv;
+
+    /// Runs `f` with a JNI env and `MainActivity`'s class (the context Tauri hands to `ndk_context` is the activity).
+    pub fn with_class<R>(f: impl FnOnce(&mut JNIEnv, &JClass) -> jni::errors::Result<R>) -> Result<R, String> {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+        let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
+        let out = f(&mut *env, &cls);
+        if out.is_err() && env.exception_check().unwrap_or(false) {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+        out.map_err(|e| e.to_string())
+    }
+
+    pub fn string<'l>(env: &mut JNIEnv<'l>, s: &str) -> jni::errors::Result<JString<'l>> {
+        env.new_string(s)
+    }
+
+    pub fn call_bool(name: &str, sig: &str, args: &[JValue]) -> bool {
+        with_class(|env, cls| env.call_static_method(cls, name, sig, args)?.z()).unwrap_or(false)
+    }
+}
+
+/// Tell the foreground service how many downloads run (0 stops it). Called from the engine's 500 ms ticker.
+#[cfg(target_os = "android")]
+pub fn downloads_tick(summary: Summary) {
+    use std::sync::Mutex;
+    static PACER: Mutex<Option<Pacer>> = Mutex::new(None);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let send = {
+        let mut guard = PACER.lock().unwrap_or_else(|e| e.into_inner());
+        guard.get_or_insert_with(Pacer::default).decide(summary.active, now)
+    };
+    let Some(active) = send else { return };
+    let r = jvm::with_class(|env, cls| {
+        let title = jvm::string(env, &summary.title)?;
+        let text = jvm::string(env, &summary.text)?;
+        env.call_static_method(
+            cls,
+            "updateDownloads",
+            "(ILjava/lang/String;Ljava/lang/String;I)V",
+            &[JValue::Int(active as i32), JValue::Object(&title), JValue::Object(&text), JValue::Int(summary.progress)],
+        )?;
+        Ok(())
+    });
+    if let Err(e) = r {
+        tracing::warn!("download service: {e}");
+    }
+}
+
+/// Whether WinDM is on screen right now.
+#[cfg(target_os = "android")]
+pub fn is_foreground() -> bool {
+    jvm::call_bool("isInForeground", "()Z", &[])
+}
+
+/// Open a downloaded file with another app, or (`reveal`, or a folder) its folder in the Files app.
+#[cfg(target_os = "android")]
+pub fn open_file(path: &std::path::Path, reveal: bool) -> bool {
+    let path = path.to_string_lossy().to_string();
+    jvm::with_class(|env, cls| {
+        let p = jvm::string(env, &path)?;
+        env.call_static_method(cls, "openFile", "(Ljava/lang/String;Z)Z", &[JValue::Object(&p), JValue::Bool(reveal as u8)])?.z()
+    })
+    .unwrap_or(false)
+}
+
+/// Open a web link in the browser.
+#[cfg(target_os = "android")]
+pub fn open_url(url: &str) -> bool {
+    jvm::with_class(|env, cls| {
+        let u = jvm::string(env, url)?;
+        env.call_static_method(cls, "openUrl", "(Ljava/lang/String;)Z", &[JValue::Object(&u)])?.z()
+    })
+    .unwrap_or(false)
+}
+
+/// Links shared to WinDM since the page last asked (the page asks on start and when the activity tells it to).
+#[tauri::command]
+pub fn take_incoming() -> Vec<Incoming> {
+    #[cfg(target_os = "android")]
+    {
+        let text = jvm::with_class(|env, cls| {
+            let obj = env.call_static_method(cls, "takeIncoming", "()Ljava/lang/String;", &[])?.l()?;
+            let s: String = env.get_string(&jni::objects::JString::from(obj))?.into();
+            Ok(s)
+        });
+        match text {
+            Ok(t) => parse_incoming(&t),
+            Err(e) => {
+                tracing::warn!("incoming links: {e}");
+                Vec::new()
+            }
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_of_one_download_names_it_and_shows_progress() {
+        let s = Summary::from_rows(vec![("movie.mp4", 512 * 1024 * 1024, Some(1024 * 1024 * 1024), 3.5 * 1024.0 * 1024.0)]);
+        assert_eq!(s.active, 1);
+        assert_eq!(s.title, "movie.mp4");
+        assert_eq!(s.progress, 50);
+        assert_eq!(s.text, "3.5 MB/s · 512 MB of 1.0 GB");
+    }
+
+    #[test]
+    fn summary_without_a_known_size_is_indeterminate() {
+        let s = Summary::from_rows(vec![("a", 100, Some(200), 0.0), ("b", 2048, None, 1024.0)]);
+        assert_eq!(s.active, 2);
+        assert_eq!(s.title, "Downloading 2 files");
+        assert_eq!(s.progress, -1);
+        assert_eq!(s.text, "1.0 KB/s · 2.1 KB");
+    }
+
+    #[test]
+    fn summary_of_nothing_running() {
+        let s = Summary::from_rows(vec![]);
+        assert_eq!(s.active, 0);
+        assert_eq!(s.progress, -1);
+    }
+
+    #[test]
+    fn pacer_starts_at_once_refreshes_every_two_seconds_and_stops_late() {
+        let mut p = Pacer::default();
+        assert_eq!(p.decide(0, 0), None, "nothing to stop before it ever ran");
+        assert_eq!(p.decide(1, 1_000), Some(1), "starts at once");
+        assert_eq!(p.decide(1, 1_500), None);
+        assert_eq!(p.decide(2, 1_600), Some(2), "a new download updates at once");
+        assert_eq!(p.decide(2, 3_600), Some(2), "refresh after 2 s");
+        assert_eq!(p.decide(0, 4_000), None, "waits before stopping");
+        assert_eq!(p.decide(1, 6_000), Some(1), "the next queued download keeps it");
+        assert_eq!(p.decide(0, 7_000), None);
+        assert_eq!(p.decide(0, 14_999), None);
+        assert_eq!(p.decide(0, 15_000), Some(0), "stops after 8 s idle");
+        assert_eq!(p.decide(0, 20_000), None, "stops only once");
+    }
+
+    #[test]
+    fn incoming_lines_parse_and_skip_junk() {
+        let got = parse_incoming("t\tmagnet:?xt=urn:btih:abc\nl\thttps://youtu.be/x \nbad line\nx\tnope\nl\t\n");
+        assert_eq!(
+            got,
+            vec![Incoming { kind: "torrent", value: "magnet:?xt=urn:btih:abc".into() }, Incoming { kind: "link", value: "https://youtu.be/x".into() }]
+        );
+        assert!(parse_incoming("").is_empty());
+    }
+
+    #[test]
+    fn sizes_read_like_the_app() {
+        assert_eq!(bytes(12), "12 B");
+        assert_eq!(bytes(1536), "1.5 KB");
+        assert_eq!(bytes(820 * 1024), "820 KB");
+        assert_eq!(bytes(3 * 1024 * 1024 * 1024), "3.0 GB");
+    }
+}

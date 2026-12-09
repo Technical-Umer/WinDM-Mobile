@@ -39,6 +39,13 @@ fn wanted(s: &Settings, e: Event) -> bool {
 
 /// The main window is showing (not hidden in the tray, not minimized): WinDM's own toasts cover it then.
 fn on_screen(app: &AppHandle) -> bool {
+    // Android: the window always counts as visible; ask the activity whether it is in front.
+    #[cfg(target_os = "android")]
+    {
+        let _ = app;
+        return crate::android::is_foreground();
+    }
+    #[cfg(not(target_os = "android"))]
     app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 

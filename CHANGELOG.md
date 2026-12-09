@@ -4,6 +4,19 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-09
 
+### Added
+- Added a foreground download service on Android (`DownloadService.kt`, driven from the engine ticker through `windm/src-tauri/src/android.rs`) with an ongoing "Downloading…" progress notification, a partial wake lock and a Wi-Fi lock, so downloads keep running when WinDM is in the background. It stops 8 s after the last download ends, and stops cleanly on the Android 15 data-sync time limit.
+- Added **Share › WinDM** for links (`ACTION_SEND` `text/plain`, first link in the shared text) and `.torrent` files, plus opening magnet links and `.torrent` files with WinDM (`ACTION_VIEW`). `MainActivity` queues them; the page picks them up through the new `take_incoming` command (`window.__windmIncoming` in `App.tsx`).
+- Added the Android 13+ runtime notification permission prompt (`POST_NOTIFICATIONS`), asked before the all-files access prompt.
+
+### Fixed
+- Fixed Open / Show in folder and Open in browser on Android, which did nothing (they ran `xdg-open`): files now open through the app's `FileProvider` with the user's chosen app, folders open in the system Files app, links in the browser.
+- System notifications on Android now use whether WinDM is actually on screen (`MainActivity.isInForeground`) instead of the window's visibility, which was always true.
+- Added ProGuard `-keep` rules for the `MainActivity` methods the Rust side calls through JNI, so release (minified) builds don't strip them.
+- Removed the "Fixed" entries that were repeated under 2026-12-08 and 2026-12-07.
+
+## [Unreleased] - 2026-12-09 (earlier)
+
 ### Fixed
 - Fixed `.torrent` file picking on Android (`content://` URIs returning `os error 2`) by adding `MainActivity.readContentUri` (`contentResolver.openInputStream`) and `read_content_uri` in `windm/src-tauri/src/torrent.rs` for both `inspect` and `add`.
 - Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
@@ -24,12 +37,6 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-08
 
-### Fixed
-- Fixed `.torrent` file picking on Android (`content://` URIs returning `os error 2`) by adding `MainActivity.readContentUri` (`contentResolver.openInputStream`) and `read_content_uri` in `windm/src-tauri/src/torrent.rs` for both `inspect` and `add`.
-- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
-- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
-- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
-
 ### Added
 - Added responsive mobile shell & navigation (`windm/src/responsive.ts`, `windm/src/BottomNav.tsx`, `windm/src/MobileWindowHost.tsx`) converting the desktop sidebar into a mobile bottom navigation bar on narrow viewports (`< 768px` / Android `< 960px`) and routing small windows in-app.
 - Added mobile-responsive layouts, touch-friendly controls, and responsive dialogs/sheets/cards/tables across primary views (`App.tsx`, `downloader.tsx`, `torrents.tsx`, `sitegrabber.tsx`, `grabber.tsx`, `settings.tsx`, `scheduler.tsx`, `search.tsx`, `speedpanel.tsx`, `torrentpanel.tsx`, `ui/*`).
@@ -37,12 +44,6 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 - Added Playwright responsive verification suite (`windm/tests/verify-responsive.mjs`).
 
 ## [Unreleased] - 2026-12-07
-
-### Fixed
-- Fixed `.torrent` file picking on Android (`content://` URIs returning `os error 2`) by adding `MainActivity.readContentUri` (`contentResolver.openInputStream`) and `read_content_uri` in `windm/src-tauri/src/torrent.rs` for both `inspect` and `add`.
-- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
-- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
-- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
 
 ### Added
 - Initialized Tauri v2 Android project (`windm/src-tauri/gen/android`) via `tauri android init`.

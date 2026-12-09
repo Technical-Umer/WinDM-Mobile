@@ -581,6 +581,28 @@ export function App() {
       setGrabAuto({ url, nonce: Date.now() });
     } else openTorrent(url);
   };
+  // Android: links shared to WinDM (Share › WinDM) or opened with it (magnet links, .torrent files). MainActivity
+  // queues them and calls window.__windmIncoming; the page also asks once on start, for the link that launched it.
+  const startLinkRef = useRef(startLink);
+  startLinkRef.current = startLink;
+  useEffect(() => {
+    const win = window as Window & { __windmIncoming?: () => void };
+    const pull = () =>
+      api
+        .takeIncoming()
+        .then((items) => {
+          for (const it of items) {
+            if (it.kind === "torrent") openTorrent(it.value);
+            else void startLinkRef.current(it.value);
+          }
+        })
+        .catch(() => {});
+    win.__windmIncoming = pull;
+    pull();
+    return () => {
+      delete win.__windmIncoming;
+    };
+  }, []);
   // The copied-link offer says where the link will open. Only for links that download (a file, a video, a torrent):
   // a web page (Site grabber) or a link WinDM can't tell about gets no toast (owner, 2026-11-29).
   // The route is kept with its link, so a new copied link never shows the last link's button.

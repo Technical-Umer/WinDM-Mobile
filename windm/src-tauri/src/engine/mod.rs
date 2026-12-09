@@ -793,7 +793,11 @@ pub fn open_path(path: &Path, reveal: bool) {
         }
         let _ = cmd.spawn();
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    if !crate::android::open_file(path, reveal) {
+        tracing::warn!("no app opened {}", path.display());
+    }
+    #[cfg(all(not(windows), not(target_os = "android")))]
     {
         let target = if reveal || !path.exists() { path.parent().unwrap_or(path) } else { path };
         let _ = std::process::Command::new("xdg-open").arg(target).spawn();
@@ -960,6 +964,11 @@ impl Engine {
                     if save {
                         ticker.stats.locked().save(&data_dir().join("stats.json"));
                     }
+                }
+                #[cfg(target_os = "android")]
+                {
+                    let summary = crate::android::Summary::of(&ticker.tasks.locked());
+                    crate::android::downloads_tick(summary);
                 }
                 let torrent_active = ticker.tasks.locked().iter().any(|t| t.kind == Kind::Torrent && matches!(t.status, Status::Downloading | Status::Seeding));
                 if ticker.dirty.swap(false, Ordering::AcqRel) || torrent_active || !ticker.active.locked().is_empty() {

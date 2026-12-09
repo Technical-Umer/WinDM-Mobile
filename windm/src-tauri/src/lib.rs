@@ -1,6 +1,7 @@
 use crate::lock::Lock;
 mod keepactive;
 mod accent;
+mod android;
 mod appupdate;
 mod aria2;
 mod cdp;
@@ -567,6 +568,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             errors::error_log,
+            android::take_incoming,
             appupdate::app_update_state, appupdate::app_update_check, appupdate::app_update_download, appupdate::app_update_install,
             commands::tasks::missing_files,
             errors::log_error,

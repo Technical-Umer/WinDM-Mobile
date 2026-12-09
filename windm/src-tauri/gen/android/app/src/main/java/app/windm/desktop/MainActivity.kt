@@ -1,27 +1,39 @@
 package app.windm.desktop
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     appContext = applicationContext
+    current = WeakReference(this)
+    DownloadService.ensureChannel(this)
     window.decorView.setBackgroundColor(Color.parseColor("#202020"))
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.isAppearanceLightStatusBars = false
@@ -54,7 +66,75 @@ class MainActivity : TauriActivity() {
       }
     })
 
-    requestAllFilesAccessOnce()
+    // Links shared to WinDM or opened with it (magnet links, .torrent files) that started the app.
+    if (savedInstanceState == null) takeIntent(intent)
+
+    // Android 13+: notifications (download finished/failed, and the "Downloading…" notification) need the user's OK.
+    // Ask first; the all-files prompt follows once that is answered.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+    } else {
+      requestAllFilesAccessOnce()
+    }
+  }
+
+  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == REQUEST_NOTIFICATIONS) requestAllFilesAccessOnce()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    takeIntent(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    inForeground = true
+  }
+
+  override fun onPause() {
+    inForeground = false
+    super.onPause()
+  }
+
+  /** Queue a shared link / magnet / .torrent and tell the page (it may not be loaded yet: it also asks on start). */
+  private fun takeIntent(intent: Intent?) {
+    val item = incomingFrom(intent) ?: return
+    incoming.add(item)
+    val webView = findWebView(findViewById(android.R.id.content)) ?: return
+    webView.post {
+      webView.evaluateJavascript("window.__windmIncoming && window.__windmIncoming()", null)
+    }
+  }
+
+  /** "t\t<uri>" for a torrent (magnet or .torrent file), "l\t<url>" for any other link; null when nothing usable. */
+  private fun incomingFrom(intent: Intent?): String? {
+    intent ?: return null
+    when (intent.action) {
+      Intent.ACTION_VIEW -> {
+        val data = intent.dataString ?: return null
+        val isTorrent = data.startsWith("magnet:", true) ||
+          intent.type == "application/x-bittorrent" ||
+          data.substringBefore('?').endsWith(".torrent", true)
+        return (if (isTorrent) "t\t" else "l\t") + data
+      }
+      Intent.ACTION_SEND -> {
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        if (!text.isNullOrBlank()) {
+          // Apps share "Title https://…" or just the link: take the first link in the text.
+          val link = LINK.find(text)?.value?.trimEnd('.', ',', ')', ']', '"', '\'') ?: return null
+          return (if (link.startsWith("magnet:", true)) "t\t" else "l\t") + link
+        }
+        @Suppress("DEPRECATION")
+        val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: return null
+        return "t\t$stream"
+      }
+    }
+    return null
   }
 
   private fun requestAllFilesAccessOnce() {
@@ -89,7 +169,101 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    private const val REQUEST_NOTIFICATIONS = 4702
+    private val LINK = Regex("""(magnet:\?[^\s]+|https?://[^\s]+)""", RegexOption.IGNORE_CASE)
     private var appContext: Context? = null
+    private var current: WeakReference<MainActivity>? = null
+    private val incoming = ConcurrentLinkedQueue<String>()
+
+    @Volatile
+    private var inForeground = false
+
+    /** Whether WinDM is on screen (notifications are only for when it isn't). */
+    @JvmStatic
+    fun isInForeground(): Boolean = inForeground
+
+    /** Links waiting for the page, one per line ("t\t…" torrent, "l\t…" link), and forget them. */
+    @JvmStatic
+    fun takeIncoming(): String {
+      val out = StringBuilder()
+      while (true) {
+        val item = incoming.poll() ?: break
+        if (out.isNotEmpty()) out.append('\n')
+        out.append(item)
+      }
+      return out.toString()
+    }
+
+    /** Called by the engine (`android.rs`) about every 2 s while downloads run, and once with 0 when they stop. */
+    @JvmStatic
+    fun updateDownloads(active: Int, title: String, text: String, progress: Int) {
+      val ctx = appContext ?: return
+      DownloadService.update(ctx, active, title, text, progress)
+    }
+
+    private fun launch(intent: Intent): Boolean {
+      val activity = current?.get()
+      return try {
+        if (activity != null && !activity.isFinishing) {
+          activity.startActivity(intent)
+        } else {
+          val ctx = appContext ?: return false
+          ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        true
+      } catch (_: ActivityNotFoundException) {
+        false
+      } catch (_: Exception) {
+        false
+      }
+    }
+
+    /** Opens a web link in the browser. */
+    @JvmStatic
+    fun openUrl(url: String): Boolean = launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+    /**
+     * Opens a downloaded file with the app the user picks for its type, or (reveal, or a folder) the folder in the
+     * Files app. Files are handed over through the app's FileProvider, never as file:// links.
+     */
+    @JvmStatic
+    fun openFile(path: String, reveal: Boolean): Boolean {
+      val ctx = appContext ?: return false
+      val file = File(path)
+      if (reveal || file.isDirectory) {
+        val dir = if (file.isDirectory) file else (file.parentFile ?: return false)
+        return openFolder(dir)
+      }
+      return try {
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", file)
+        val ext = file.extension.lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val view = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, mime)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        launch(Intent.createChooser(view, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) || openFolder(file.parentFile ?: return false)
+      } catch (_: Exception) {
+        false
+      }
+    }
+
+    /** The folder in the system Files app (shared storage only); Downloads as the fallback. */
+    private fun openFolder(dir: File): Boolean {
+      @Suppress("DEPRECATION")
+      val root = Environment.getExternalStorageDirectory().absolutePath
+      val abs = dir.absolutePath
+      if (abs == root || abs.startsWith("$root/")) {
+        val rel = abs.removePrefix(root).trimStart('/')
+        val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (launch(intent)) return true
+      }
+      return launch(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))
+    }
 
     @JvmStatic
     fun readContentUri(uriStr: String): ByteArray? {

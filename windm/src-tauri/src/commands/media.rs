@@ -174,7 +174,11 @@ pub fn open_in_browser(url: String) -> Result<(), String> {
             return Err("Couldn't open the browser".into());
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    if !crate::android::open_url(&url) {
+        return Err("Couldn't open the browser".into());
+    }
+    #[cfg(all(not(windows), not(target_os = "android")))]
     std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
