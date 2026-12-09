@@ -154,12 +154,37 @@ fn id(hash: &str) -> Result<TorrentIdOrHash, String> {
     TorrentIdOrHash::parse(hash).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "android")]
+fn read_content_uri(uri: &str) -> Result<Vec<u8>, String> {
+    let ctx = ndk_context::android_context();
+    let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+    let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+    let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
+    let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
+    let j_uri = env.new_string(uri).map_err(|e| e.to_string())?;
+    let res = env
+        .call_static_method(cls, "readContentUri", "(Ljava/lang/String;)[B", &[(&j_uri).into()])
+        .map_err(|e| e.to_string())?
+        .l()
+        .map_err(|e| e.to_string())?;
+    if res.is_null() {
+        return Err(format!("Couldn't read {uri}"));
+    }
+    let arr = jni::objects::JByteArray::from(res);
+    env.convert_byte_array(&arr).map_err(|e| e.to_string())
+}
+
 /// A magnet link, an http(s) link to a .torrent, or a local .torrent file path.
 fn source(src: &str) -> Result<AddTorrent<'static>, String> {
     let s = src.trim();
     if s.starts_with("magnet:") || s.starts_with("http://") || s.starts_with("https://") {
         Ok(AddTorrent::from_url(s.to_string()))
     } else {
+        #[cfg(target_os = "android")]
+        if s.starts_with("content://") {
+            let bytes = read_content_uri(s)?;
+            return Ok(AddTorrent::from_bytes(bytes));
+        }
         let bytes = std::fs::read(s).map_err(|e| format!("Couldn't read {s}: {e}"))?;
         Ok(AddTorrent::from_bytes(bytes))
     }

@@ -1,5 +1,6 @@
 package app.windm.desktop
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -20,6 +21,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    appContext = applicationContext
     window.decorView.setBackgroundColor(Color.parseColor("#202020"))
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.isAppearanceLightStatusBars = false
@@ -87,6 +89,17 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    private var appContext: Context? = null
+
+    @JvmStatic
+    fun readContentUri(uriStr: String): ByteArray? {
+      return try {
+        appContext?.contentResolver?.openInputStream(Uri.parse(uriStr))?.use { it.readBytes() }
+      } catch (_: Exception) {
+        null
+      }
+    }
+
     @JvmStatic
     fun muxMp4(videoPath: String, audioPath: String, outPath: String): String? {
       val videoExtractor = android.media.MediaExtractor()
