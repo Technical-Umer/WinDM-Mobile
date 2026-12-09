@@ -227,9 +227,13 @@ export function App() {
   const s = useStyles();
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [mobileModal, setMobileModal] = useState<MobileModal | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   useEffect(() => {
-    if (!isMobile) setMobileSearchOpen(false);
+    if (!isMobile) {
+      setMobileSearchOpen(false);
+      setMoreOpen(false);
+    }
   }, [isMobile]);
   // Background errors (downloads, video, torrents, browser) show one toast; all errors go to the Error log.
   const [errors, setErrors] = useErrorLog((e, toast) => {
@@ -772,6 +776,86 @@ export function App() {
     closeSide();
   };
 
+  // Android hardware/gesture Back handler invoked from MainActivity.kt.
+  const backHandlerRef = useRef<() => boolean>(() => false);
+  backHandlerRef.current = () => {
+    // 1. Close open menus/popovers/dialogs/sheets/search/link bars first.
+    if (document.querySelector('[role="menu"], [role="listbox"]')) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+      return true;
+    }
+    const speedClose = document.querySelector<HTMLButtonElement>('[aria-label="Close speed panel"]');
+    if (speedClose && speedClose.offsetParent !== null) {
+      speedClose.click();
+      return true;
+    }
+    if (moreOpen) {
+      setMoreOpen(false);
+      return true;
+    }
+    const openDialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].filter((el) => {
+      const st = getComputedStyle(el);
+      return st.display !== "none" && st.visibility !== "hidden" && Number(st.opacity) !== 0;
+    });
+    if (openDialogs.length > 0) {
+      const topDialog = openDialogs[openDialogs.length - 1];
+      if (popup && openDialogs.length === 1) {
+        topDialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+        return true;
+      }
+      if (mobileModal && openDialogs.length === 1) {
+        setMobileModal(null);
+        return true;
+      }
+      const closeBtn = topDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"], button[aria-label="Close"]');
+      if (closeBtn) {
+        closeBtn.click();
+        return true;
+      }
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+      return true;
+    }
+    if (popup) {
+      setPopup(null);
+      return true;
+    }
+    if (mobileModal) {
+      setMobileModal(null);
+      return true;
+    }
+    if (mobileSearchOpen) {
+      setMobileSearchOpen(false);
+      setQuery("");
+      return true;
+    }
+    if (linkOpen) {
+      setLinkOpen(false);
+      return true;
+    }
+
+    // 2. Navigate back from non-main screens (Error log, Site grabber sub-views) to the main screen.
+    if (showErrors) {
+      setShowErrors(false);
+      return true;
+    }
+    if (nav.section === "site" && nav.site !== "links") {
+      const prev = navStack.list[navStack.i - 1];
+      if (canBack && prev?.section === "site") setNavStack((st) => ({ ...st, i: Math.max(0, st.i - 1) }));
+      else go({ site: "links" });
+      return true;
+    }
+
+    // 3. Already on a main screen with no open overlays.
+    return false;
+  };
+  useEffect(() => {
+    const win = window as Window & { __windmHandleBack?: () => boolean };
+    win.__windmHandleBack = () => backHandlerRef.current();
+    return () => {
+      delete win.__windmHandleBack;
+    };
+  }, []);
+
   const lists =
     nav.section === "downloader" ? (
       <DownloaderLists
@@ -1172,6 +1256,8 @@ export function App() {
             section={nav.section}
             showErrors={showErrors}
             popupOpen={popup !== null}
+            moreOpen={moreOpen}
+            onMoreOpenChange={setMoreOpen}
             errorCount={errorCount}
             runningQueues={runningQueues}
             theme={state?.settings.theme ?? "dark"}

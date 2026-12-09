@@ -198,6 +198,8 @@ export function BottomNav({
   section,
   showErrors,
   popupOpen,
+  moreOpen: controlledMoreOpen,
+  onMoreOpenChange,
   errorCount,
   runningQueues,
   theme,
@@ -210,6 +212,8 @@ export function BottomNav({
   section: Section;
   showErrors: boolean;
   popupOpen: boolean;
+  moreOpen?: boolean;
+  onMoreOpenChange?: (open: boolean) => void;
   errorCount: number;
   runningQueues: number;
   theme: Settings["theme"];
@@ -220,7 +224,12 @@ export function BottomNav({
   onTheme: (t: Settings["theme"]) => void;
 }) {
   const s = useStyles();
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [internalMoreOpen, setInternalMoreOpen] = useState(false);
+  const moreOpen = controlledMoreOpen ?? internalMoreOpen;
+  const setMoreOpen = (open: boolean) => {
+    if (controlledMoreOpen === undefined) setInternalMoreOpen(open);
+    onMoreOpenChange?.(open);
+  };
   const [sound, setSoundState] = useState(soundOn);
 
   useEffect(() => {

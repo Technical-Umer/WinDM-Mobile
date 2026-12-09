@@ -5,6 +5,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-09
 
 ### Added
+- Added Android back-button / gesture navigation (`OnBackPressedCallback` in `MainActivity.kt` + `window.__windmHandleBack` in `App.tsx` and `BottomNav.tsx`) so pressing Back closes open sheets/dialogs/menus or returns from sub-screens (Error log, Settings, Scheduler, Site grabber sub-views) to the main screens before backgrounding the app.
 - Wired Android `app_data_dir()` and `app_cache_dir()` at startup (`windm/src-tauri/src/lib.rs`, `engine/mod.rs`, `windm-core/src/ipc.rs`) and defaulted Android downloads to `/storage/emulated/0/Download/WinDM`.
 - Added Android storage & notification permissions (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `POST_NOTIFICATIONS`, `requestLegacyExternalStorage`) in `AndroidManifest.xml`.
 - Enabled `librqbit` torrent & persistent DHT on Android (`windm/src-tauri/src/torrent.rs` explicit `DhtPersistenceConfig` path in app data dir).
