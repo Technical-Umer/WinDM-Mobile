@@ -116,8 +116,14 @@ export function GifsPage({ tasks, downloadDir, isMobile: propMobile }: { tasks: 
       .catch((e) => setNote(String(e)));
   // Download = save copies to a folder you pick.
   const saveCopies = async (paths: string[]) => {
-    const dir = await openDialog({ directory: true, multiple: false });
-    if (typeof dir !== "string") return;
+    let dir: string | null = null;
+    try {
+      const pickedDir = await openDialog({ directory: true, multiple: false });
+      if (typeof pickedDir === "string") dir = pickedDir;
+    } catch {
+      return;
+    }
+    if (!dir) return;
     api
       .copyFilesTo(paths, dir)
       .then((n) => setNote(`${n} saved to ${dir}`))

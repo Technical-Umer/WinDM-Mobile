@@ -243,8 +243,12 @@ export function TorrentsPage({
   const allSeeding = stoppable.length > 0 && stoppable.every((t) => t.status === "seeding");
 
   const openFile = async () => {
-    const f = await openDialog({ multiple: false, filters: [{ name: "Torrent files", extensions: ["torrent"] }] });
-    if (typeof f === "string") setAdding(f);
+    try {
+      const f = await openDialog({ multiple: false, filters: [{ name: "Torrent files", extensions: ["torrent"] }] });
+      if (typeof f === "string") setAdding(f);
+    } catch {
+      /* picker unavailable */
+    }
   };
 
   const head = (key: SortKey, title: string) => (
@@ -537,8 +541,12 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
           <Field style={{ flex: "1 1 160px", minWidth: 0 }} value={dir} placeholder={windmPath(state.settings.downloadDir, "Torrents", "<torrent name>")} contentBefore={<I.Folder size={14} />} onChange={(_, d) => setDir(d.value)} />
           <Button
             onClick={async () => {
-              const d = await openDialog({ directory: true, defaultPath: dir || state.settings.downloadDir });
-              if (typeof d === "string") setDir(d);
+              try {
+                const d = await openDialog({ directory: true, defaultPath: dir || state.settings.downloadDir });
+                if (typeof d === "string") setDir(d);
+              } catch {
+                /* user can type path directly */
+              }
             }}
           >
             Browse

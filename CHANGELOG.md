@@ -2,6 +2,17 @@
 
 All notable changes to **WinDM-Mobile** are documented in this file.
 
+## [Unreleased] - 2026-12-09
+
+### Added
+- Wired Android `app_data_dir()` and `app_cache_dir()` at startup (`windm/src-tauri/src/lib.rs`, `engine/mod.rs`, `windm-core/src/ipc.rs`) and defaulted Android downloads to `/storage/emulated/0/Download/WinDM`.
+- Added Android storage & notification permissions (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `POST_NOTIFICATIONS`, `requestLegacyExternalStorage`) in `AndroidManifest.xml`.
+- Enabled `librqbit` torrent & persistent DHT on Android (`windm/src-tauri/src/torrent.rs` explicit `DhtPersistenceConfig` path in app data dir).
+
+### Changed
+- Enabled free download path editing in `windm/src/settings.tsx` (`Enter`/`onBlur`) and guarded desktop-only file pickers in `torrents.tsx` and `gifs.tsx`.
+- Removed Windows-only and non-Android options when running on Android (`settings.tsx`, `scheduler.tsx`, `downloadwindow.tsx`, `MobileWindowHost.tsx`, `fileinfo.tsx`, `grabber.tsx`, `sitegrabber.tsx`, `svggrabber.tsx`) while keeping desktop UI intact.
+
 ## [Unreleased] - 2026-12-08
 
 ### Added

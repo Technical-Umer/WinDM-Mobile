@@ -376,6 +376,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            #[cfg(target_os = "android")]
+            download_dir: PathBuf::from("/storage/emulated/0/Download/WinDM"),
+            #[cfg(not(target_os = "android"))]
             download_dir: dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir),
             connections: DownloadOptions::default().max_connections,
             connections_per_server: 16,
@@ -538,8 +541,30 @@ fn default_true() -> bool {
 /// When "Remove from the list: Right away" was picked (ms); 0 = it was already on when WinDM started.
 static REMOVE_NOW_SINCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+static APP_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+static APP_CACHE_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Initializes app-writable data and cache directories (required on Android where `dirs` returns `None`).
+pub fn init_dirs(data: PathBuf, cache: PathBuf) {
+    let _ = std::fs::create_dir_all(&data);
+    let _ = std::fs::create_dir_all(&cache);
+    let _ = APP_DATA_DIR.set(data.clone());
+    let _ = APP_CACHE_DIR.set(cache);
+    windm_core::ipc::set_data_dir(data);
+}
+
 pub fn data_dir() -> PathBuf {
+    if let Some(d) = APP_DATA_DIR.get() {
+        return d.clone();
+    }
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("WinDM")
+}
+
+pub fn cache_dir() -> PathBuf {
+    if let Some(d) = APP_CACHE_DIR.get() {
+        return d.clone();
+    }
+    std::env::temp_dir()
 }
 
 /// Why a finished file isn't really the download, if it isn't.

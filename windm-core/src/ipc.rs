@@ -29,9 +29,19 @@ pub struct BrowserSession {
     pub mime: Option<String>,
 }
 
+static DATA_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Sets the app data directory used when `dirs::data_dir()` is unavailable (e.g. Android).
+pub fn set_data_dir(dir: std::path::PathBuf) {
+    let _ = DATA_DIR.set(dir);
+}
+
 /// Where WinDM keeps the control-port secret: `<data dir>\\WinDM\\control.token`
 /// (`%APPDATA%` on Windows, readable only by this Windows user).
 pub fn token_path() -> Option<std::path::PathBuf> {
+    if let Some(d) = DATA_DIR.get() {
+        return Some(d.join("control.token"));
+    }
     dirs::data_dir().map(|d| d.join("WinDM").join("control.token"))
 }
 

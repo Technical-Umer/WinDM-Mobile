@@ -74,7 +74,7 @@ pub struct Torrents {
 }
 
 fn data_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("WinDM").join("torrents")
+    crate::engine::data_dir().join("torrents")
 }
 
 fn nz(bps: u64) -> Option<NonZeroU32> {
@@ -202,7 +202,17 @@ impl Torrents {
                         peer_opts: Some(PeerConnectionOptions { max_request_window: Some(1500), ..Default::default() }),
                         ..Default::default()
                     }),
-                    dht: if net.dht { Some(Default::default()) } else { None },
+                    dht: if net.dht {
+                        Some(librqbit::DhtSessionConfig {
+                            persistence: Some(librqbit::dht::DhtPersistenceConfig {
+                                config_filename: Some(data_dir().join("dht.json")),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        })
+                    } else {
+                        None
+                    },
                     disable_local_service_discovery: !net.lsd,
                     peer_limit: Some(net.peer_limit),
                     trackers: trackers.clone(),

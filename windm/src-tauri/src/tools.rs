@@ -49,7 +49,7 @@ pub struct ToolsStatus {
 }
 
 pub fn dir() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("WinDM").join("tools")
+    dirs::data_local_dir().map(|d| d.join("WinDM")).unwrap_or_else(crate::engine::data_dir).join("tools")
 }
 
 fn in_path(name: &str) -> Option<PathBuf> {
@@ -80,7 +80,7 @@ pub fn command(path: &Path) -> tokio::process::Command {
     cmd.env("PYTHONIOENCODING", "utf-8").kill_on_drop(true).stdin(std::process::Stdio::null());
     // A folder the tool may write in: started by the browser helper, WinDM's own folder is C:\Windows\System32, where
     // yt-dlp's temporary files failed ("Permission denied: C:\WINDOWS\system32\tmp….tmp", add-on test 2026-12-02).
-    cmd.current_dir(std::env::temp_dir());
+    cmd.current_dir(crate::engine::cache_dir());
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     cmd

@@ -187,7 +187,7 @@ const readClose = (id: string) => {
 
 /** The When done flyout's content (Figma "When done"), in a window of its own under its button like Speed
  * (owner, v1.9.2, FEEDBACK #102: it sat inside the window). */
-export function WhenDoneFlyout({ task, onCloseChange }: { task: Task; onCloseChange?: (v: boolean) => void }) {
+export function WhenDoneFlyout({ task, onCloseChange, isAndroid }: { task: Task; onCloseChange?: (v: boolean) => void; isAndroid?: boolean }) {
   const s = useStyles();
   const mobile = useIsMobile() && !isSmallWin();
   const [closeWhenDone, setCloseWhenDone] = useState(() => readClose(task.id));
@@ -214,11 +214,11 @@ export function WhenDoneFlyout({ task, onCloseChange }: { task: Task; onCloseCha
       <span className={s.whenHead}>When this download finishes</span>
       {(
         [
-          ["Open the file", task.openWhenDone, (v: boolean) => options({ openWhenDone: v })],
-          ["Show it in File Explorer", task.revealWhenDone, (v: boolean) => options({ revealWhenDone: v })],
-          ["Close this window", closeWhenDone, setClose],
-          ["Shut down the PC (60 s to cancel)", task.shutdownWhenDone, (v: boolean) => options({ shutdownWhenDone: v })],
-        ] as const
+          ["Open the file", task.openWhenDone, (v: boolean) => options({ openWhenDone: v })] as const,
+          ...(!isAndroid ? [["Show it in File Explorer", task.revealWhenDone, (v: boolean) => options({ revealWhenDone: v })] as const] : []),
+          ["Close this window", closeWhenDone, setClose] as const,
+          ...(!isAndroid ? [["Shut down the PC (60 s to cancel)", task.shutdownWhenDone, (v: boolean) => options({ shutdownWhenDone: v })] as const] : []),
+        ]
       ).map(([label, on, set]) => (
         <Checkbox key={label} className={mergeClasses(s.option, mobile && s.optionMobile)} label={{ className: s.checkLabel, children: label }} checked={on} onChange={(_, d) => set(!!d.checked)} />
       ))}
@@ -326,13 +326,13 @@ function Done({ task, settings, onClose }: { task: Task; settings?: Settings; on
  * and seeds ("Finding peers" until one connects); the torrent's files with their own progress in the details; When
  * done, Pause / Resume, Cancel. No Speed button: the torrent engine limits all torrents together, not one (owner's
  * choice, 2026-11-26: leave it out). */
-function TorrentWindow({ task, onClose, inApp }: { task: Task; onClose: () => void; inApp?: boolean }) {
+function TorrentWindow({ task, onClose, inApp, isAndroid }: { task: Task; onClose: () => void; inApp?: boolean; isAndroid?: boolean }) {
   const s = useStyles();
   const quiet = useQuiet();
   const mobile = useIsMobile() && !isSmallWin();
   const [collapsed, setCollapsed] = useState(false);
   const [files, setFiles] = useState<TorrentFile[]>([]);
-  const when = useWhenFlyout(task, onClose, inApp);
+  const when = useWhenFlyout(task, onClose, inApp, isAndroid);
   useEffect(() => {
     let alive = true;
     const load = () => api.torrentFiles(task.id).then((f) => alive && setFiles(f ?? [])).catch(() => {});
@@ -432,7 +432,7 @@ function TorrentWindow({ task, onClose, inApp }: { task: Task; onClose: () => vo
 }
 
 /** The When done button and its flyout window, plus "Close this window" (shared by the file and torrent windows). */
-function useWhenFlyout(task: Task, onClose: () => void, inApp?: boolean) {
+function useWhenFlyout(task: Task, onClose: () => void, inApp?: boolean, isAndroid?: boolean) {
   const s = useStyles();
   const inAppFallback = useUseInAppWindows();
   const inline = inApp ?? (!isSmallWin() && inAppFallback);
@@ -469,7 +469,7 @@ function useWhenFlyout(task: Task, onClose: () => void, inApp?: boolean) {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger>{triggerBtn}</PopoverTrigger>
       <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
-        <WhenDoneFlyout task={task} onCloseChange={setCloseWhenDone} />
+        <WhenDoneFlyout task={task} onCloseChange={setCloseWhenDone} isAndroid={isAndroid} />
       </PopoverSurface>
     </Popover>
   ) : (
@@ -494,7 +494,7 @@ function MainButton({ task, running }: { task: Task; running: boolean }) {
 
 const finished = (t: Task) => t.status === "completed" || (t.kind === "torrent" && t.status === "seeding");
 
-export function DownloadWindow({ task, settings, onClose, inApp }: { task: Task; settings?: Settings; onClose: () => void; inApp?: boolean }) {
+export function DownloadWindow({ task, settings, onClose, inApp, isAndroid }: { task: Task; settings?: Settings; onClose: () => void; inApp?: boolean; isAndroid?: boolean }) {
   // Seen while it was still downloading: at the end it shows Download complete, or closes itself when that's turned
   // off (Settings → "Show Download complete"). Opened on a finished download, it always shows it.
   const sawRunning = useRef(!finished(task));
@@ -507,11 +507,11 @@ export function DownloadWindow({ task, settings, onClose, inApp }: { task: Task;
     if (closeAtEnd) onClose();
   }, [closeAtEnd]);
   if (done) return closeAtEnd ? <></> : <Done task={task} settings={settings} onClose={onClose} />;
-  if (task.kind === "torrent") return <TorrentWindow task={task} onClose={onClose} inApp={inApp} />;
-  return <FileWindow task={task} appLimitKbps={settings?.speedLimitKbps ?? 0} onClose={onClose} inApp={inApp} />;
+  if (task.kind === "torrent") return <TorrentWindow task={task} onClose={onClose} inApp={inApp} isAndroid={isAndroid} />;
+  return <FileWindow task={task} appLimitKbps={settings?.speedLimitKbps ?? 0} onClose={onClose} inApp={inApp} isAndroid={isAndroid} />;
 }
 
-function FileWindow({ task, appLimitKbps = 0, onClose, inApp }: { task: Task; appLimitKbps?: number; onClose: () => void; inApp?: boolean }) {
+function FileWindow({ task, appLimitKbps = 0, onClose, inApp, isAndroid }: { task: Task; appLimitKbps?: number; onClose: () => void; inApp?: boolean; isAndroid?: boolean }) {
   const s = useStyles();
   const quiet = useQuiet();
   const mobile = useIsMobile() && !isSmallWin();
@@ -692,7 +692,7 @@ function FileWindow({ task, appLimitKbps = 0, onClose, inApp }: { task: Task; ap
               </Button>
             </PopoverTrigger>
             <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
-              <WhenDoneFlyout task={task} onCloseChange={setCloseWhenDone} />
+              <WhenDoneFlyout task={task} onCloseChange={setCloseWhenDone} isAndroid={isAndroid} />
             </PopoverSurface>
           </Popover>
         ) : (

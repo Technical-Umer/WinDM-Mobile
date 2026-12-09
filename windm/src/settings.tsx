@@ -212,13 +212,18 @@ const NOTIFY = ["notifyFinished", "notifyFailed", "notifyTorrent", "notifyQueue"
 
 export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { state: AppState; save: (s: Settings) => void; refresh: () => void; onClose: () => void; initialPage?: string }) {
   const st = state.settings;
+  const isAndroid = state.platform === "android";
   const known = (p?: string): PageId | undefined => (p && OLD_PAGES[p]) || (ALL_PAGES.some((x) => x.id === p) ? (p as PageId) : undefined);
-  const [page, setPage] = useState<PageId>(known(initialPage) ?? "general");
+  const visiblePages = isAndroid
+    ? PAGES.map((g) => g.filter((p) => p.id !== "shortcuts" && p.id !== "browser")).filter((g) => g.length > 0)
+    : PAGES;
+  const sanitizePage = (p: PageId): PageId => (isAndroid && (p === "shortcuts" || p === "browser") ? "general" : p);
+  const [page, setPage] = useState<PageId>(() => sanitizePage(known(initialPage) ?? "general"));
   const [sub, setSub] = useState<SubId | null>(null);
   useEffect(() => {
     const p = known(initialPage);
-    if (p) (setPage(p), setSub(null));
-  }, [initialPage]);
+    if (p) (setPage(sanitizePage(p)), setSub(null));
+  }, [initialPage, isAndroid]);
   const [query, setQuery] = useState("");
   const [jumpTo, setJumpTo] = useState<string | null>(null);
   const [version, setVersion] = useState("");
@@ -397,16 +402,17 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>General</PageTitle>
         <Group>
           {/* Owner, 2026-11-29: the help row is built now, its feature comes later. Updates: 2026-11-30. */}
-          <R id="version" title={versionTitle} desc={updateText(upd)}>
-            {upd?.state === "available" ? (
-              <Button onClick={() => api.appUpdateDownload()}>Download</Button>
-            ) : upd?.state === "ready" ? (
-              <Button onClick={() => api.appUpdateInstall()}>Restart now</Button>
-            ) : (
-              <Button disabled={updBusy} onClick={() => api.appUpdateCheck()}>
-                Check for updates
-              </Button>
-            )}
+          <R id="version" title={versionTitle} desc={isAndroid ? "Android build" : updateText(upd)}>
+            {!isAndroid &&
+              (upd?.state === "available" ? (
+                <Button onClick={() => api.appUpdateDownload()}>Download</Button>
+              ) : upd?.state === "ready" ? (
+                <Button onClick={() => api.appUpdateInstall()}>Restart now</Button>
+              ) : (
+                <Button disabled={updBusy} onClick={() => api.appUpdateCheck()}>
+                  Check for updates
+                </Button>
+              ))}
           </R>
           <R id="help">
             <Button disabled>Open</Button>
@@ -415,7 +421,15 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Sub card>Downloads</Sub>
         <Group>
           <R id="folder">
-            <Field style={{ width: compact ? "100%" : 240, flex: compact ? "1 1 180px" : undefined, maxWidth: "100%" }} value={dir} onChange={(_, d) => setDir(d.value)} onBlur={() => dir.trim() && set({ downloadDir: dir.trim() })} />
+            <Field
+              style={{ width: compact ? "100%" : 240, flex: compact ? "1 1 180px" : undefined, maxWidth: "100%" }}
+              value={dir}
+              onChange={(_, d) => setDir(d.value)}
+              onBlur={() => dir.trim() && set({ downloadDir: dir.trim() })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && dir.trim()) set({ downloadDir: dir.trim() });
+              }}
+            />
             <Button
               icon={<I.Folder size={16} />}
               onClick={async () => {
@@ -438,11 +452,15 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             <SiteList id="clipboardIgnore" note="Links from these sites are never offered" label="Copied links to ignore" sites={st.clipboardIgnore ?? []} onChange={(v) => set({ clipboardIgnore: v })} />
           </>
         )}
-        <Sub card>Start and close</Sub>
-        <Group>
-          <R id="autostart">{sw(st.startWithWindows ?? false, (v) => ({ startWithWindows: v }))}</R>
-          <R id="closeAction">{select(closeLabels, st.closeAction ?? "tray", (v) => ({ closeAction: v }), 210)}</R>
-        </Group>
+        {!isAndroid && (
+          <>
+            <Sub card>Start and close</Sub>
+            <Group>
+              <R id="autostart">{sw(st.startWithWindows ?? false, (v) => ({ startWithWindows: v }))}</R>
+              <R id="closeAction">{select(closeLabels, st.closeAction ?? "tray", (v) => ({ closeAction: v }), 210)}</R>
+            </Group>
+          </>
+        )}
       </>
     ),
     appearance: (
@@ -472,7 +490,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Sub card>Text</Sub>
         <Group>
           <R id="font" onClick={() => setSub("font")}>
-            {opens(st.fontFamily || "Segoe UI", "font", ROWS.font.title)}
+            {opens(st.fontFamily || (isAndroid ? "System" : "Segoe UI"), "font", ROWS.font.title)}
           </R>
           <R id="size">{select(sizeLabels, String(st.uiSize ?? 100) as keyof typeof sizeLabels, (v) => ({ uiSize: Number(v) }), 140)}</R>
         </Group>
@@ -484,11 +502,15 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           </R>
         </Group>
         {/* Owner, 2026-11-28 late: the top bar's sound and theme buttons can be hidden. */}
-        <Sub card>Top bar</Sub>
-        <Group>
-          <R id="soundButton" icon={<I.Sound size={16} />} dim={!titleShown.sound}>{localSw(titleShown.sound, (v) => (setTitleButtonShown("sound", v), setTitleShown((o) => ({ ...o, sound: v }))))}</R>
-          <R id="themeButton" icon={<I.Moon />} dim={!titleShown.theme}>{localSw(titleShown.theme, (v) => (setTitleButtonShown("theme", v), setTitleShown((o) => ({ ...o, theme: v }))))}</R>
-        </Group>
+        {!isAndroid && (
+          <>
+            <Sub card>Top bar</Sub>
+            <Group>
+              <R id="soundButton" icon={<I.Sound size={16} />} dim={!titleShown.sound}>{localSw(titleShown.sound, (v) => (setTitleButtonShown("sound", v), setTitleShown((o) => ({ ...o, sound: v }))))}</R>
+              <R id="themeButton" icon={<I.Moon />} dim={!titleShown.theme}>{localSw(titleShown.theme, (v) => (setTitleButtonShown("theme", v), setTitleShown((o) => ({ ...o, theme: v }))))}</R>
+            </Group>
+          </>
+        )}
       </>
     ),
     notifications: (
@@ -496,7 +518,9 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>Notifications & sounds</PageTitle>
         <Sub card>Notifications</Sub>
         <Group>
-          <R id="notifyWindows">{sw(st.notifyWindows, (v) => ({ notifyWindows: v }))}</R>
+          <R id="notifyWindows" title={isAndroid ? "Notifications" : undefined} desc={isAndroid ? "Show notifications for downloads and queues" : undefined}>
+            {sw(st.notifyWindows, (v) => ({ notifyWindows: v }))}
+          </R>
           <R id="chooseNotify" onClick={() => setSub("notifications")}>
             {opens(`${NOTIFY.filter((k) => st[k]).length} on`, "notifications", ROWS.chooseNotify.title)}
           </R>
@@ -533,13 +557,28 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Sub card>When downloads finish</Sub>
         <Group>
           <R id="unzip">{sw(st.extractArchives, (v) => ({ extractArchives: v }))}</R>
-          <R id="removeFinished">{select(removeLabels, st.removeFinished ?? "never", (v) => ({ removeFinished: v }), 150)}</R>
-          <R id="allDone">{select(allDoneLabels, st.allDoneAction ?? "nothing", (v) => ({ allDoneAction: v }), 150)}</R>
+          <R id="removeFinished" desc={isAndroid ? "The file stays on your device" : undefined}>
+            {select(removeLabels, st.removeFinished ?? "never", (v) => ({ removeFinished: v }), 150)}
+          </R>
+          <R id="allDone">
+            {isAndroid
+              ? select<Extract<Settings["allDoneAction"], "nothing" | "exit">>(
+                  { nothing: "Do nothing", exit: "Close WinDM" },
+                  st.allDoneAction === "exit" ? "exit" : "nothing",
+                  (v) => ({ allDoneAction: v }),
+                  150,
+                )
+              : select(allDoneLabels, st.allDoneAction ?? "nothing", (v) => ({ allDoneAction: v }), 150)}
+          </R>
         </Group>
-        <Sub card>Your PC</Sub>
-        <Group>
-          <R id="keepAwake">{sw(st.keepAwake ?? true, (v) => ({ keepAwake: v }))}</R>
-        </Group>
+        {!isAndroid && (
+          <>
+            <Sub card>Your PC</Sub>
+            <Group>
+              <R id="keepAwake">{sw(st.keepAwake ?? true, (v) => ({ keepAwake: v }))}</R>
+            </Group>
+          </>
+        )}
       </>
     ),
     speed: (
@@ -605,12 +644,16 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           <R id="trackers">{sw(st.publicTrackers, (v) => ({ publicTrackers: v }))}</R>
           <R id="peerLimit">{num(st.torrentPeerLimit ?? 500, 10, 2000, (v) => ({ torrentPeerLimit: Math.round(v) }), 96, 10)}</R>
         </Group>
-        <Sub card>Magnet links</Sub>
-        <Group>
-          <R id="magnet">
-            <Button onClick={() => api.openDefaultApps()}>Default apps</Button>
-          </R>
-        </Group>
+        {!isAndroid && (
+          <>
+            <Sub card>Magnet links</Sub>
+            <Group>
+              <R id="magnet">
+                <Button onClick={() => api.openDefaultApps()}>Default apps</Button>
+              </R>
+            </Group>
+          </>
+        )}
       </>
     ),
     video: (
@@ -667,9 +710,9 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Group>
           <R id="proxy" desc={st.proxyMode === "custom" ? "Like http://127.0.0.1:8080 or socks5://127.0.0.1:1080" : undefined}>
             {st.proxyMode === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />}
-            {select(proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
+            {select(isAndroid ? { ...proxyLabels, system: "Use system setting" } : proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
           </R>
-          {st.proxyMode === "custom" && (
+          {!isAndroid && st.proxyMode === "custom" && (
             <>
               <R id="proxyUser">
                 <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxyUser} autoComplete="off" onChange={(_, d) => setProxyUser(d.value)} />
@@ -709,9 +752,11 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         </Group>
         <Sub card>Tools</Sub>
         <Group>
-          <R id="videoTools" onClick={() => setSub("tools")}>
-            {opens(toolsOk ? "All working" : "Some missing", "tools", ROWS.videoTools.title)}
-          </R>
+          {!isAndroid && (
+            <R id="videoTools" onClick={() => setSub("tools")}>
+              {opens(toolsOk ? "All working" : "Some missing", "tools", ROWS.videoTools.title)}
+            </R>
+          )}
           <R id="logFile">
             <Button onClick={() => api.openLogFolder()}>Open folder</Button>
           </R>
@@ -776,9 +821,9 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       <>
         <PageTitle>About & privacy</PageTitle>
         <Group>
-          <R id="about" title={versionTitle} />
+          <R id="about" title={versionTitle} desc={isAndroid ? "A download manager for Android" : undefined} />
           {/* Owner, 2026-11-29: the tour row is built now, the tour comes with the onboarding. */}
-          <R id="appUpdates">{sw(st.appAutoUpdate ?? true, (v) => ({ appAutoUpdate: v }))}</R>
+          {!isAndroid && <R id="appUpdates">{sw(st.appAutoUpdate ?? true, (v) => ({ appAutoUpdate: v }))}</R>}
           <R id="tour">
             <Button disabled>Show</Button>
           </R>
@@ -877,7 +922,39 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   // A shortcut row's current keys count as its description (so "ctrl+n" finds it). Rows the page hides right now
   // (Custom theme colors, schedule times) aren't listed: the jump would find nothing.
   const keysFor = (id: string) => (id.startsWith("shortcut-") ? keysOf(id.slice(9) as ShortcutId) : "");
-  const hidden = new Set([...(custom ? [] : ["accent", "background", "contrast"]), ...(st.altScheduleEnabled ? [] : ["altTimes"])]);
+  const hidden = new Set([
+    ...(custom ? [] : ["accent", "background", "contrast"]),
+    ...(st.altScheduleEnabled ? [] : ["altTimes"]),
+    ...(isAndroid
+      ? [
+          "autostart",
+          "closeAction",
+          "soundButton",
+          "themeButton",
+          "keepAwake",
+          "magnet",
+          "proxyUser",
+          "proxyPassword",
+          "videoTools",
+          "toolYtDlp",
+          "toolFfmpeg",
+          "toolDeno",
+          "toolsTest",
+          "toolsAuto",
+          "toolsCheck",
+          "appUpdates",
+          "addon",
+          "takeover",
+          "askFirst",
+          "videoButton",
+          "browserTypes",
+          "browserMinKb",
+          "skipSites",
+          "altClick",
+          ...SHORTCUTS.map((x) => `shortcut-${x.id}`),
+        ]
+      : []),
+  ]);
   const results = q
     ? Object.entries(ROWS).filter(([id, r]) => !hidden.has(id) && `${r.title} ${r.desc ?? ""} ${r.words ?? ""} ${keysFor(id)}`.toLowerCase().includes(q))
     : [];
@@ -914,7 +991,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <>
           {!compact && searchBox}
           <SideNav label="Settings pages" bar={false} value={q ? "" : page} onSelect={(v) => (setQuery(""), setPage(v as PageId), setSub(null))}>
-            {PAGES.map((group, i) => (
+            {visiblePages.map((group, i) => (
               <div key={i} style={{ display: "contents" }}>
                 {i > 0 && <SideDivider full />}
                 {group.map((x) => (

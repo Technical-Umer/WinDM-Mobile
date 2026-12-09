@@ -146,6 +146,7 @@ export function MobileWindowHost({
           {modal.kind === "video" && (
             <VideoConfirmDialog
               inApp
+              isAndroid={state.platform === "android"}
               pending={{
                 id: "mobile-video",
                 url: modal.url,
@@ -195,7 +196,7 @@ export function MobileWindowHost({
           )}
           {modal.kind === "dl" &&
             (dlTask ? (
-              <DownloadWindow inApp task={dlTask} settings={state.settings} onClose={onClose} />
+              <DownloadWindow inApp isAndroid={state.platform === "android"} task={dlTask} settings={state.settings} onClose={onClose} />
             ) : (
               <div className={s.missing}>
                 <span>This download is no longer in your list.</span>

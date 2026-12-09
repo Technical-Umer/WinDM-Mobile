@@ -397,6 +397,7 @@ export function GrabberPage({
   const s = useStyles();
   const g = useGrabStyles();
   const p = usePageStyles();
+  const isAndroid = state.platform === "android";
   const isMobile = useIsMobile(state.platform);
   const [url, setUrl] = useState("");
   const [page, setPage] = useState<string | null>(null);
@@ -412,7 +413,7 @@ export function GrabberPage({
   const [directory, setDirectory] = useState("");
   const [preview, setPreview] = useState<number | null>(null);
   const [bigPage, setBigPage] = useState(false);
-  const shot = usePageShot(page);
+  const shot = usePageShot(isAndroid ? null : page);
 
   const show = (found: GrabbedLink[]) => {
     setLinks(found);
@@ -712,7 +713,11 @@ export function GrabberPage({
             <I.Globe size={28} />
           </span>
           <span className={g.emptyTitle}>Grab files from a page</span>
-          <span className={g.emptyText}>Paste a page link and press Grab to list its files, save the page as a picture, PDF or HTML, or grab its SVGs.</span>
+          <span className={g.emptyText}>
+            {isAndroid
+              ? "Paste a page link and press Grab to list its files or save the page as HTML."
+              : "Paste a page link and press Grab to list its files, save the page as a picture, PDF or HTML, or grab its SVGs."}
+          </span>
           <span className={g.emptyNote}>Pages that need a login aren't supported.</span>
         </div>
       ) : (
@@ -732,12 +737,14 @@ export function GrabberPage({
                 {[page, busy === "grab" ? "finding files…" : `${links.length} ${links.length === 1 ? "file" : "files"} found${pages > 1 ? ` on ${pages} pages` : ""}`].join(" · ")}
               </span>
               <div className={mergeClasses(g.siteActions, isMobile && g.siteActionsMobile)}>
-                {saveBtn("png", "Save as PNG", <I.Image size={14} />)}
-                {saveBtn("pdf", "Save as PDF", <I.Pdf size={14} />)}
+                {!isAndroid && saveBtn("png", "Save as PNG", <I.Image size={14} />)}
+                {!isAndroid && saveBtn("pdf", "Save as PDF", <I.Pdf size={14} />)}
                 {saveBtn("html", "Save as HTML", <I.Html size={14} />)}
-                <V2Button look="primary" icon={busy === "svgs" ? <Spinner size="extra-tiny" /> : <I.Code size={14} />} disabled={!!busy} onClick={grabSvgs}>
-                  Grab SVGs
-                </V2Button>
+                {!isAndroid && (
+                  <V2Button look="primary" icon={busy === "svgs" ? <Spinner size="extra-tiny" /> : <I.Code size={14} />} disabled={!!busy} onClick={grabSvgs}>
+                    Grab SVGs
+                  </V2Button>
+                )}
               </div>
             </div>
           </div>

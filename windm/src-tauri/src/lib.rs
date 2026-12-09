@@ -454,6 +454,12 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            #[cfg(target_os = "android")]
+            {
+                let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm.desktop/files"));
+                let cache = app.path().app_cache_dir().unwrap_or_else(|_| data.join("cache"));
+                engine::init_dirs(data, cache);
+            }
             errors::init();
             let engine = engine::Engine::new(app.handle().clone());
             // Activity (owner, #144): WinDM and Windows versions and the tools, once at start.

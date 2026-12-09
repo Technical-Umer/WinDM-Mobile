@@ -194,7 +194,7 @@ async fn edge(url: &str, what: Capture) -> Result<EdgeOutput, String> {
         Capture::Png => "png",
         Capture::Dom => "html",
     };
-    let work = std::env::temp_dir().join(format!("WinDM-page-{}", uuid::Uuid::new_v4().simple()));
+    let work = crate::engine::cache_dir().join(format!("WinDM-page-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&work).map_err(|e| format!("Couldn't make a temporary folder: {e}"))?;
     let mut result = EdgeOutput { file: work.join(format!("page.{ext}")), work, dom: String::new() };
     let profile = result.work.join("profile");

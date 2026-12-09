@@ -95,6 +95,7 @@ function statusOf(q: Queue, done: number, total: number) {
 
 export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { state: AppState; refresh: () => void; onClose: () => void; initialQueue?: string }) {
   const s = useStyles();
+  const isAndroid = state.platform === "android";
   const isMobile = useIsMobile(state.platform);
   const narrow = useNarrower(640);
   const compact = isMobile || narrow;
@@ -300,12 +301,19 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
               {sw(q.repeatEnabled, (v) => ({ repeatEnabled: v }))}
             </Row>
             <Row title="When the queue finishes" desc={q.repeatEnabled ? "Not used while Repeat is on" : "You get 60 seconds to cancel"}>
-              <Select style={{ width: compact ? "100%" : 160, maxWidth: "100%" }} value={onDoneLabels[q.onDone]} selectedOptions={[q.onDone]} onOptionSelect={(_, d) => save({ onDone: (d.optionValue as Queue["onDone"]) ?? "nothing" })}>
-                {Object.entries(onDoneLabels).map(([id, label]) => (
-                  <Option key={id} value={id}>
-                    {label}
-                  </Option>
-                ))}
+              <Select
+                style={{ width: compact ? "100%" : 160, maxWidth: "100%" }}
+                value={onDoneLabels[isAndroid && (q.onDone === "sleep" || q.onDone === "shutdown") ? "nothing" : q.onDone]}
+                selectedOptions={[isAndroid && (q.onDone === "sleep" || q.onDone === "shutdown") ? "nothing" : q.onDone]}
+                onOptionSelect={(_, d) => save({ onDone: (d.optionValue as Queue["onDone"]) ?? "nothing" })}
+              >
+                {Object.entries(onDoneLabels)
+                  .filter(([id]) => !isAndroid || (id !== "sleep" && id !== "shutdown"))
+                  .map(([id, label]) => (
+                    <Option key={id} value={id}>
+                      {label}
+                    </Option>
+                  ))}
               </Select>
             </Row>
           </Group>

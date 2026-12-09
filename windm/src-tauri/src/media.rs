@@ -526,7 +526,7 @@ pub struct CookieFile(PathBuf);
 impl CookieFile {
     pub fn new(text: &str, url: &str) -> Option<Self> {
         let host = crate::engine::host_of(url)?.to_ascii_lowercase();
-        let dir = std::env::temp_dir().join("WinDM-yt");
+        let dir = crate::engine::cache_dir().join("WinDM-yt");
         std::fs::create_dir_all(&dir).ok()?;
         let path = dir.join(format!("{}.txt", uuid::Uuid::new_v4()));
         // Only the lines the browser would send to this link's site are kept, whatever was sent (a youtube.com video

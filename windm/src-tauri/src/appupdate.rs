@@ -63,7 +63,7 @@ pub fn state(app: &AppHandle) -> UpdateState {
 /// Where the downloaded setup waits (WinDM's own folder in LocalAppData). Emptied at every start: an update that was
 /// ready has installed when WinDM quit, and a half-finished one is fetched again.
 fn update_dir() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("WinDM").join("update")
+    dirs::data_local_dir().map(|d| d.join("WinDM")).unwrap_or_else(crate::engine::data_dir).join("update")
 }
 
 /// Checks for a newer version. `user` = the Check for updates button (shows "You have the latest version").

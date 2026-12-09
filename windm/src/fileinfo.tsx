@@ -202,7 +202,7 @@ export function FileInfoDialog({ pending, settings, onDone, queues, inApp, onClo
 const size = (q: { size: number | null; approx?: boolean }) => (q.size ? `${q.approx ? "about " : ""}${formatBytes(q.size)}` : "");
 
 /** Download video: the picked video with its quality picker (Video / Audio only), then the download window opens. */
-export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, tasks, onSettled, inApp, onClose }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tools?: AppState["tools"]; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void }) {
+export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, tasks, onSettled, inApp, onClose, isAndroid }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tools?: AppState["tools"]; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void; isAndroid?: boolean }) {
   const s = useStyles();
   const mobile = useIsMobile() && !isSmallWin();
   const [directory, setDirectory] = useState(pending.folder ?? "");
@@ -324,7 +324,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
           )}
         </div>
       </div>
-      <ToolsNote tools={tools} />
+      {!isAndroid && <ToolsNote tools={tools} />}
       {!pending.taskId && tasks?.some((t) => t.url === pending.url) && (
         <Note tone="warning">This video is already in your list. Downloading it again saves a second copy.</Note>
       )}

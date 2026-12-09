@@ -575,7 +575,7 @@ export function SiteGrabber({
     other = (
       <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
         <Suspense fallback={null}>
-          <SvgGrabberPage grab={svgGrab} titleSlot={titleSlot} isMobile={isMobile} onBack={onBack} onClear={onClearSvgs} />
+          <SvgGrabberPage grab={svgGrab} titleSlot={titleSlot} isMobile={isMobile} isAndroid={state.platform === "android"} onBack={onBack} onClear={onClearSvgs} />
         </Suspense>
       </div>
     );
