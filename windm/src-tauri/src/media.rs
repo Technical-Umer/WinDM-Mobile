@@ -679,7 +679,7 @@ fn youtube_video_id(url: &str) -> Option<String> {
 /// Pure-Rust YouTube InnerTube `/youtubei/v1/player` extractor for Android (progressive MP4 + audio-only streams, no `yt-dlp`/`ffmpeg`).
 #[cfg(target_os = "android")]
 async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
-    let video_id = youtube_video_id(url).ok_or_else(|| "Only YouTube & Shorts links are supported for video extraction on Android".to_string())?;
+    let video_id = youtube_video_id(url).ok_or_else(|| "Only direct links and YouTube videos are supported on Android".to_string())?;
     let client = crate::engine::client();
     let clients = [
         (

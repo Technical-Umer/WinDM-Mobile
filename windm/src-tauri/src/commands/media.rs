@@ -65,20 +65,36 @@ pub fn add_media(
 
 #[tauri::command]
 pub async fn analyze_playlist(engine: State<'_, Shared>, url: String) -> Result<media::PlaylistInfo, String> {
-    engine.ensure_tools(&engine::Engine::video_tools(&url, false), None).await?;
-    media::analyze_playlist(&url).await.map_err(|e| if e.starts_with(media::BOT_CHECK) { engine.bot_check_text(false, true) } else { e })
+    #[cfg(target_os = "android")]
+    {
+        let _ = (engine, url);
+        return Err("Only direct links and YouTube videos are supported on Android".into());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        engine.ensure_tools(&engine::Engine::video_tools(&url, false), None).await?;
+        media::analyze_playlist(&url).await.map_err(|e| if e.starts_with(media::BOT_CHECK) { engine.bot_check_text(false, true) } else { e })
+    }
 }
 
 /// Download (or re-download, to update) the video and social tools.
 #[tauri::command]
 pub async fn install_tools(engine: State<'_, Shared>, force: bool) -> Result<tools::ToolsStatus, String> {
-    if force && cfg!(windows) {
-        for name in ["yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"] {
-            let _ = std::fs::remove_file(tools::dir().join(name));
-        }
+    #[cfg(target_os = "android")]
+    {
+        let _ = (engine, force);
+        return Err("Only direct links and YouTube videos are supported on Android".into());
     }
-    engine.ensure_tools(&[tools::Tool::YtDlp, tools::Tool::Ffmpeg, tools::Tool::Deno], None).await?;
-    Ok(tools::status())
+    #[cfg(not(target_os = "android"))]
+    {
+        if force && cfg!(windows) {
+            for name in ["yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"] {
+                let _ = std::fs::remove_file(tools::dir().join(name));
+            }
+        }
+        engine.ensure_tools(&[tools::Tool::YtDlp, tools::Tool::Ffmpeg, tools::Tool::Deno], None).await?;
+        Ok(tools::status())
+    }
 }
 
 /// Settings › Video tools › Check tools: each tool's version and whether it starts (`--version`), with the reason

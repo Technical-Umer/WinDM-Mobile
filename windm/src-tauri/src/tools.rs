@@ -196,6 +196,9 @@ async fn check_runs(tool: Tool) -> Result<(), String> {
 /// Download one tool into the tools folder with `opts` (the engine's connections per file / per server, like file
 /// downloads). `on_progress(done, total)`.
 pub async fn install(tool: Tool, opts: &windm_core::DownloadOptions, on_progress: &(dyn Fn(u64, Option<u64>) + Sync)) -> Result<(), String> {
+    if cfg!(target_os = "android") {
+        return Err("Only direct links and YouTube videos are supported on Android".into());
+    }
     if !cfg!(windows) {
         return if exe(tool).is_some() { Ok(()) } else { Err(format!("Install {} and put it on PATH", tool.name())) };
     }

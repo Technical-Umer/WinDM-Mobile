@@ -5,6 +5,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-09
 
 ### Fixed
+- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
 - Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
 - Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
 
@@ -23,6 +24,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-08
 
 ### Fixed
+- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
 - Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
 - Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
 
@@ -35,6 +37,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-07
 
 ### Fixed
+- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
 - Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
 - Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
 

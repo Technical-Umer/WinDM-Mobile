@@ -128,13 +128,16 @@ impl Engine {
         use crate::media::{self, Event};
         use crate::tools::Tool;
         let id = task.id.clone();
+        #[cfg(not(target_os = "android"))]
         let needed_tools = Self::video_tools(&task.url, true);
+        #[cfg(not(target_os = "android"))]
         let needed: &[Tool] = &needed_tools;
         let cookie_text = self.yt_cookies_for(&task.url);
         let quality = task.quality.clone().unwrap_or_else(|| "best".into());
         let result = async {
             // Pause while the video tools come in stops the wait (the run counts as paused below); the tools'
             // half download is kept and continues on the next try.
+            #[cfg(not(target_os = "android"))]
             tokio::select! {
                 r = self.ensure_tools(needed, Some(&id)) => r?,
                 _ = cancel.cancelled() => return Ok(()),
@@ -193,12 +196,16 @@ impl Engine {
             }
             let extras = media::VideoExtras { clip: task.clip.clone(), subs: task.subs.clone(), format: task.format.clone(), streams: None, size: task.total.filter(|_| task.clip.is_none()), number: task.number, song: task.song.clone(), name: task.video_name.clone(), overwrite: false, tags: self.settings().cover_tags };
             // FEEDBACK #18: plain video + audio streams with WinDM's own engine (several connections each).
-            let plain = task.clip.is_none() && task.subs.is_none() && matches!(task.format.as_deref(), None | Some("mp4"));
+            let plain = cfg!(target_os = "android") || (task.clip.is_none() && task.subs.is_none() && matches!(task.format.as_deref(), None | Some("mp4")));
             if plain {
                 if let Some(r) = self.run_video_direct(&task, &quality, &info_cache, cookies.as_ref().map(|c| c.path()), &cancel).await {
                     return r;
                 }
             }
+            #[cfg(target_os = "android")]
+            return Err("Only direct links and YouTube videos are supported on Android".into());
+            #[cfg(not(target_os = "android"))]
+            {
             // Only yt-dlp gets its own part of the limit; WinDM's own engine above shares the file limiter. Reserving it
             // for every video left files and direct videos 512 B/s (v1.8 test #61).
             let limit = self.video_share(&id, task.speed_limit_kbps * 1024);
@@ -236,6 +243,7 @@ impl Engine {
                 }
             }
             Ok(())
+            }
         }
         .await;
         let result = match result {
@@ -257,7 +265,15 @@ impl Engine {
     /// downloads it as before.
     pub(super) async fn run_video_direct(self: &Arc<Self>, task: &Task, quality: &str, info_cache: &Path, cookies: Option<&Path>, cancel: &CancellationToken) -> Option<Result<(), String>> {
         use crate::media;
-        let info = media::info_json(&task.url, info_cache, cookies).await.ok()?;
+        let info = match media::info_json(&task.url, info_cache, cookies).await {
+            Ok(i) => i,
+            Err(e) => {
+                if cfg!(target_os = "android") {
+                    return Some(Err(e));
+                }
+                return None;
+            }
+        };
         let (video, audio) = media::pick_streams(info["formats"].as_array()?, quality)?;
         #[cfg(not(target_os = "android"))]
         if audio.is_some() {
