@@ -362,3 +362,37 @@ pub fn reset_settings(engine: State<Shared>, app: tauri::AppHandle) -> Settings 
     let _ = app.emit("settings-changed", &fresh);
     fresh
 }
+
+/// Lists sorted non-hidden subdirectory names inside `path` (defaulting to `/storage/emulated/0` on Android).
+#[tauri::command]
+pub fn list_dirs(path: Option<String>) -> Result<Vec<String>, String> {
+    let base = match path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => {
+            #[cfg(target_os = "android")]
+            { PathBuf::from("/storage/emulated/0") }
+            #[cfg(not(target_os = "android"))]
+            { dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")) }
+        }
+    };
+    let entries = std::fs::read_dir(&base).map_err(|e| format!("Couldn't open {}: {e}", base.display()))?;
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with('.') && entry.file_type().is_ok_and(|t| t.is_dir()) {
+            out.push(name);
+        }
+    }
+    out.sort_by_key(|a| a.to_lowercase());
+    Ok(out)
+}
+
+/// Creates `path` (and any missing parents) for user-selected folders.
+#[tauri::command]
+pub fn create_dir(path: String) -> Result<(), String> {
+    let p = path.trim();
+    if p.is_empty() {
+        return Err("Folder path is empty".into());
+    }
+    std::fs::create_dir_all(p).map_err(|e| format!("Couldn't create {p}: {e}"))
+}

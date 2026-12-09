@@ -11,7 +11,7 @@ import { api, AppState, formatBytes, Task, timeLeft, TorrentInfo, windmPath } fr
 import { ExplorerMenu } from "./menu";
 import { MenuDivider, MenuGroupHeader, MenuItem } from "./ui/Menu";
 import { ColumnsButton, ColumnsContextMenu, useHiddenColumns } from "./columns";
-import { RemoveDialog } from "./pages";
+import { pickFolder, RemoveDialog } from "./pages";
 import { ProgressCell } from "./home";
 import { I } from "./icons";
 import { SelectionPanel } from "./selection";
@@ -541,12 +541,8 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
           <Field style={{ flex: "1 1 160px", minWidth: 0 }} value={dir} placeholder={windmPath(state.settings.downloadDir, "Torrents", "<torrent name>")} contentBefore={<I.Folder size={14} />} onChange={(_, d) => setDir(d.value)} />
           <Button
             onClick={async () => {
-              try {
-                const d = await openDialog({ directory: true, defaultPath: dir || state.settings.downloadDir });
-                if (typeof d === "string") setDir(d);
-              } catch {
-                /* user can type path directly */
-              }
+              const d = await pickFolder(dir || state.settings.downloadDir);
+              if (d) setDir(d);
             }}
           >
             Browse

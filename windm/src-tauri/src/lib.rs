@@ -612,6 +612,8 @@ pub fn run() {
             commands::tasks::export_settings,
             commands::tasks::import_settings,
             commands::tasks::reset_settings,
+            commands::tasks::list_dirs,
+            commands::tasks::create_dir,
             commands::tasks::task_segments, commands::tasks::set_task_options,
             open_extension_folder,
             commands::tasks::put_queue, commands::tasks::delete_queue, commands::tasks::start_queue, commands::tasks::stop_queue, commands::tasks::set_task_queue, commands::tasks::move_task, commands::tasks::cancel_queue_action,

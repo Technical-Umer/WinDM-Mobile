@@ -34,6 +34,7 @@ pub struct LinkInfo {
 
 #[tauri::command]
 pub async fn analyze_video(engine: State<'_, Shared>, url: String) -> Result<media::VideoInfo, String> {
+    #[cfg(not(target_os = "android"))]
     engine.ensure_tools(&engine::Engine::video_tools(&url, false), None).await?;
     let text = engine.yt_cookies_for(&url);
     let cookies = text.as_deref().and_then(|t| media::CookieFile::new(t, &url));

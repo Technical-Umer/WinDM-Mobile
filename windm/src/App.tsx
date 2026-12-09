@@ -43,6 +43,7 @@ import { revealRow, SearchBox, type SearchGroup } from "./search";
 import { DownloaderHome } from "./downloader";
 import { Brand, Section, Sidebar, SidebarButton, SoundButton } from "./sidebar";
 import { BottomNav } from "./BottomNav";
+import { FolderPickerHost, setFolderPickerAndroid } from "./FolderPicker";
 import { MobileWindowHost, type MobileModal } from "./MobileWindowHost";
 import { useIsMobile, useKeyboardOpen, useUseInAppWindows } from "./responsive";
 import { cue, startSound } from "./sound";
@@ -207,6 +208,10 @@ export function App() {
   const useInAppWindows = useUseInAppWindows(state?.platform);
   const useInAppWindowsRef = useRef(useInAppWindows);
   useInAppWindowsRef.current = useInAppWindows;
+
+  useEffect(() => {
+    setFolderPickerAndroid(state?.platform === "android");
+  }, [state?.platform]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1297,6 +1302,7 @@ export function App() {
         onClose={() => setMobileModal(null)}
         onChange={setMobileModal}
       />
+      <FolderPickerHost />
       </MotionConfig>
     </FluentProvider>
   );

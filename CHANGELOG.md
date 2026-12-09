@@ -5,6 +5,8 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-09
 
 ### Added
+- Added Android in-app **Choose folder** browser (`windm/src/FolderPicker.tsx`, `api.listDirs` in `windm/src/api.ts`, `list_dirs` / `create_dir` Tauri commands in `commands/tasks.rs`) and Android 11+ `MANAGE_EXTERNAL_STORAGE` prompt in `MainActivity.kt`, fixing the `Browse` button across Settings, Torrents, and Site Grabber.
+- Added pure-Rust YouTube & Shorts InnerTube extractor (`youtube_video_id` / `youtube_innertube_json` in `windm/src-tauri/src/media.rs`) with direct single-stream progressive MP4 / audio download in `engine/runners.rs`, removing the desktop `yt-dlp` / `ffmpeg` requirement on Android.
 - Added Android back-button / gesture navigation (`OnBackPressedCallback` in `MainActivity.kt` + `window.__windmHandleBack` in `App.tsx` and `BottomNav.tsx`) so pressing Back closes open sheets/dialogs/menus or returns from sub-screens (Error log, Settings, Scheduler, Site grabber sub-views) to the main screens before backgrounding the app.
 - Wired Android `app_data_dir()` and `app_cache_dir()` at startup (`windm/src-tauri/src/lib.rs`, `engine/mod.rs`, `windm-core/src/ipc.rs`) and defaulted Android downloads to `/storage/emulated/0/Download/WinDM`.
 - Added Android storage & notification permissions (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `POST_NOTIFICATIONS`, `requestLegacyExternalStorage`) in `AndroidManifest.xml`.

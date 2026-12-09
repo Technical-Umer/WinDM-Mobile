@@ -10,8 +10,8 @@ import { c } from "./theme";
 import { Button as V2Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Grow } from "./ui/Card";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, formatBytes, SavedGif, Task, windmPath } from "./api";
+import { pickFolder } from "./pages";
 import { notify } from "./ui/Toast";
 import { PreviewDialog } from "./grabber";
 import { Checkbox } from "./ui/Toggles";
@@ -116,13 +116,7 @@ export function GifsPage({ tasks, downloadDir, isMobile: propMobile }: { tasks: 
       .catch((e) => setNote(String(e)));
   // Download = save copies to a folder you pick.
   const saveCopies = async (paths: string[]) => {
-    let dir: string | null = null;
-    try {
-      const pickedDir = await openDialog({ directory: true, multiple: false });
-      if (typeof pickedDir === "string") dir = pickedDir;
-    } catch {
-      return;
-    }
+    const dir = await pickFolder("");
     if (!dir) return;
     api
       .copyFilesTo(paths, dir)

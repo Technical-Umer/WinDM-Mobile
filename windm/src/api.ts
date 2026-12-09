@@ -477,6 +477,7 @@ export const api = {
   /** Settings › Browser: [browser, seconds since the add-on last asked for its settings], or null. */
   addonStatus: () => invoke<[string, number] | null>("addon_status"),
   openLogFolder: () => invoke("open_log_folder"),
+  listDirs: (path?: string) => invoke<string[]>("list_dirs", { path }),
   exportSettings: (path: string, local: Record<string, string>) => invoke("export_settings", { path, local }),
   /** Returns the window's own choices from the file (localStorage keys) to put back. */
   importSettings: (path: string) => invoke<Record<string, string> | null>("import_settings", { path }),

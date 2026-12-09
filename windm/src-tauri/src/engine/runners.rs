@@ -259,8 +259,15 @@ impl Engine {
         use crate::media;
         let info = media::info_json(&task.url, info_cache, cookies).await.ok()?;
         let (video, audio) = media::pick_streams(info["formats"].as_array()?, quality)?;
-        crate::tools::exe(crate::tools::Tool::Ffmpeg)?;
+        if audio.is_some() {
+            crate::tools::exe(crate::tools::Tool::Ffmpeg)?;
+        }
         let work = video_work_dir(&task.path, &task.id).ok()?;
+        let out_ext = if audio.is_none() {
+            video["ext"].as_str().unwrap_or("mp4").to_string()
+        } else {
+            "mp4".to_string()
+        };
         let mut files: Vec<(serde_json::Value, PathBuf)> = Vec::new();
         for (name, f) in std::iter::once(("video", video)).chain(audio.map(|a| ("audio", a))) {
             // An HLS stream's pieces are joined into one file of the stream's own kind (TS or fragmented MP4);
@@ -271,8 +278,8 @@ impl Engine {
         }
         let title = format!("{}{} [{}]", media::number_prefix(task.number), info["title"].as_str().unwrap_or("video"), info["id"].as_str().unwrap_or(""));
         let out = match task.video_name.as_deref() {
-            Some(name) => task.path.join(format!("{name}.mp4")),
-            None => media::free_name(&task.path, &title, "mp4"),
+            Some(name) => task.path.join(format!("{name}.{out_ext}")),
+            None => media::free_name(&task.path, &title, &out_ext),
         };
         self.fetch_and_join(task, files, out, Some(info_cache), cancel).await
     }
@@ -423,7 +430,17 @@ impl Engine {
             t.stage = Some("Joining".into());
             t.speed = 0.0;
         });
-        let r = media::join_streams(&files[0].1, files.get(1).map(|(_, p)| p.as_path()), &out, cancel.clone()).await;
+        let r = if files.len() == 1 && crate::tools::exe(crate::tools::Tool::Ffmpeg).is_none() {
+            if let Some(parent) = out.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::rename(&files[0].1, &out).or_else(|_| {
+                std::fs::copy(&files[0].1, &out)?;
+                std::fs::remove_file(&files[0].1)
+            }).map_err(|e| e.to_string())
+        } else {
+            media::join_streams(&files[0].1, files.get(1).map(|(_, p)| p.as_path()), &out, cancel.clone()).await
+        };
         if cancel.is_cancelled() {
             return Some(Ok(()));
         }

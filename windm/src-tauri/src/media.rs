@@ -623,6 +623,13 @@ pub async fn info_json(url: &str, info_cache: &Path, cookies: Option<&Path>) -> 
 /// own language's address, which yt-dlp's reader for the site doesn't know (add-on test 2026-12-02: Bilibili's
 /// `/en/video/…` gave the web page itself as "Best quality", and the download failed with "extension html").
 async fn ytdlp_json(url: &str, cookies: Option<&Path>) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = cookies;
+        return youtube_innertube_json(url).await;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
     async fn run(url: &str, link: String, cookies: Option<&Path>) -> Result<Vec<u8>, String> {
         let mut cmd = tools::command(&need(Tool::YtDlp)?);
         cmd.args(["-J", "--no-playlist", "--no-warnings", "--encoding", "utf-8"]);
@@ -646,6 +653,177 @@ async fn ytdlp_json(url: &str, cookies: Option<&Path>) -> Result<Vec<u8>, String
         }
     }
     Ok(first)
+    }
+}
+
+/// Extracts the YouTube video ID from `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/shorts/`, or `m.youtube.com/watch?v=`.
+#[cfg(target_os = "android")]
+fn youtube_video_id(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    let host = u.host_str()?.to_ascii_lowercase();
+    let segs: Vec<&str> = u.path_segments().map(|s| s.filter(|p| !p.is_empty()).collect()).unwrap_or_default();
+    let id = if host == "youtu.be" || host.ends_with(".youtu.be") {
+        segs.first().copied()
+    } else if host == "youtube.com" || host.ends_with(".youtube.com") {
+        if segs.first().is_some_and(|s| *s == "shorts" || *s == "embed" || *s == "live") {
+            segs.get(1).copied()
+        } else {
+            return u.query_pairs().find(|(k, _)| k == "v").map(|(_, v)| v.into_owned()).filter(|v| !v.is_empty());
+        }
+    } else {
+        None
+    }?;
+    (!id.is_empty()).then(|| id.to_string())
+}
+
+/// Pure-Rust YouTube InnerTube `/youtubei/v1/player` extractor for Android (progressive MP4 + audio-only streams, no `yt-dlp`/`ffmpeg`).
+#[cfg(target_os = "android")]
+async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
+    let video_id = youtube_video_id(url).ok_or_else(|| "Only YouTube & Shorts links are supported for video extraction on Android".to_string())?;
+    let client = crate::engine::client();
+    let clients = [
+        (
+            "ANDROID",
+            "19.09.37",
+            "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
+            serde_json::json!({
+                "clientName": "ANDROID",
+                "clientVersion": "19.09.37",
+                "androidSdkVersion": 30,
+                "hl": "en",
+                "gl": "US"
+            }),
+        ),
+        (
+            "IOS",
+            "19.09.3",
+            "com.google.ios.youtube/19.09.3 (iPhone14,3; U; CPU iOS 15_6 like Mac OS X)",
+            serde_json::json!({
+                "clientName": "IOS",
+                "clientVersion": "19.09.3",
+                "deviceModel": "iPhone14,3",
+                "hl": "en",
+                "gl": "US"
+            }),
+        ),
+    ];
+
+    let mut last_err = "Couldn't read this YouTube video".to_string();
+    for (_name, _ver, ua, ctx) in clients {
+        let body = serde_json::json!({
+            "videoId": video_id,
+            "context": { "client": ctx },
+            "contentCheckOk": true,
+            "racyCheckOk": true
+        });
+        let resp = match client
+            .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .header(reqwest::header::USER_AGENT, ua)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .header("X-YouTube-Client-Name", if _name == "ANDROID" { "3" } else { "5" })
+            .header("X-YouTube-Client-Version", _ver)
+            .body(body.to_string())
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            last_err = format!("YouTube returned HTTP {}", resp.status());
+            continue;
+        }
+        let Ok(bytes) = resp.bytes().await else {
+            last_err = "Failed reading response from YouTube".into();
+            continue;
+        };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            last_err = "Invalid response from YouTube".into();
+            continue;
+        };
+        if v["playabilityStatus"]["status"].as_str() != Some("OK") {
+            let reason = v["playabilityStatus"]["reason"].as_str().unwrap_or("Video unavailable");
+            last_err = explain(reason);
+            continue;
+        }
+
+        let mut formats = Vec::new();
+        let push_fmt = |f: &serde_json::Value, progressive: bool, out: &mut Vec<serde_json::Value>| {
+            let Some(stream_url) = f["url"].as_str() else { return };
+            let mime = f["mimeType"].as_str().unwrap_or("");
+            let is_audio = mime.starts_with("audio/");
+            if !progressive && !is_audio {
+                return;
+            }
+            let ext = if is_audio {
+                if mime.contains("mp4") { "m4a" } else { "webm" }
+            } else if mime.contains("webm") {
+                "webm"
+            } else {
+                "mp4"
+            };
+            let codecs = mime.split("codecs=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
+            let (vcodec, acodec) = if is_audio {
+                ("none".to_string(), if codecs.is_empty() { ext.to_string() } else { codecs.to_string() })
+            } else {
+                let mut parts = codecs.split(',').map(str::trim);
+                let vc = parts.next().filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
+                let ac = parts.next().filter(|s| !s.is_empty()).unwrap_or("mp4a").to_string();
+                (vc, ac)
+            };
+            let size = f["contentLength"].as_str().and_then(|s| s.parse::<u64>().ok());
+            let mut obj = serde_json::json!({
+                "format_id": f["itag"].as_u64().map(|n| n.to_string()).unwrap_or_else(|| "0".into()),
+                "url": stream_url,
+                "protocol": "https",
+                "ext": ext,
+                "vcodec": vcodec,
+                "acodec": acodec,
+                "width": f["width"],
+                "height": f["height"],
+                "fps": f["fps"],
+            });
+            if let Some(sz) = size {
+                obj["filesize"] = sz.into();
+            }
+            if let Some(br) = f["bitrate"].as_f64() {
+                obj["abr"] = (br / 1000.0).into();
+            }
+            out.push(obj);
+        };
+
+        if let Some(arr) = v["streamingData"]["formats"].as_array() {
+            for f in arr {
+                push_fmt(f, true, &mut formats);
+            }
+        }
+        if let Some(arr) = v["streamingData"]["adaptiveFormats"].as_array() {
+            for f in arr {
+                push_fmt(f, false, &mut formats);
+            }
+        }
+        if formats.is_empty() {
+            last_err = "No downloadable streams found for this video".into();
+            continue;
+        }
+
+        let vd = &v["videoDetails"];
+        let thumb = vd["thumbnail"]["thumbnails"].as_array().and_then(|a| a.last()).and_then(|t| t["url"].as_str());
+        let doc = serde_json::json!({
+            "id": vd["videoId"].as_str().unwrap_or(&video_id),
+            "title": vd["title"].as_str().unwrap_or("YouTube Video"),
+            "uploader": vd["author"].as_str(),
+            "duration": vd["lengthSeconds"].as_str().and_then(|s| s.parse::<f64>().ok()),
+            "thumbnail": thumb,
+            "extractor_key": "Youtube",
+            "formats": formats,
+        });
+        return serde_json::to_vec(&doc).map_err(|e| e.to_string());
+    }
+    Err(last_err)
 }
 
 /// yt-dlp's answer is only the web page itself (no video or sound format, just HTML).
@@ -675,6 +853,15 @@ fn without_language(url: &str) -> Option<String> {
 /// downloads it.
 pub fn pick_streams(formats: &[serde_json::Value], quality: &str) -> Option<(serde_json::Value, Option<serde_json::Value>)> {
     if quality.starts_with("audio") {
+        if cfg!(target_os = "android") || tools::exe(Tool::Ffmpeg).is_none() {
+            let want_id = quality.strip_prefix("audio:");
+            let audio = formats
+                .iter()
+                .filter(|f| matches!(f["protocol"].as_str(), Some("https" | "http")) && f["url"].is_string() && f["vcodec"] == "none" && f["acodec"] != "none")
+                .filter(|f| want_id.is_none_or(|id| f["format_id"].as_str() == Some(id)))
+                .max_by_key(|f| (f["ext"] == "m4a", f["abr"].as_f64().unwrap_or(0.0) as u64))?;
+            return Some((audio.clone(), None));
+        }
         return None;
     }
     let plain = |f: &serde_json::Value| matches!(f["protocol"].as_str(), Some("https" | "http")) && f["url"].is_string();
@@ -746,9 +933,10 @@ fn pick_with(formats: &[serde_json::Value], quality: &str, direct: &dyn Fn(&serd
     let size = |f: &serde_json::Value| f["filesize"].as_u64().or_else(|| f["filesize_approx"].as_u64()).unwrap_or(0);
     let has = |f: &serde_json::Value, k: &str| f[k].is_string() && f[k] != "none";
     // YouTube offers most heights both as plain files and as HLS pieces: only plain files count here.
+    let needs_single = cfg!(target_os = "android") || tools::exe(Tool::Ffmpeg).is_none();
     let video = formats
         .iter()
-        .filter(|f| direct(f) && has_video(f) && f["height"].as_u64().is_some_and(|h| h <= max_h))
+        .filter(|f| direct(f) && has_video(f) && f["height"].as_u64().is_some_and(|h| h <= max_h) && (!needs_single || has_both(f)))
         .max_by_key(|f| (f["ext"] == "mp4", f["height"].as_u64().unwrap_or(0), f["fps"].as_f64().unwrap_or(0.0) as u64, size(f)))?;
     if has_both(video) {
         return Some((video.clone(), None)); // one file with sound (X: one progress, exact size; FEEDBACK #27)

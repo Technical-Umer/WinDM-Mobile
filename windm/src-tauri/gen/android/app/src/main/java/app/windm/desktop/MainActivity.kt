@@ -1,7 +1,12 @@
 package app.windm.desktop
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -46,6 +51,28 @@ class MainActivity : TauriActivity() {
         }
       }
     })
+
+    requestAllFilesAccessOnce()
+  }
+
+  private fun requestAllFilesAccessOnce() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+      val prefs = getSharedPreferences("windm_prefs", MODE_PRIVATE)
+      if (!prefs.getBoolean("asked_all_files", false)) {
+        prefs.edit().putBoolean("asked_all_files", true).apply()
+        try {
+          val intent = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            Uri.parse("package:$packageName")
+          )
+          startActivity(intent)
+        } catch (_: Exception) {
+          try {
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+          } catch (_: Exception) {}
+        }
+      }
+    }
   }
 
   private fun findWebView(view: View?): WebView? {
