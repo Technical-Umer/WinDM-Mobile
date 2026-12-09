@@ -4,6 +4,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-09
 
+### Fixed
+- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
+- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
+
 ### Added
 - Added Android in-app **Choose folder** browser (`windm/src/FolderPicker.tsx`, `api.listDirs` in `windm/src/api.ts`, `list_dirs` / `create_dir` Tauri commands in `commands/tasks.rs`) and Android 11+ `MANAGE_EXTERNAL_STORAGE` prompt in `MainActivity.kt`, fixing the `Browse` button across Settings, Torrents, and Site Grabber.
 - Added pure-Rust YouTube & Shorts InnerTube extractor (`youtube_video_id` / `youtube_innertube_json` in `windm/src-tauri/src/media.rs`) with direct single-stream progressive MP4 / audio download in `engine/runners.rs`, removing the desktop `yt-dlp` / `ffmpeg` requirement on Android.
@@ -18,6 +22,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-08
 
+### Fixed
+- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
+- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
+
 ### Added
 - Added responsive mobile shell & navigation (`windm/src/responsive.ts`, `windm/src/BottomNav.tsx`, `windm/src/MobileWindowHost.tsx`) converting the desktop sidebar into a mobile bottom navigation bar on narrow viewports (`< 768px` / Android `< 960px`) and routing small windows in-app.
 - Added mobile-responsive layouts, touch-friendly controls, and responsive dialogs/sheets/cards/tables across primary views (`App.tsx`, `downloader.tsx`, `torrents.tsx`, `sitegrabber.tsx`, `grabber.tsx`, `settings.tsx`, `scheduler.tsx`, `search.tsx`, `speedpanel.tsx`, `torrentpanel.tsx`, `ui/*`).
@@ -25,6 +33,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 - Added Playwright responsive verification suite (`windm/tests/verify-responsive.mjs`).
 
 ## [Unreleased] - 2026-12-07
+
+### Fixed
+- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
+- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
 
 ### Added
 - Initialized Tauri v2 Android project (`windm/src-tauri/gen/android`) via `tauri android init`.

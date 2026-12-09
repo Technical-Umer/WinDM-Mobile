@@ -85,4 +85,69 @@ class MainActivity : TauriActivity() {
     }
     return null
   }
+
+  companion object {
+    @JvmStatic
+    fun muxMp4(videoPath: String, audioPath: String, outPath: String): String? {
+      val videoExtractor = android.media.MediaExtractor()
+      val audioExtractor = android.media.MediaExtractor()
+      var muxer: android.media.MediaMuxer? = null
+      return try {
+        videoExtractor.setDataSource(videoPath)
+        audioExtractor.setDataSource(audioPath)
+        var vTrack = -1
+        var vFormat: android.media.MediaFormat? = null
+        for (i in 0 until videoExtractor.trackCount) {
+          val fmt = videoExtractor.getTrackFormat(i)
+          if (fmt.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
+            vTrack = i
+            vFormat = fmt
+            break
+          }
+        }
+        var aTrack = -1
+        var aFormat: android.media.MediaFormat? = null
+        for (i in 0 until audioExtractor.trackCount) {
+          val fmt = audioExtractor.getTrackFormat(i)
+          if (fmt.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+            aTrack = i
+            aFormat = fmt
+            break
+          }
+        }
+        if (vTrack < 0 || vFormat == null || aTrack < 0 || aFormat == null) {
+          return "Missing video or audio track"
+        }
+        muxer = android.media.MediaMuxer(outPath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val outV = muxer.addTrack(vFormat)
+        val outA = muxer.addTrack(aFormat)
+        muxer.start()
+        val buf = java.nio.ByteBuffer.allocate(1024 * 1024)
+        val info = android.media.MediaCodec.BufferInfo()
+        fun copyTrack(ext: android.media.MediaExtractor, srcIdx: Int, dstIdx: Int) {
+          ext.selectTrack(srcIdx)
+          while (true) {
+            val size = ext.readSampleData(buf, 0)
+            if (size < 0) break
+            info.offset = 0
+            info.size = size
+            info.presentationTimeUs = ext.sampleTime
+            info.flags = ext.sampleFlags
+            muxer.writeSampleData(dstIdx, buf, info)
+            ext.advance()
+          }
+        }
+        copyTrack(videoExtractor, vTrack, outV)
+        copyTrack(audioExtractor, aTrack, outA)
+        null
+      } catch (e: Exception) {
+        e.message ?: e.toString()
+      } finally {
+        try { muxer?.stop() } catch (_: Exception) {}
+        try { muxer?.release() } catch (_: Exception) {}
+        try { videoExtractor.release() } catch (_: Exception) {}
+        try { audioExtractor.release() } catch (_: Exception) {}
+      }
+    }
+  }
 }

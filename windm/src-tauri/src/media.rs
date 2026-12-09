@@ -684,24 +684,24 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
     let clients = [
         (
             "ANDROID",
-            "19.09.37",
-            "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
+            "20.10.38",
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
             serde_json::json!({
                 "clientName": "ANDROID",
-                "clientVersion": "19.09.37",
-                "androidSdkVersion": 30,
+                "clientVersion": "20.10.38",
+                "androidSdkVersion": 34,
                 "hl": "en",
                 "gl": "US"
             }),
         ),
         (
             "IOS",
-            "19.09.3",
-            "com.google.ios.youtube/19.09.3 (iPhone14,3; U; CPU iOS 15_6 like Mac OS X)",
+            "20.10.4",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)",
             serde_json::json!({
                 "clientName": "IOS",
-                "clientVersion": "19.09.3",
-                "deviceModel": "iPhone14,3",
+                "clientVersion": "20.10.4",
+                "deviceModel": "iPhone16,2",
                 "hl": "en",
                 "gl": "US"
             }),
@@ -755,7 +755,8 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
             let Some(stream_url) = f["url"].as_str() else { return };
             let mime = f["mimeType"].as_str().unwrap_or("");
             let is_audio = mime.starts_with("audio/");
-            if !progressive && !is_audio {
+            let is_video = mime.starts_with("video/");
+            if !is_audio && !is_video {
                 return;
             }
             let ext = if is_audio {
@@ -768,11 +769,14 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
             let codecs = mime.split("codecs=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
             let (vcodec, acodec) = if is_audio {
                 ("none".to_string(), if codecs.is_empty() { ext.to_string() } else { codecs.to_string() })
-            } else {
+            } else if progressive {
                 let mut parts = codecs.split(',').map(str::trim);
                 let vc = parts.next().filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
                 let ac = parts.next().filter(|s| !s.is_empty()).unwrap_or("mp4a").to_string();
                 (vc, ac)
+            } else {
+                let vc = codecs.split(',').next().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
+                (vc, "none".to_string())
             };
             let size = f["contentLength"].as_str().and_then(|s| s.parse::<u64>().ok());
             let mut obj = serde_json::json!({
@@ -785,6 +789,7 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
                 "width": f["width"],
                 "height": f["height"],
                 "fps": f["fps"],
+                "http_headers": { "User-Agent": ua },
             });
             if let Some(sz) = size {
                 obj["filesize"] = sz.into();
@@ -933,11 +938,21 @@ fn pick_with(formats: &[serde_json::Value], quality: &str, direct: &dyn Fn(&serd
     let size = |f: &serde_json::Value| f["filesize"].as_u64().or_else(|| f["filesize_approx"].as_u64()).unwrap_or(0);
     let has = |f: &serde_json::Value, k: &str| f[k].is_string() && f[k] != "none";
     // YouTube offers most heights both as plain files and as HLS pieces: only plain files count here.
-    let needs_single = cfg!(target_os = "android") || tools::exe(Tool::Ffmpeg).is_none();
+    let no_ffmpeg = cfg!(target_os = "android") || tools::exe(Tool::Ffmpeg).is_none();
     let video = formats
         .iter()
-        .filter(|f| direct(f) && has_video(f) && f["height"].as_u64().is_some_and(|h| h <= max_h) && (!needs_single || has_both(f)))
-        .max_by_key(|f| (f["ext"] == "mp4", f["height"].as_u64().unwrap_or(0), f["fps"].as_f64().unwrap_or(0.0) as u64, size(f)))?;
+        .filter(|f| direct(f) && has_video(f) && f["height"].as_u64().is_some_and(|h| h <= max_h))
+        .max_by_key(|f| {
+            let is_avc = f["vcodec"].as_str().is_some_and(|c| c.starts_with("avc"));
+            (
+                if no_ffmpeg { has_both(f) } else { false },
+                f["ext"] == "mp4",
+                if no_ffmpeg { is_avc } else { false },
+                f["height"].as_u64().unwrap_or(0),
+                f["fps"].as_f64().unwrap_or(0.0) as u64,
+                size(f),
+            )
+        })?;
     if has_both(video) {
         return Some((video.clone(), None)); // one file with sound (X: one progress, exact size; FEEDBACK #27)
     }
@@ -1341,6 +1356,39 @@ pub fn free_name(dir: &Path, title: &str, ext: &str) -> PathBuf {
         n += 1;
     }
     out
+}
+
+#[cfg(target_os = "android")]
+pub async fn android_mux_mp4(video: &Path, audio: &Path, out: &Path) -> Result<(), String> {
+    let (v, a, o) = (video.to_path_buf(), audio.to_path_buf(), out.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
+        let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
+        let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
+        let jv = env.new_string(v.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
+        let ja = env.new_string(a.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
+        let jo = env.new_string(o.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
+        let res = env
+            .call_static_method(
+                cls,
+                "muxMp4",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                &[(&jv).into(), (&ja).into(), (&jo).into()],
+            )
+            .map_err(|e| e.to_string())?
+            .l()
+            .map_err(|e| e.to_string())?;
+        if res.is_null() {
+            Ok(())
+        } else {
+            let err: String = env.get_string(&res.into()).map_err(|e| e.to_string())?.into();
+            Err(err)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Joins a downloaded video file and sound file into one MP4 without re-encoding (FEEDBACK #18).

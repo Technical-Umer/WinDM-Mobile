@@ -259,6 +259,7 @@ impl Engine {
         use crate::media;
         let info = media::info_json(&task.url, info_cache, cookies).await.ok()?;
         let (video, audio) = media::pick_streams(info["formats"].as_array()?, quality)?;
+        #[cfg(not(target_os = "android"))]
         if audio.is_some() {
             crate::tools::exe(crate::tools::Tool::Ffmpeg)?;
         }
@@ -439,7 +440,21 @@ impl Engine {
                 std::fs::remove_file(&files[0].1)
             }).map_err(|e| e.to_string())
         } else {
-            media::join_streams(&files[0].1, files.get(1).map(|(_, p)| p.as_path()), &out, cancel.clone()).await
+            #[cfg(target_os = "android")]
+            {
+                if let Some((_, audio_path)) = files.get(1) {
+                    if let Some(parent) = out.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    media::android_mux_mp4(&files[0].1, audio_path, &out).await
+                } else {
+                    media::join_streams(&files[0].1, None, &out, cancel.clone()).await
+                }
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                media::join_streams(&files[0].1, files.get(1).map(|(_, p)| p.as_path()), &out, cancel.clone()).await
+            }
         };
         if cancel.is_cancelled() {
             return Some(Ok(()));
