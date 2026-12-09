@@ -3,6 +3,7 @@
 // (FEEDBACK #2, owner 2026-11-25): hidden from WinDM's lists until Start download / Download later; Cancel deletes it.
 // Videos start early only when their quality was already picked on the page.
 import { useEffect, useRef, useState } from "react";
+import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Radio, RadioGroup } from "./ui/Toggles";
@@ -13,7 +14,7 @@ import { I } from "./icons";
 import { NameIcon } from "./fileicon";
 import { pickFolder } from "./pages";
 import { Button } from "./ui/Button";
-import { Field } from "./ui/Field";
+import { Field, linkFieldProps } from "./ui/Field";
 import { Switcher } from "./ui/Switcher";
 import { FormRow, Note, RowError, WindowBody } from "./ui/Window";
 import { applyPreSpeed, StartFooter } from "./startfooter";
@@ -536,6 +537,7 @@ export function AddWindow({
             className={s.grow}
             value={url}
             placeholder="https://"
+            {...linkFieldProps}
             autoFocus
             onChange={(_, d) => {
               setUrl(d.value);
@@ -559,7 +561,7 @@ export function AddWindow({
         {error && <RowError>{error}</RowError>}
         {dup && (
           // Duplicate check (PRD 6.2): the same link is already in the list.
-          <Note tone="warning" action={dup.status === "completed" ? <Button onClick={() => api.open(dup.id, false)}>Open file</Button> : undefined}>
+          <Note tone="warning" action={dup.status === "completed" ? <Button onClick={() => openOrSay(dup.id, false).catch(() => {})}>Open file</Button> : undefined}>
             Already in your list: {dup.fileName} ({statusLabel[dup.status].toLowerCase()}). Starting it again saves a second copy.
           </Note>
         )}

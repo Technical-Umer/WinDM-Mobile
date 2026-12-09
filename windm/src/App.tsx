@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openOrSay } from "./opener";
 import { QueueConfirm } from "./queuemove";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -51,7 +52,7 @@ import { useTitleButtons } from "./titlebar";
 import { keysOf, pressed, useShortcuts } from "./shortcuts";
 import { Keys } from "./ui/Keys";
 import { usePageKeys } from "./ui/Table";
-import { Field as LinkInput } from "./ui/Field";
+import { Field as LinkInput, linkFieldProps } from "./ui/Field";
 import { Button as V2Button } from "./ui/Button";
 import { c } from "./theme";
 import { SiteGrabberLists } from "./sitegrabber";
@@ -475,7 +476,7 @@ export function App() {
         if (t.status === "completed") cue("success");
         else if (t.status === "failed") cue("error");
         // failures show the error toast (errors.rs → error-logged)
-        if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => api.open(t.id, false).catch(() => {}) });
+        if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => openOrSay(t.id, false).catch(() => {}) });
         refresh().catch(() => {});
       }),
     ];
@@ -806,6 +807,13 @@ export function App() {
   // Android hardware/gesture Back handler invoked from MainActivity.kt.
   const backHandlerRef = useRef<() => boolean>(() => false);
   backHandlerRef.current = () => {
+    // 0. A text field has the keyboard: Back only leaves the field (device test 2026-12-10: Back with the keyboard up
+    //    in Add download ended up starting the download). The next Back closes the sheet.
+    const active = document.activeElement as HTMLElement | null;
+    if (active && (active.tagName === "TEXTAREA" || (active.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range"].includes((active as HTMLInputElement).type)))) {
+      active.blur();
+      return true;
+    }
     // 1. Close open menus/popovers/dialogs/sheets/search/link bars first.
     if (document.querySelector('[role="menu"], [role="listbox"]')) {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
@@ -1006,6 +1014,7 @@ export function App() {
                     className={s.link}
                     value={link}
                     placeholder={nav.section === "torrents" ? "Paste magnet or .torrent link" : "Paste any link"}
+                    {...linkFieldProps}
                     contentBefore={nav.section === "torrents" ? <I.Magnet size={14} /> : <I.Link />}
                     onChange={(_, d) => setLink(d.value)}
                     onKeyDown={(e) => {
@@ -1130,6 +1139,7 @@ export function App() {
                   className={s.link}
                   value={link}
                   placeholder={nav.section === "torrents" ? "Paste a magnet or .torrent link" : "Paste any link"}
+                  {...linkFieldProps}
                   contentBefore={nav.section === "torrents" ? <I.Magnet size={14} /> : <I.Link />}
                   // A small hint of the shortcut while the field is empty (owner, 2026-11-28 late: minimal).
                   contentAfter={link ? undefined : <Keys keys={keysOf("paste")} hint />}

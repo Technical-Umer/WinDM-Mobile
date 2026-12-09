@@ -146,18 +146,40 @@ pub fn parse_incoming(text: &str) -> Vec<Incoming> {
 // ------------------------------------------------------------------ JNI (Android only)
 
 #[cfg(target_os = "android")]
-mod jvm {
-    use jni::objects::{JClass, JObject, JString, JValue};
+pub mod jvm {
+    use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
     use jni::JNIEnv;
+    use std::sync::OnceLock;
 
-    /// Runs `f` with a JNI env and `MainActivity`'s class (the context Tauri hands to `ndk_context` is the activity).
+    const MAIN_ACTIVITY: &str = "app.windm.desktop.MainActivity";
+
+    /// `MainActivity`'s class, loaded once. The context Tauri gives `ndk_context` is the Application, whose class is
+    /// the framework's `android.app.Application` (device test 2026-12-10: every call was a NoSuchMethodError), and
+    /// `FindClass` from a native thread only sees system classes. So: `context.getClassLoader().loadClass(…)`.
+    fn main_class(env: &mut JNIEnv, context: &JObject) -> jni::errors::Result<&'static GlobalRef> {
+        static CLASS: OnceLock<GlobalRef> = OnceLock::new();
+        if let Some(c) = CLASS.get() {
+            return Ok(c);
+        }
+        let loader = env.call_method(context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+        let name = env.new_string(MAIN_ACTIVITY)?;
+        let cls = env.call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])?.l()?;
+        let global = env.new_global_ref(cls)?;
+        Ok(CLASS.get_or_init(|| global))
+    }
+
+    /// Runs `f` with a JNI env and `MainActivity`'s class, for calling its `@JvmStatic` companion methods.
     pub fn with_class<R>(f: impl FnOnce(&mut JNIEnv, &JClass) -> jni::errors::Result<R>) -> Result<R, String> {
         let ctx = ndk_context::android_context();
         let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
         let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-        let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
-        let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
-        let out = f(&mut *env, &cls);
+        // Not owned: a reference to the global context ndk_context keeps; never deleted here.
+        let context = unsafe { JObject::from_raw(ctx.context().cast()) };
+        let out = main_class(&mut env, &context).and_then(|global| {
+            // SAFETY: the global ref lives for the whole process (static OnceLock) and points at a java.lang.Class.
+            let cls = unsafe { JClass::from_raw(global.as_obj().as_raw()) };
+            f(&mut env, &cls)
+        });
         if out.is_err() && env.exception_check().unwrap_or(false) {
             let _ = env.exception_describe();
             let _ = env.exception_clear();

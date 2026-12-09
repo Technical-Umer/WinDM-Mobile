@@ -2,6 +2,16 @@
 
 All notable changes to **WinDM-Mobile** are documented in this file.
 
+## [Unreleased] - 2026-12-10
+
+### Fixed
+- Fixed every Rust → Kotlin call on Android failing with `NoSuchMethodError` (found in device testing on a Galaxy S23 Ultra): `ndk_context` gives the Application context, whose class is the framework's `android.app.Application`, so the static methods were looked up on the wrong class. `android::jvm` now loads `app.windm.desktop.MainActivity` once through the context's ClassLoader and caches it. This fixes the download service, Share › WinDM, magnet and `.torrent` intents, Open / Show in folder, foreground detection, and the older `.torrent` `content://` reading and on-device MP4 muxing, which went through the same broken lookup.
+- Fixed Android downloads landing in `Download/WinDM/WinDM/…`: the default download folder is now `Download`, and a download folder already named `WinDM` counts as the WinDM folder itself (`engine::windm_root_in`, `windmPath` in `api.ts`).
+- Open, Show in folder and Play now show an error when no app on the device opens the file, instead of silently doing nothing (`open_path` returns whether it worked; `openOrSay` in `opener.ts`).
+- Link fields no longer get autocorrected or auto-capitalised by Android keyboards ("Https", ". Hetzner. Com"): `linkFieldProps` (URL keyboard, no autocorrect, no auto-capitals, no spellcheck) on every link field.
+- A link that isn't a valid web address now says so, instead of "Couldn't reach the site (network error)".
+- Android Back with a text field focused now only leaves the field. It no longer closes or acts on the sheet.
+
 ## [Unreleased] - 2026-12-09
 
 ### Added

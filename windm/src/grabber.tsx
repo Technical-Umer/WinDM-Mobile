@@ -24,7 +24,7 @@ import { Chips, useFolded, usePageStyles } from "./page";
 import { motion } from "motion/react";
 import { c, frost, frosted, PANEL_RADIUS, RADIUS } from "./theme";
 import { Button as V2Button } from "./ui/Button";
-import { Field } from "./ui/Field";
+import { Field, linkFieldProps } from "./ui/Field";
 import { Switcher } from "./ui/Switcher";
 import { Table as V2Table, type Column } from "./ui/Table";
 import { Grow } from "./ui/Card";
@@ -625,6 +625,7 @@ export function GrabberPage({
         className={g.linkInline}
         value={url}
         placeholder="Paste a page link"
+        {...linkFieldProps}
         contentBefore={<I.Globe size={14} />}
         onChange={(_, d) => setUrl(d.value)}
         onKeyDown={(e) => {
@@ -666,6 +667,7 @@ export function GrabberPage({
         className={page ? g.linkShown : g.linkEmpty}
         value={url}
         placeholder="Paste a page link"
+        {...linkFieldProps}
         contentBefore={<I.Globe size={14} />}
         onChange={(_, d) => setUrl(d.value)}
         onKeyDown={(e) => {

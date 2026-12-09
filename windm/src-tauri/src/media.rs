@@ -1362,30 +1362,29 @@ pub fn free_name(dir: &Path, title: &str, ext: &str) -> PathBuf {
 pub async fn android_mux_mp4(video: &Path, audio: &Path, out: &Path) -> Result<(), String> {
     let (v, a, o) = (video.to_path_buf(), audio.to_path_buf(), out.to_path_buf());
     tokio::task::spawn_blocking(move || {
-        let ctx = ndk_context::android_context();
-        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
-        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-        let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
-        let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
-        let jv = env.new_string(v.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
-        let ja = env.new_string(a.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
-        let jo = env.new_string(o.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
-        let res = env
-            .call_static_method(
-                cls,
-                "muxMp4",
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                &[(&jv).into(), (&ja).into(), (&jo).into()],
-            )
-            .map_err(|e| e.to_string())?
-            .l()
-            .map_err(|e| e.to_string())?;
-        if res.is_null() {
-            Ok(())
-        } else {
-            let err: String = env.get_string(&res.into()).map_err(|e| e.to_string())?.into();
-            Err(err)
-        }
+        use jni::objects::{JString, JValue};
+        crate::android::jvm::with_class(|env, cls| {
+            let jv = env.new_string(v.to_string_lossy().as_ref())?;
+            let ja = env.new_string(a.to_string_lossy().as_ref())?;
+            let jo = env.new_string(o.to_string_lossy().as_ref())?;
+            let res = env
+                .call_static_method(
+                    cls,
+                    "muxMp4",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&jv), JValue::Object(&ja), JValue::Object(&jo)],
+                )?
+                .l()?;
+            if res.is_null() {
+                return Ok(None);
+            }
+            let err: String = env.get_string(&JString::from(res))?.into();
+            Ok(Some(err))
+        })
+        .and_then(|err| match err {
+            None => Ok(()),
+            Some(e) => Err(e),
+        })
     })
     .await
     .map_err(|e| e.to_string())?

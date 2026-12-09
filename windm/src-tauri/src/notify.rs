@@ -3,7 +3,9 @@
 //! (https://v2.tauri.app/plugin/notification/) shows them as Windows toasts.
 
 use crate::engine::Settings;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(not(target_os = "android"))]
+use tauri::Manager;
 use tauri_plugin_notification::NotificationExt;
 
 #[derive(Clone, Copy)]

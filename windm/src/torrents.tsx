@@ -2,6 +2,7 @@
 // Downloader — toolbar, ui/Table, information panel (torrentpanel.tsx) — plus the Add torrent dialog and the
 // right-click menu. The magnet / .torrent link field sits in the title bar (App.tsx). Values: docs/plans/phase-5.md.
 import { useLiveTask, useLiveTasks } from "./taskstore";
+import { openOrSay } from "./opener";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
@@ -20,7 +21,7 @@ import { Button } from "./ui/Button";
 import { CardToolbar, Grow, ToolbarSep, useMobile } from "./ui/Card";
 import { Dialog, DialogRow } from "./ui/Dialog";
 import { DownloadLater } from "./startfooter";
-import { Field } from "./ui/Field";
+import { Field, linkFieldProps } from "./ui/Field";
 import { Column, StatusLabel, Table, usePageKeys } from "./ui/Table";
 import { Checkbox } from "./ui/Toggles";
 import { pressed } from "./shortcuts";
@@ -416,7 +417,7 @@ export function TorrentsPage({
               else if (!sel.size) setActive(null);
             }}
             // Double-click: open a finished torrent, or the download window of one that isn't (owner, v1.9.2 #89).
-            onOpen={(t) => (t.status === "completed" || t.status === "seeding" ? api.open(t.id, false) : openWindow(t.id))}
+            onOpen={(t) => (t.status === "completed" || t.status === "seeding" ? openOrSay(t.id, false).catch(() => {}) : openWindow(t.id))}
             onMenu={(t, e) => {
               setActive(t.id);
               setMenu({ task: t, x: e.clientX, y: e.clientY });
@@ -519,6 +520,7 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
           style={{ flex: "1 1 180px", minWidth: 0 }}
           value={src}
           placeholder="magnet:?xt=urn:btih:…"
+          {...linkFieldProps}
           contentBefore={<I.Magnet size={14} />}
           onChange={(_, d) => setSrc(d.value)}
           onKeyDown={(e) => {
@@ -635,7 +637,7 @@ function MobileTorrentCard({
             onClick={() => api.pause(t.id)}
           />
         ) : (
-          <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => api.open(t.id, true)} />
+          <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => openOrSay(t.id, true).catch(() => {})} />
         )}
         <Button look="icon" data-mobile-touch="" label="More" icon={<I.More size={18} />} onClick={onMore} />
       </div>
@@ -680,12 +682,12 @@ function TorrentMenu({
         </MenuItem>
       )}
       {!many && done && (
-        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => api.open(task.id, false))}>
+        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openOrSay(task.id, false).catch(() => {}))}>
           Open
         </MenuItem>
       )}
       {!many && (
-        <MenuItem icon={<I.Folder />} onClick={run(() => api.open(task.id, true))}>
+        <MenuItem icon={<I.Folder />} onClick={run(() => openOrSay(task.id, true).catch(() => {}))}>
           Show in folder
         </MenuItem>
       )}

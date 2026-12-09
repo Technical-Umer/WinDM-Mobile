@@ -2,6 +2,7 @@
 // Speed and When done flyouts, "Download complete"; "§11" paused / failed with copy + Change). A real window of its
 // own: Close / Cancel close only the window, the download stays in the list (owner, FEEDBACK #8).
 import { useEffect, useRef, useState } from "react";
+import { openOrSay } from "./opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Checkbox, Switch } from "./ui/Toggles";
@@ -295,7 +296,7 @@ function Done({ task, settings, onClose }: { task: Task; settings?: Settings; on
           <CardButton label="Copy address" icon={<I.Copy size={16} />} onClick={() => navigator.clipboard.writeText(task.url).catch(() => {})} />
         </DetailRow>
         <DetailRow label="Saved to" value={task.path}>
-          <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => api.open(task.id, true)} />
+          <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
         </DetailRow>
       </DetailsCard>
       <WindowFooter>
@@ -313,8 +314,8 @@ function Done({ task, settings, onClose }: { task: Task; settings?: Settings; on
         <Button look="subtle" className={quiet} onClick={onClose}>
           Close
         </Button>
-        <Button onClick={() => api.open(task.id, true).then(onClose)}>Open folder</Button>
-        <Button look="primary" style={{ minWidth: 64 }} onClick={() => api.open(task.id, false).then(onClose)}>
+        <Button onClick={() => openOrSay(task.id, true).then(onClose, () => {})}>Open folder</Button>
+        <Button look="primary" style={{ minWidth: 64 }} onClick={() => openOrSay(task.id, false).then(onClose, () => {})}>
           Open
         </Button>
       </WindowFooter>
@@ -380,7 +381,7 @@ function TorrentWindow({ task, onClose, inApp, isAndroid }: { task: Task; onClos
           <DetailRow label="Status" value={failed ? `Failed: ${task.error ?? "unknown error"}` : stateText(task, 0)} color={failed ? c.critical : undefined} />
           <DetailRow label="Peers" value={peers} />
           <DetailRow label="Save to" value={task.path}>
-            <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => api.open(task.id, true)} />
+            <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
           </DetailRow>
           {shown.length > 0 && (
             <DetailRow
@@ -645,7 +646,7 @@ function FileWindow({ task, appLimitKbps = 0, onClose, inApp, isAndroid }: { tas
           )}
           {urlError && <DetailRow label="" value={urlError} color={c.critical} />}
           <DetailRow label="Save to" value={task.kind === "file" ? task.path.replace(/[\\/][^\\/]*$/, "") : task.path}>
-            <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => api.open(task.id, true)} />
+            <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
           </DetailRow>
           <DetailRow label="Resume" value={resumable} />
         </DetailsCard>

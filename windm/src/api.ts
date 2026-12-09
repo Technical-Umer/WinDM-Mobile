@@ -807,7 +807,10 @@ export function timeLeft(t: Task) {
 /** A folder inside `<Download folder>\WinDM` (owner, 2026-11-28), e.g. windmPath(dir, "Downloader", "Video"). */
 export function windmPath(downloadDir: string, ...parts: string[]) {
   const sep = downloadDir.includes("/") && !downloadDir.includes("\\") ? "/" : "\\";
-  return [downloadDir.replace(/[\\/]+$/, ""), "WinDM", ...parts].join(sep);
+  const base = downloadDir.replace(/[\\/]+$/, "");
+  // Android: a download folder already called WinDM is the root itself (same rule as engine::windm_root_in).
+  const isRoot = sep === "/" && /(^|\/)WinDM$/i.test(base);
+  return (isRoot ? [base, ...parts] : [base, "WinDM", ...parts]).join(sep);
 }
 /** Where a download of this type goes: WinDM\Downloader\<type> (same names as the backend's folders). */
 export function typeFolder(downloadDir: string, category: string) {

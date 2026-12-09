@@ -141,6 +141,18 @@ export function LabelledField({
   );
 }
 
+/** For fields that take a link: no autocorrect or auto-capitals ("Https", ". Hetzner. Com" with SwiftKey on Android,
+ * device test 2026-12-10), the keyboard's URL layout, and Go on its Enter key. Spread onto a Field. */
+export const linkFieldProps = {
+  type: "url",
+  inputMode: "url",
+  autoCapitalize: "off",
+  autoCorrect: "off",
+  autoComplete: "off",
+  spellCheck: false,
+  enterKeyHint: "go",
+} as const;
+
 export function Field({ search, className, ...p }: InputProps & { search?: boolean }) {
   const s = useStyles();
   const mobile = useMobileField();

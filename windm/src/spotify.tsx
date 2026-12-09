@@ -14,7 +14,7 @@ import { NameIcon } from "./fileicon";
 import { pickFolder } from "./pages";
 import { totalLength, usePlaylistStyles } from "./playlist";
 import { Button } from "./ui/Button";
-import { Field } from "./ui/Field";
+import { Field, linkFieldProps } from "./ui/Field";
 import { Grow } from "./ui/Card";
 import { Switcher } from "./ui/Switcher";
 import { FormRow, WindowBody } from "./ui/Window";
@@ -255,7 +255,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone, inApp, onClos
               <span className={mergeClasses(m.matchLabel, mobile && m.matchLabelMobile)}>Found on</span>
               {changing ? (
                 <>
-                  <Field className={m.matchValue} placeholder="Paste a YouTube link" value={otherLink} onChange={(_, d) => setOtherLink(d.value)} autoFocus />
+                  <Field className={m.matchValue} placeholder="Paste a YouTube link" {...linkFieldProps} value={otherLink} onChange={(_, d) => setOtherLink(d.value)} autoFocus />
                   <Button onClick={useOther}>Use</Button>
                 </>
               ) : (

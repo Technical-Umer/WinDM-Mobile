@@ -275,11 +275,18 @@ pub fn open_task(engine: State<Shared>, id: String, reveal: bool) -> Result<(), 
         if task.status == engine::Status::Completed {
             return Err(MISSING_FILE.into());
         }
-        engine::open_path(&task.path, reveal);
-        return Ok(());
+        return opened(engine::open_path(&task.path, reveal), reveal);
     };
-    engine::open_path(&path, reveal);
-    Ok(())
+    opened(engine::open_path(&path, reveal), reveal)
+}
+
+/// Open / Show in folder that no app took (Android): say so rather than nothing happening.
+fn opened(ok: bool, reveal: bool) -> Result<(), String> {
+    match (ok, reveal) {
+        (true, _) => Ok(()),
+        (false, false) => Err("No app on this device can open this file.".into()),
+        (false, true) => Err("Couldn't open the folder. Find the file in your Files app, under Download › WinDM.".into()),
+    }
 }
 
 /// Where a download is on disk, if it is. A torrent's path is `<its folder>\<torrent name>`; a torrent whose files

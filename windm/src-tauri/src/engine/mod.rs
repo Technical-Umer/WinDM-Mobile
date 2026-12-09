@@ -377,7 +377,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             #[cfg(target_os = "android")]
-            download_dir: PathBuf::from("/storage/emulated/0/Download/WinDM"),
+            download_dir: PathBuf::from("/storage/emulated/0/Download"),
             #[cfg(not(target_os = "android"))]
             download_dir: dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir),
             connections: DownloadOptions::default().max_connections,
@@ -775,7 +775,9 @@ impl Engine {
     }
 }
 
-pub fn open_path(path: &Path, reveal: bool) {
+/// Opens `path` with its app, or (`reveal`) shows it in its folder. `false` when that surely failed (Android: no app
+/// took it), so the caller can say so instead of nothing happening (device test 2026-12-10).
+pub fn open_path(path: &Path, reveal: bool) -> bool {
     let path = existing_path(path);
     let path = path.as_path();
     #[cfg(windows)]
@@ -792,16 +794,31 @@ pub fn open_path(path: &Path, reveal: bool) {
             cmd.arg(dir); // the file isn't there (yet): open its folder
         }
         let _ = cmd.spawn();
+        return true;
     }
     #[cfg(target_os = "android")]
-    if !crate::android::open_file(path, reveal) {
-        tracing::warn!("no app opened {}", path.display());
+    {
+        let ok = crate::android::open_file(path, reveal);
+        if !ok {
+            tracing::warn!("no app opened {}", path.display());
+        }
+        return ok;
     }
     #[cfg(all(not(windows), not(target_os = "android")))]
     {
         let target = if reveal || !path.exists() { path.parent().unwrap_or(path) } else { path };
         let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+        return true;
     }
+}
+
+/// `<download folder>\WinDM`. On Android, a download folder that is already called WinDM is the root itself: the
+/// first Android builds defaulted to Download/WinDM and so saved into Download/WinDM/WinDM/… (device test 2026-12-10).
+pub fn windm_root_in(download_dir: &Path) -> PathBuf {
+    if cfg!(target_os = "android") && download_dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("WinDM")) {
+        return download_dir.to_path_buf();
+    }
+    download_dir.join("WinDM")
 }
 
 impl Engine {
@@ -1220,7 +1237,7 @@ impl Engine {
 
     /// `<Download folder>\WinDM`: everything WinDM saves goes in here (owner, 2026-11-28).
     pub fn windm_root(&self) -> PathBuf {
-        self.settings().download_dir.join("WinDM")
+        windm_root_in(&self.settings().download_dir)
     }
 
     /// The owner's folder layout, made at start and whenever the download folder changes, and kept even when empty:

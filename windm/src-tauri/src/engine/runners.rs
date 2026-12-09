@@ -671,6 +671,9 @@ pub(crate) fn plain_error(e: &windm_core::WindmError, retry_for: Duration) -> St
         E::BadStatus(s, _) if s.as_u16() == 407 => "Your proxy asks for a user name and password (407). Add them in Settings › Advanced › Proxy.".to_string(),
         E::BadStatus(s, _) => format!("The site answered {} instead of the file.", s.as_u16()),
         E::SegmentFailed(_) => "The connection kept failing. What's downloaded is kept: use Retry.".to_string(),
+        // A link reqwest can't even make a request from (device test 2026-12-10: an autocorrected "Https://… . Com"
+        // read as a network error).
+        E::Http(h) if h.is_builder() => "That link isn't a valid web address. Check it for typos or spaces.".to_string(),
         E::Http(h) => {
             let why = if h.is_timeout() { "it took too long" } else if h.is_connect() { "no connection" } else { "network error" };
             format!("Couldn't reach the site ({why}).")
