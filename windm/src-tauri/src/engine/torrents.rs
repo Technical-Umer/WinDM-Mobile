@@ -218,11 +218,24 @@ impl Engine {
     ) -> Result<Task, String> {
         self.torrent_api().await?;
         // Each torrent in a folder of its own (owner, 2026-11-28): WinDM\Torrents\<torrent name>.
-        let dir = directory.unwrap_or_else(|| self.sorted_dir("Torrents", &src).join(torrent_folder(name.as_deref(), &src)));
         let status = if start { self.torrent_start_status() } else { Status::Paused };
         // Overwrite only for a torrent that's already in the list (a re-add, v1.8 test #67); see `Torrents::add`.
         let known = magnet_hash(&src).is_some_and(|h| self.tasks().iter().any(|t| t.info_hash.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(&h))));
-        let hash = self.torrents.add(&src, only_files, dir.clone(), status != Status::Downloading, known).await?;
+        let dir = match directory {
+            Some(d) => d,
+            // A new torrent whose own folder already has files in it (an earlier attempt, or another torrent with the
+            // same name): the next free "Name (2)" folder, since a new torrent never writes over files (device test
+            // 2026-12-10: "error creating a new file … File exists (os error 17)").
+            None if !known => free_folder(self.sorted_dir("Torrents", &src).join(torrent_folder(name.as_deref(), &src))),
+            None => self.sorted_dir("Torrents", &src).join(torrent_folder(name.as_deref(), &src)),
+        };
+        let hash = self.torrents.add(&src, only_files, dir.clone(), status != Status::Downloading, known).await.map_err(|e| {
+            if e.contains("allow_overwrite = false") {
+                format!("Files with the same names are already in {}. WinDM doesn't write over files: choose another folder, or delete those files first.", dir.display())
+            } else {
+                e
+            }
+        })?;
         if let Some(existing) = self.tasks().into_iter().find(|t| t.info_hash.as_deref() == Some(&hash)) {
             // The same torrent added again (owner, v1.8 test #67): no second copy; a failed or stopped one takes
             // the new add as "go" and continues from where it was.
@@ -314,6 +327,17 @@ impl Engine {
     }
 }
 
+/// `dir` when it doesn't exist or is empty, else the first free "dir (2)", "dir (3)", …
+fn free_folder(dir: PathBuf) -> PathBuf {
+    let used = |d: &Path| std::fs::read_dir(d).is_ok_and(|mut r| r.next().is_some());
+    if !used(&dir) {
+        return dir;
+    }
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let parent = dir.parent().map(Path::to_path_buf).unwrap_or_default();
+    (2..1000).map(|n| parent.join(format!("{name} ({n})"))).find(|d| !used(d)).unwrap_or(dir)
+}
+
 /// The info hash in a magnet link (`xt=urn:btih:<hex>`), lower-case; `None` for other links or a base32 hash.
 /// The folder name for a torrent: its name (read before adding), else the magnet's `dn=`, else its hash; a single
 /// file's extension is left off ("movie.mp4" → "movie"). Characters Windows doesn't allow become "_".
@@ -341,6 +365,21 @@ fn magnet_hash(src: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn free_folder_skips_folders_with_files() {
+        let base = std::env::temp_dir().join(format!("windm-free-{}", uuid::Uuid::new_v4().simple()));
+        let dir = base.join("Movie");
+        assert_eq!(super::free_folder(dir.clone()), dir, "missing folder is free");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(super::free_folder(dir.clone()), dir, "empty folder is free");
+        std::fs::write(dir.join("a.srt"), b"x").unwrap();
+        assert_eq!(super::free_folder(dir.clone()), base.join("Movie (2)"));
+        std::fs::create_dir_all(base.join("Movie (2)")).unwrap();
+        std::fs::write(base.join("Movie (2)").join("b"), b"x").unwrap();
+        assert_eq!(super::free_folder(dir.clone()), base.join("Movie (3)"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn torrent_folder_names() {
         use super::torrent_folder;
