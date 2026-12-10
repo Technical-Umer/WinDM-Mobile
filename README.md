@@ -7,7 +7,7 @@
 <p align="center">A fast download manager for Android: files, YouTube videos and torrents in one queue. No accounts,
 no ads, nothing to set up.</p>
 
-<p align="center"><a href="../../releases">Download the APK</a> · Free and open source · Android 7 and newer</p>
+<p align="center"><a href="../../raw/main/apk/WinDM-Mobile-test.apk">Download the APK</a> · Free and open source · Android 7 and newer</p>
 
 WinDM-Mobile is the Android version of [WinDM](https://github.com/hsn00007/WinDM): the same download engine, a phone
 layout with a bottom bar, and Android's own share sheet, notifications and files apps. It isn't in the Play Store yet.
@@ -27,7 +27,8 @@ layout with a bottom bar, and Android's own share sheet, notifications and files
 
 ## Install
 
-1. Download the latest **WinDM-Mobile APK** from [Releases](../../releases).
+1. Download the latest test build, [`apk/WinDM-Mobile-test.apk`](../../raw/main/apk/WinDM-Mobile-test.apk) (arm64, Android 7 and newer).
+   Each new build replaces this file.
 2. Open it on your phone. Android asks to allow installing apps from your browser or files app: allow it once.
 3. Test builds are signed with a test key. If an install fails with "App not installed", uninstall the older WinDM
    first.
