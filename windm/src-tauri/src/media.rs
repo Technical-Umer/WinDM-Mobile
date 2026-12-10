@@ -332,6 +332,10 @@ impl<V: Clone> TtlCache<V> {
     pub fn put(&mut self, key: String, value: V, now: std::time::Instant) {
         self.map.insert(key, (now, value));
     }
+
+    pub fn forget(&mut self, key: &str) {
+        self.map.remove(key);
+    }
 }
 
 static FORMATS: std::sync::LazyLock<std::sync::Mutex<TtlCache<VideoInfo>>> = std::sync::LazyLock::new(Default::default);
@@ -341,6 +345,13 @@ static RAW: std::sync::LazyLock<std::sync::Mutex<TtlCache<std::sync::Arc<Vec<u8>
 
 /// Writes the remembered lookup of `url` to `info_cache` when that file is missing, so the download needn't read the
 /// page again (yt-dlp `--load-info-json`, or WinDM's own stream download).
+/// Forgets the lookup the window made for `url`, so the next `info_json` asks YouTube again (after a refused stream:
+/// the retry reused the window's refused links, device test 2026-12-10).
+pub fn forget_lookup(url: &str) {
+    RAW.locked().forget(url);
+    FORMATS.locked().forget(url);
+}
+
 pub fn prime_info_cache(url: &str, info_cache: &Path) {
     if info_cache.exists() {
         return;
@@ -484,15 +495,17 @@ fn youtube_video_id(url: &str) -> Option<String> {
     (!id.is_empty()).then(|| id.to_string())
 }
 
-/// The YouTube apps WinDM asks for a video's streams, in order. ANDROID_VR (YouTube on Meta Quest) first: its stream
-/// links don't need a "PO token". The ANDROID and IOS apps' links do now, and without one YouTube sends about the
-/// first part of a stream and then 403 (device test 2026-12-10: a Short downloaded, an 86 s trailer failed at 403
-/// with `c=ANDROID`). ANDROID_VR can't read age-restricted videos, so the others stay as fallbacks.
+/// The YouTube apps WinDM asks for a video's streams, in order, with the versions yt-dlp uses (2026-12-10).
+/// VISIONOS (YouTube on Apple Vision Pro) first: it is yt-dlp's only client without JavaScript, and its stream links
+/// need no "PO token". The Android, iOS and Quest apps' links need one now: without it YouTube refuses them at once
+/// for normal videos (device tests 2026-12-10: ANDROID and ANDROID_VR streams 403'd, Shorts through ANDROID still
+/// downloaded). VISIONOS can't read "made for kids" videos, so the others stay as fallbacks.
 /// (name, X-YouTube-Client-Name, version, User-Agent; the rest of the context is in `yt_context`)
-const YT_CLIENTS: [(&str, &str, &str, &str); 3] = [
+const YT_CLIENTS: [(&str, &str, &str, &str); 4] = [
+    ("VISIONOS", "101", "1.02", "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"),
     ("ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"),
-    ("ANDROID", "3", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"),
-    ("IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)"),
+    ("ANDROID", "3", "21.26.364", "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip"),
+    ("IOS", "5", "21.26.4", "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"),
 ];
 
 /// The first YouTube app to ask (an index into YT_CLIENTS): moves on when YouTube refuses an app's stream
@@ -549,6 +562,12 @@ fn yt_context(name: &str, version: &str, ua: &str, visitor: Option<&str>) -> ser
         c["visitorData"] = v.into();
     }
     match name {
+        "VISIONOS" => {
+            c["deviceMake"] = "Apple".into();
+            c["deviceModel"] = "RealityDevice17,1".into();
+            c["osName"] = "visionOS".into();
+            c["osVersion"] = "26.5.23O471".into();
+        }
         "ANDROID_VR" => {
             c["deviceMake"] = "Oculus".into();
             c["deviceModel"] = "Quest 3".into();
@@ -556,8 +575,17 @@ fn yt_context(name: &str, version: &str, ua: &str, visitor: Option<&str>) -> ser
             c["osName"] = "Android".into();
             c["osVersion"] = "12L".into();
         }
-        "ANDROID" => c["androidSdkVersion"] = 34.into(),
-        "IOS" => c["deviceModel"] = "iPhone16,2".into(),
+        "ANDROID" => {
+            c["androidSdkVersion"] = 30.into();
+            c["osName"] = "Android".into();
+            c["osVersion"] = "11".into();
+        }
+        "IOS" => {
+            c["deviceMake"] = "Apple".into();
+            c["deviceModel"] = "iPhone16,2".into();
+            c["osName"] = "iPhone".into();
+            c["osVersion"] = "18.3.2.22D82".into();
+        }
         _ => {}
     }
     c
@@ -932,22 +960,20 @@ mod tests {
     #[test]
     fn a_refused_youtube_app_is_skipped_next_time() {
         use std::sync::atomic::Ordering;
+        let first = || YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0;
         YT_FIRST.store(0, Ordering::Relaxed);
         // Not from YouTube: nothing to try again.
         assert!(!youtube_stream_refused(&serde_json::json!({ "url": "https://example.com/a.mp4" })));
-        assert_eq!(YT_FIRST.load(Ordering::Relaxed), 0);
-        // The VR app refused: the next lookup starts with the Android app, then iOS, then back to VR.
-        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID_VR" })));
-        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID");
-        // The Quest app passed over and the Android app's stream refused: the next lookup starts with iOS, not
-        // Android again (device test 2026-12-10).
-        YT_FIRST.store(0, Ordering::Relaxed);
-        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID" })));
-        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "IOS");
-        YT_FIRST.store(1, Ordering::Relaxed);
-        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID" })));
+        assert_eq!(first(), "VISIONOS");
+        // Each refused app hands over to the one after it, and the last back to the first.
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "VISIONOS" })));
+        assert_eq!(first(), "ANDROID_VR");
         assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "IOS" })));
-        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID_VR");
+        assert_eq!(first(), "VISIONOS");
+        // An app passed over before the refused one doesn't bring the refused one back (device test 2026-12-10:
+        // the Quest app was bot-checked, the Android app refused, and the retry asked the Android app again).
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID" })));
+        assert_eq!(first(), "IOS");
         YT_FIRST.store(0, Ordering::Relaxed);
     }
 
@@ -969,9 +995,10 @@ mod tests {
         assert_eq!(vr["clientName"], "ANDROID_VR");
         assert_eq!(vr["deviceModel"], "Quest 3");
         assert_eq!(vr["androidSdkVersion"], 32);
-        assert_eq!(yt_context("ANDROID", "20.10.38", "UA", None)["androidSdkVersion"], 34);
-        assert_eq!(yt_context("IOS", "20.10.4", "UA", None)["deviceModel"], "iPhone16,2");
-        assert_eq!(YT_CLIENTS[0].0, "ANDROID_VR", "the app whose links need no PO token goes first");
+        assert_eq!(yt_context("ANDROID", "21.26.364", "UA", None)["androidSdkVersion"], 30);
+        assert_eq!(yt_context("IOS", "21.26.4", "UA", None)["deviceModel"], "iPhone16,2");
+        assert_eq!(YT_CLIENTS[0].0, "VISIONOS", "the app whose links need no PO token goes first");
+        assert_eq!(yt_context("VISIONOS", "1.02", "UA", None)["deviceModel"], "RealityDevice17,1");
     }
 
     #[test]

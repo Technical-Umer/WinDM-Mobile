@@ -339,6 +339,7 @@ impl Engine {
                     // YT_CLIENTS), and run_media tries once more by itself.
                     let refused = matches!(&e, windm_core::WindmError::BadStatus(s, _) if s.as_u16() == 403);
                     if refused && media::youtube_stream_refused(f) {
+                        media::forget_lookup(&task.url);
                         return Some(Err(format!("{YOUTUBE_REFUSED}\n{e} (YouTube app: {})", f["innertube_client"].as_str().unwrap_or("?"))));
                     }
                     return Some(Err(plain_error(&e, opts.retry_for)));

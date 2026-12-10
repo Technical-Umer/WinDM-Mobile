@@ -4,6 +4,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (device test of build 100495018)
+- **YouTube 403s: WinDM now asks as YouTube on Apple Vision Pro (`VISIONOS`) first.** The visitor ID got the Quest app past the bot check, but YouTube refused its stream at once too. yt-dlp's current settings show why: the Android, iOS and Quest apps' stream links all need a PO token now, and without JavaScript yt-dlp uses only `visionos`, whose links need none. It can't read "made for kids" videos, so the other apps stay as fallbacks, now with yt-dlp's current versions (Android 21.26.364, iOS 21.26.4).
+- The automatic retry after a refused stream reused the lookup the Download video window had made, so it got the same refused links. A refusal now forgets that lookup, and the retry asks YouTube again.
+
 ### Fixed (device test of build 100494990)
 - **YouTube's bot check on the Quest app.** The log showed the Quest app (`ANDROID_VR`) answered "Sign in to confirm you're not a bot", so WinDM fell back to the Android app. That app's links are refused at once for normal videos (Shorts still download). WinDM now sends YouTube's visitor ID with every lookup, like YouTube's own apps and yt-dlp: it reads it from the video's page, or takes the one YouTube gives in its first answer. After a bot check it asks the Quest app once more with that visitor ID.
 - After a refused stream, the retry now moves on to the next YouTube app. It used to ask the Android app again when the app before it had been passed over.
