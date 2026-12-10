@@ -13,6 +13,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 - Android Back with a text field focused now only leaves the field. It no longer closes or acts on the sheet.
 - Fixed "No such file or directory (os error 2)" when adding a `.torrent` file picked on Android: WinDM's own copy of the file was made with a plain file copy from the picker's `content://` link. It is now read through the content resolver (`torrent::read_file`).
 - A new torrent whose default folder already has files in it (an earlier failed attempt, or another torrent with the same name) now goes into the next free `Name (2)` folder instead of failing with "error creating a new file … File exists (os error 17)". A folder you choose yourself still never gets its files overwritten, and the error now says so in plain words.
+- Opening a `.torrent` file through a `file://` link (older file managers) now hands the engine a plain path instead of a link it couldn't read.
 
 ## [Unreleased] - 2026-12-09
 

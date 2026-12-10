@@ -116,7 +116,10 @@ class MainActivity : TauriActivity() {
     intent ?: return null
     when (intent.action) {
       Intent.ACTION_VIEW -> {
-        val data = intent.dataString ?: return null
+        // A file:// link (older file managers) is a plain path for the engine; content:// stays a link it reads
+        // through the content resolver.
+        val uri = intent.data ?: return null
+        val data = (if (uri.scheme == "file") uri.path else intent.dataString) ?: return null
         val isTorrent = data.startsWith("magnet:", true) ||
           intent.type == "application/x-bittorrent" ||
           data.substringBefore('?').endsWith(".torrent", true)
