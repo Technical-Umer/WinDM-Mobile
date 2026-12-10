@@ -200,7 +200,14 @@ impl Engine {
         // 2026-12-10).
         if let Some(app_name) = video["innertube_client"].as_str() {
             let passed = info["innertube_skipped"].as_str().filter(|t| !t.is_empty()).map(|t| format!(" (passed over: {t})")).unwrap_or_default();
-            let what = |f: &serde_json::Value| format!("{} {}", f["format_id"].as_str().unwrap_or("?"), f["height"].as_u64().map(|h| format!("{h}p")).unwrap_or_else(|| "sound".into()));
+            // The short side, as the quality list says it (a vertical Short is 1080p, not 1920p: device test 2026-12-11).
+            let what = |f: &serde_json::Value| {
+                let side = match (f["width"].as_u64(), f["height"].as_u64()) {
+                    (Some(w), Some(h)) => Some(w.min(h)),
+                    (_, h) => h,
+                };
+                format!("{} {}", f["format_id"].as_str().unwrap_or("?"), side.map(|h| format!("{h}p")).unwrap_or_else(|| "sound".into()))
+            };
             let streams = std::iter::once(what(&video)).chain(audio.as_ref().map(what)).collect::<Vec<_>>().join(" + ");
             crate::errors::note(&self.app, "Video", &task.url, &format!("Streams from YouTube's {app_name} app: {streams}{passed}"));
         }
@@ -474,7 +481,7 @@ impl Engine {
         // Activity (owner, #144): site only, no file names or links.
         match finished.status {
             Status::Completed => {
-                let size = finished.total.map(|n| format!(" ({:.1} MB)", n as f64 / 1e6)).unwrap_or_default();
+                let size = finished.total.map(|n| format!(" ({})", size_text(n))).unwrap_or_default();
                 crate::errors::note(&self.app, super::queues::area_of(finished.kind), &finished.url, &format!("Download finished{size}"));
             }
             Status::Failed => crate::errors::note(&self.app, super::queues::area_of(finished.kind), &finished.url, &format!("Download failed: {}", finished.error.as_deref().unwrap_or("unknown error"))),
@@ -560,6 +567,19 @@ impl Engine {
     }
 }
 
+/// A size the way the app's screens write it (`formatBytes` in api.ts: 1024 bytes a KB, one decimal from KB). The
+/// Activity line said 44.4 MB for a file the screens called 42.4 MB (device test 2026-12-11).
+fn size_text(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < UNITS.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 { format!("{n} B") } else { format!("{v:.1} {}", UNITS[i]) }
+}
+
 /// A YouTube stream refused with 403 (first line of the error; the technical text follows for the Error log).
 const YOUTUBE_REFUSED: &str = "YouTube refused the video stream (403). Retry looks the video up again and continues.";
 
@@ -618,6 +638,14 @@ fn video_total(done: u64, before: u64, file_total: Option<u64>, later: u64, late
 
 #[cfg(test)]
 mod video_total_tests {
+    #[test]
+    fn sizes_are_written_like_the_screens() {
+        assert_eq!(super::size_text(44_438_324), "42.4 MB");
+        assert_eq!(super::size_text(512), "512 B");
+        assert_eq!(super::size_text(1536), "1.5 KB");
+        assert_eq!(super::size_text(3 * 1024 * 1024 * 1024), "3.0 GB");
+    }
+
     use super::video_total;
     const MB: u64 = 1_000_000;
 

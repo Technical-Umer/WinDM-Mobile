@@ -4,6 +4,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (adb test of build 100495064, 2026-12-11: Short shared, downloaded at 1080p through VISIONOS, notification prompt shown)
+- Activity's "Download finished" size uses the screens' units (1024 bytes a KB): it said 44.4 MB for a file the screens called 42.4 MB.
+- Activity's stream line names a vertical video by its short side, as the quality list does ("137 1080p", was "137 1920p").
+
 ### Fixed (device test of build 100495047: YouTube videos download)
 - The quality list's radio buttons were 40 px circles on phones. The 40 px touch minimum for tabs and segmented buttons (`[role="radio"]`) also caught the radio button's circle, whose row is already the touch area. The circle is back to 16 px.
 - Toasts (Download complete, Download failed, …) show their text on one line, cut with "…". A long file name took three lines.
