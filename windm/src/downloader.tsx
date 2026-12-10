@@ -60,7 +60,9 @@ const useStyles = makeStyles({
   // A narrow Speed column ends the word in "…" instead of cutting it ("Connectir", owner 2026-11-29).
   busyText: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   sort: { display: "inline-flex", alignItems: "center", gap: "6px" },
-  toolbar: { margin: "-8px -12px 0" },
+  // Pulled out to the page edges like the cards: the toolbar's own maxWidth: 100% stopped it 24 px short on the right,
+  // and the type switcher with it (device test 2026-12-11).
+  toolbar: { margin: "-8px -12px 0", maxWidth: "none" },
   tableArea: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, margin: "0 -4px" },
   empty: { padding: "48px 0", textAlign: "center", color: c.text2 },
   note: { color: c.text2, fontSize: tokens.fontSizeBase200 },
@@ -561,7 +563,7 @@ export function DownloaderHome({
         </div>
         {!isMobile && <Grow />}
         <div className={isMobile ? s.mSwitcherWrap : undefined}>
-          <Switcher label="File types" items={types} value={type} onChange={setType} />
+          <Switcher label="File types" items={types} value={type} onChange={setType} fill={isMobile} />
         </div>
         {!isMobile && (
           <>

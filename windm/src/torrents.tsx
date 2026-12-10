@@ -32,7 +32,9 @@ import { c } from "./theme";
 export type { SpeedSample } from "./speedgraph";
 
 const useStyles = makeStyles({
-  toolbar: { margin: "-8px -12px 0" },
+  // Pulled out to the page edges like the cards: the toolbar's own maxWidth: 100% stopped it 24 px short on the right,
+  // and the type switcher with it (device test 2026-12-11).
+  toolbar: { margin: "-8px -12px 0", maxWidth: "none" },
   tableArea: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, margin: "0 -4px" },
   name: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 },
   ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },

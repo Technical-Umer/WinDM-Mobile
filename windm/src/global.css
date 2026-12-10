@@ -9,6 +9,10 @@ html, body, #root {
 
 /* Thin, minimal scrollbars in the WinUI style (thumb = ControlStrongFillColorDefault, no arrows). */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
+/* Phones: no space kept for scrollbars. Android's WebView reserved these 10 px on the right of every scroll area, so
+   the page had a wider gap on the right than on the left (device test 2026-12-11); touch scrolling needs no bar. */
+:root[data-mobile="true"] ::-webkit-scrollbar { width: 0; height: 0; }
+:root[data-mobile="true"] * { scrollbar-width: none; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 /* Hidden until the pointer comes near the scroll bar (owner, 2026-11-28; scrollnear.ts marks the list), then thin; a
