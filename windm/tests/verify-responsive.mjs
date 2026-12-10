@@ -1299,6 +1299,12 @@ async function runViewportScenario(browser, vp) {
     deviceScaleFactor: 1,
     hasTouch: vp.isMobile,
     isMobile: vp.isMobile,
+    // Sizes are measured right after a window opens: without motion they are final (a scale-in showed 40 px as 39).
+    reducedMotion: "reduce",
+    // What the Android app's WebView calls itself, so the page knows it runs on Android (responsive.ts).
+    ...(vp.platform === "android"
+      ? { userAgent: "Mozilla/5.0 (Linux; Android 13; SM-S918B Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36" }
+      : {}),
   });
   const page = await context.newPage();
 
@@ -1392,7 +1398,18 @@ async function runViewportScenario(browser, vp) {
 
     // Test MobileWindowHost AddWindow (+ Add)
     if (await clickIfVisible(page.getByRole("button", { name: "Add download" }))) {
-      await page.waitForTimeout(200);
+      // The window slides in (its 3D entrance ignores reduced motion): measure once it has stopped moving.
+      await page.waitForFunction(
+        () =>
+          new Promise((resolve) => {
+            const el = [...document.querySelectorAll('[role="dialog"]')].pop();
+            if (!el) return resolve(false);
+            const a = el.getBoundingClientRect().top;
+            setTimeout(() => resolve(Math.abs(el.getBoundingClientRect().top - a) < 0.5), 150);
+          }),
+        null,
+        { timeout: 3000 },
+      ).catch(() => {});
       await assertLayout(page, failures, `${vp.name} / MobileWindowHost AddWindow`, { isMobile: true, expectBottomNav: false });
       await clickIfVisible(page.locator('[role="dialog"]').last().getByRole("button", { name: "Cancel" }));
       await page.waitForTimeout(150);

@@ -156,7 +156,7 @@ export function FileInfoDialog({ pending, settings, onDone, queues, inApp, onClo
   const host = hostOf(pending.url);
   if (exists.view) return exists.view;
   return (
-    <WindowBody role="dialog" aria-label="Download file">
+    <WindowBody role={inApp ? "group" : "dialog"} aria-label="Download file">
       <div className={s.head}>
         <NameIcon name={name} category={category} size={32} />
         <div className={s.headText} style={{ gap: 0 }}>
@@ -308,7 +308,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
   if (exists.view) return exists.view;
   const headLine = noVideo ? "No video" : current ? [current.label, current.note?.split(" · ")[0], size(current)].filter(Boolean).join(" · ") : [pending.label ?? (audio ? `Audio only · ${musicFormat}` : "Best quality · MP4"), pending.size ? formatBytes(pending.size) : null].filter(Boolean).join(" · ");
   return (
-    <WindowBody role="dialog" aria-label="Download video">
+    <WindowBody role={inApp ? "group" : "dialog"} aria-label="Download video">
       <div className={s.head}>
         {thumbnail ? <img className={mergeClasses(s.thumb, mobile && s.thumbMobile)} src={thumbnail} alt="" /> : <NameIcon name={audio ? "a.mp3" : "a.mp4"} category={audio ? "music" : "video"} size={32} />}
         <div className={s.headText}>
@@ -503,7 +503,7 @@ export function AddWindow({
   const shown = fileName || info?.fileName || "";
   if (exists.view) return exists.view;
   return (
-    <WindowBody role="dialog" aria-label="Add download">
+    <WindowBody role={inApp ? "group" : "dialog"} aria-label="Add download">
       {/* The header keeps its place while the link is read (owner, 2026-11-28: the window grew and shrank when the
           details arrived): the loading ring and "Reading the link…" first, then the file in the same space. */}
       {info ? (

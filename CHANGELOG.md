@@ -4,6 +4,15 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (evening of 2026-12-10)
+- **Android 14+: downloads run as user-initiated data transfer jobs** (`DownloadJobService`, `RUN_USER_INITIATED_JOBS`) when WinDM is on screen as they start. Unlike the foreground service, whose dataSync type gets about 6 hours a day on Android 15+, these jobs have no daily limit. They show the same "Downloading…" notification. The foreground service is still used on older Android, and when a download starts while WinDM is in the background. Pause all now also stops the service that only took the tap.
+- **Phones in landscape** use the phone layout everywhere. Components that didn't pass a platform checked only the width and fell back to the desktop layout at 823 px wide (30 px settings rows, 16 px checkboxes). `isMobileViewport` now detects Android from the WebView itself.
+- The speed panel sits under dialogs and sheets (stacking order 45, was 1000). In landscape, its button covered a sheet's Close button.
+- In a saved site's view on phones, the header, filter bar and files scroll together. In landscape the bar was pushed off-screen.
+- In-app windows on phones (Add download, Download video, playlist, Spotify) no longer mark their content as a second dialog inside the sheet.
+- `tests/verify-responsive.mjs` uses the Android WebView's browser name for phone sizes, turns motion off, and waits for windows to stop moving before measuring. **All five sizes pass** (360, 384, 412, 823 landscape, 1280 desktop). It was 333 failures once the suite first ran to the end.
+- Docs: README has a "WinDM on Android" section (what works, what doesn't, permissions) and an Android privacy note. CONTRIBUTING covers Android changes; SECURITY asks for the Android version.
+
 ### Changed (storage, later on 2026-12-10)
 - **No more "All files access".** `MANAGE_EXTERNAL_STORAGE` and the prompt for it at first start are gone. Google Play only allows that permission for file managers. Since Android 11, an app may create files in the shared Download folder by path with no permission, and the files it makes there are its own. Android 10 and older still ask for the old write permission (`WRITE_EXTERNAL_STORAGE`, now `maxSdkVersion="29"`; `READ_EXTERNAL_STORAGE` is `maxSdkVersion="32"`).
 - Choose folder on Android starts in Download, offers Download and Download/WinDM, and checks that WinDM can write a folder before taking it (`check_folder`, which writes and removes a probe file). A typed download folder in Settings gets the same check. The engine also refuses an unwritable folder.

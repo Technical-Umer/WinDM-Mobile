@@ -191,7 +191,7 @@ export function PlaylistWindow({ pending, settings, queues, onDone, inApp, onClo
   // File already exists for the whole playlist, in place of the window's content while it asks.
   if (exists.view) return exists.view;
   return (
-    <WindowBody role="dialog" aria-label="Download playlist">
+    <WindowBody role={inApp ? "group" : "dialog"} aria-label="Download playlist">
       <div className={s.head}>
         {list?.thumbnail ? <img className={mergeClasses(s.thumb, mobile && s.thumbMobile)} src={list.thumbnail} alt="" /> : <NameIcon name="a.mp4" category="video" size={32} />}
         <div className={s.headText}>

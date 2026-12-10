@@ -7,12 +7,18 @@ export function hasTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+/** The Android app's WebView (its browser name says Android). */
+const ON_ANDROID_UA = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+/**
+ * Phone layout: narrow windows, and Android phones in landscape too. Without `platform` the browser name decides,
+ * so every component agrees (2026-12-10: in landscape some used the desktop layout and some the phone one, which
+ * left 30 px settings rows and 16 px checkboxes on a touch screen).
+ */
 export function isMobileViewport(platform?: string): boolean {
   if (typeof window === "undefined") return false;
-  return (
-    window.innerWidth < MOBILE_BREAKPOINT ||
-    (platform === "android" && window.innerWidth < ANDROID_LANDSCAPE_BREAKPOINT)
-  );
+  const android = platform ? platform === "android" : ON_ANDROID_UA;
+  return window.innerWidth < MOBILE_BREAKPOINT || (android && window.innerWidth < ANDROID_LANDSCAPE_BREAKPOINT);
 }
 
 export function useIsMobile(platform?: string): boolean {

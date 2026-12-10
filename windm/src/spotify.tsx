@@ -242,7 +242,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone, inApp, onClos
     const song = songs[0];
     const match = song ? found(song) : undefined;
     return (
-      <WindowBody role="dialog" aria-label="Download audio">
+      <WindowBody role={inApp ? "group" : "dialog"} aria-label="Download audio">
         {header}
         <div className={s.section} style={{ alignItems: "flex-start" }}>
           {switcher}
@@ -292,7 +292,7 @@ export function SpotifyWindow({ pending, settings, queues, onDone, inApp, onClos
   const allOn = pickable.length > 0 && pickable.every(({ n }) => picked.has(n));
   const someOn = pickable.some(({ n }) => picked.has(n));
   return (
-    <WindowBody role="dialog" aria-label="Download playlist" data-width={640}>
+    <WindowBody role={inApp ? "group" : "dialog"} aria-label="Download playlist" data-width={640}>
       {header}
       <div className={s.section}>
         <div className={s.toolbar}>

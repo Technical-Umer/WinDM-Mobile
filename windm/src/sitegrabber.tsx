@@ -51,7 +51,11 @@ const useStyles = makeStyles({
   filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
   switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   scroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", gap: "16px", padding: "6px 16px 16px" },
-  scrollMobile: { padding: "6px 12px 16px" },
+  // Phones: the site header, filter bar and files scroll as one, so the bar isn't pushed off a short (landscape)
+  // screen (responsive check 2026-12-10), like the grab page.
+  scrollMobile: { padding: "6px 12px 16px", flex: "none", minHeight: "auto", overflowY: "visible" },
+  mobileScroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", overscrollBehavior: "contain" },
+  together: { display: "contents" },
   group: { display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 },
   sectionHead: { display: "flex", alignItems: "center", gap: "6px" },
   sectionTitle: { fontSize: "13px", lineHeight: "18px", fontWeight: tokens.fontWeightSemibold, color: c.text },
@@ -394,6 +398,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
 
   return (
     <>
+      <div className={isMobile ? s.mobileScroll : s.together}>
       <div className={mergeClasses(s.head, isMobile && s.headMobile)}>
         <div className={mergeClasses(s.mini, isMobile && s.miniMobile)}>{shot ? <img className={s.miniImg} src={shot} alt="" /> : <I.Site size={28} />}</div>
         <div className={s.info}>
@@ -472,6 +477,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
             {shown.length === 0 && <div className={s.none}>Nothing matches the filter.</div>}
           </>
         )}
+      </div>
       </div>
       {preview !== null && items[preview] && (
         <PreviewDialog

@@ -18,6 +18,32 @@
   <img src="docs/images/readme-features.png" width="100%" alt="Everything in one app: video or audio, see the speed, torrents, grab a website, edit SVG, songs with covers, custom themes, sounds and moving icons, scheduler.">
 </p>
 
+## WinDM on Android
+
+This repository (**WinDM-Mobile**) is WinDM brought to Android phones: the same engine, a phone layout with a
+bottom bar, and Android's own share sheet, notifications and files apps. It isn't in the Play Store yet. The
+[Android build](.github/workflows/android.yml) makes an unsigned APK, and [docs/BUILDING.md](docs/BUILDING.md) shows how
+to build and sign one yourself.
+
+**What it does on Android**
+
+- Downloads files from direct links, with the same segmented, resumable engine as on Windows.
+- Downloads YouTube videos and Shorts. It reads YouTube itself, so it needs no yt-dlp or FFmpeg, and it joins the
+  video and sound on the phone.
+- Torrents and magnet links.
+- The Site grabber: a page's files, its SVGs, and the page saved as HTML.
+- **Share › WinDM** from any app, and opening magnet links and `.torrent` files with WinDM.
+- Keeps downloading in the background, with a "Downloading…" notification and **Pause all** on it.
+
+**Not on Android (yet)**: videos from other sites, playlists and Spotify (these need yt-dlp, which the Windows app
+uses), the browser add-on, GIFs & stickers, and saving a page as a picture or PDF (these need Microsoft Edge).
+
+**Permissions it asks for**
+
+- Notifications: for the "Downloading…" notification and to say when a download finishes or fails.
+- On Android 10 and older only: storage, to save into the Download folder. Newer Android lets WinDM save there without
+  asking. WinDM doesn't ask for "All files access". It saves into **Download** and folders inside it.
+
 ## Install
 
 <p align="center">
@@ -64,6 +90,10 @@ Once a day WinDM asks this repository's latest release whether there's a new ver
 `latest.json` from GitHub; nothing about you is sent). Updates are signed, and WinDM installs only a file whose
 signature matches.
 
+**On Android**: the cookies a download needs and the proxy login are encrypted with a key kept in the phone's Android
+Keystore, so they can't be read off the phone. Nothing is sent to the developers; the Android app has no update check.
+Links you share to WinDM stay on the phone.
+
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by
@@ -84,6 +114,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 | Folder | What it is |
 |---|---|
 | `windm/` | The app: [Tauri 2](https://v2.tauri.app) + React + TypeScript (`src/`), Rust backend (`src-tauri/`) |
+| `windm/src-tauri/gen/android/` | The Android app's shell (Kotlin): the download service, sharing, opening files, the Keystore |
 | `windm-core/` | The download engine: segmented, resumable HTTP, speed limiter, local control port |
 | `windm-nmhost/` | Native-messaging helper between the browser add-on and the running app |
 | `windm-setup/` | The small setup window (`WinDM-Setup.exe`) that runs the installer |

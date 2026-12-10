@@ -34,6 +34,8 @@ class DownloadService : Service() {
     // "Pause all" on the notification: the engine picks it up with its next update (MainActivity.updateDownloads).
     if (intent?.action == ACTION_PAUSE_ALL) {
       pendingCommand = "pause_all"
+      // Started only to take the tap (the download job keeps things alive on Android 14+): don't linger.
+      if (!running) stopSelf(startId)
       return START_NOT_STICKY
     }
     val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Downloading"
@@ -157,17 +159,24 @@ class DownloadService : Service() {
       return b.build()
     }
 
-    /** Start, update or stop the service. `active` = number of running downloads. */
+    /**
+     * Start, update or stop what keeps downloads alive. `active` = number of running downloads. Android 14+ with
+     * WinDM on screen: a user-initiated data transfer job ([DownloadJobService], no daily limit); otherwise this
+     * foreground service.
+     */
     @SuppressLint("MissingPermission")
     fun update(ctx: Context, active: Int, title: String, text: String, progress: Int) {
+      val jobs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
       if (active <= 0) {
+        if (jobs && DownloadJobService.active) DownloadJobService.finish(ctx)
         if (running) {
           try { ctx.stopService(Intent(ctx, DownloadService::class.java)) } catch (_: Exception) {}
         }
         return
       }
-      if (running) {
-        // Already in the foreground: just refresh the notification.
+      if (jobs) DownloadJobService.remember(title, text, progress)
+      if (running || (jobs && DownloadJobService.running)) {
+        // Already kept alive: just refresh the notification (the job and the service share its id).
         try {
           if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
             NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, build(ctx, title, text, progress))
@@ -175,6 +184,8 @@ class DownloadService : Service() {
         } catch (_: Exception) {}
         return
       }
+      if (jobs && DownloadJobService.active) return // asked for, starting
+      if (jobs && MainActivity.isInForeground() && DownloadJobService.start(ctx, title, text, progress)) return
       val intent = Intent(ctx, DownloadService::class.java).apply {
         putExtra(EXTRA_TITLE, title)
         putExtra(EXTRA_TEXT, text)
