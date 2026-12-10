@@ -196,6 +196,14 @@ impl Engine {
             Err(e) => return Some(Err(e)),
         };
         let (video, audio) = media::pick_streams(info["formats"].as_array()?, quality)?;
+        // Which YouTube app's links these are, in Activity: YouTube treats them differently (403s, device test
+        // 2026-12-10).
+        if let Some(app_name) = video["innertube_client"].as_str() {
+            let passed = info["innertube_skipped"].as_str().filter(|t| !t.is_empty()).map(|t| format!(" (passed over: {t})")).unwrap_or_default();
+            let what = |f: &serde_json::Value| format!("{} {}", f["format_id"].as_str().unwrap_or("?"), f["height"].as_u64().map(|h| format!("{h}p")).unwrap_or_else(|| "sound".into()));
+            let streams = std::iter::once(what(&video)).chain(audio.as_ref().map(what)).collect::<Vec<_>>().join(" + ");
+            crate::errors::note(&self.app, "Video", &task.url, &format!("Streams from YouTube's {app_name} app: {streams}{passed}"));
+        }
         let work = video_work_dir(&task.path, &task.id).ok()?;
         let out_ext = if audio.is_none() {
             video["ext"].as_str().unwrap_or("mp4").to_string()
@@ -331,7 +339,7 @@ impl Engine {
                     // YT_CLIENTS), and run_media tries once more by itself.
                     let refused = matches!(&e, windm_core::WindmError::BadStatus(s, _) if s.as_u16() == 403);
                     if refused && media::youtube_stream_refused(f) {
-                        return Some(Err(format!("{YOUTUBE_REFUSED}\n{e}")));
+                        return Some(Err(format!("{YOUTUBE_REFUSED}\n{e} (YouTube app: {})", f["innertube_client"].as_str().unwrap_or("?"))));
                     }
                     return Some(Err(plain_error(&e, opts.retry_for)));
                 }

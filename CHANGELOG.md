@@ -4,6 +4,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (device test of build 100494973)
+- **The download window showed no progress** while the download's row in the list moved. Progress goes to the task store and the app's state only changes when a download starts, stops or fails, but the in-app download window read the app's state. It now reads the task store (`useLiveTask`), like the list.
+- YouTube videos: Activity now says which YouTube app the streams came from, which streams were picked, and why other apps were passed over. A refused stream's error (Error log) names the app. The request also sends the app's User-Agent in its context, as yt-dlp does. This is to find the cause of the 403s that remain.
+
 ### Fixed (device test of build 100494821)
 - **YouTube videos failing with "403 Forbidden"** partway through while Shorts worked. WinDM asked YouTube for the streams as its Android app, whose stream links now need a "PO token": without one, YouTube sends about the first part and then refuses. WinDM now asks as YouTube's Meta Quest app (`ANDROID_VR`) first, whose links don't need one, with the Android and iOS apps as fallbacks (age-restricted videos). When YouTube still refuses a stream, WinDM looks the video up again with the next app and continues from what's downloaded, once by itself, and Retry does the same.
 - **Errors in the download screens are short.** The details sheet, download window and torrent panel show the first line only, with web addresses cut to the site name and at most 160 characters. A YouTube 403 used to fill the screen with a 1,500-character link. The Error log keeps the full text. Video errors now use the same plain words as file downloads.

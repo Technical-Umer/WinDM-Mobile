@@ -509,9 +509,9 @@ pub fn youtube_stream_refused(format: &serde_json::Value) -> bool {
     true
 }
 
-/// The context YouTube's `/player` wants from each app.
-fn yt_context(name: &str, version: &str) -> serde_json::Value {
-    let mut c = serde_json::json!({ "clientName": name, "clientVersion": version, "hl": "en", "gl": "US" });
+/// The context YouTube's `/player` wants from each app (with its User-Agent, as yt-dlp sends it).
+fn yt_context(name: &str, version: &str, ua: &str) -> serde_json::Value {
+    let mut c = serde_json::json!({ "clientName": name, "clientVersion": version, "userAgent": ua, "hl": "en", "gl": "US" });
     match name {
         "ANDROID_VR" => {
             c["deviceMake"] = "Oculus".into();
@@ -535,57 +535,52 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
     let first = YT_FIRST.load(std::sync::atomic::Ordering::Relaxed) % YT_CLIENTS.len();
     let clients = (0..YT_CLIENTS.len()).map(|k| YT_CLIENTS[(first + k) % YT_CLIENTS.len()]);
 
+    // Why each app was passed over, for the log (device test 2026-12-10: which app gave the streams that 403'd).
+    let mut skipped: Vec<String> = Vec::new();
     let mut last_err = "Couldn't read this YouTube video".to_string();
     for (name, client_id, ver, ua) in clients {
         let body = serde_json::json!({
             "videoId": video_id,
-            "context": { "client": yt_context(name, ver) },
+            "context": { "client": yt_context(name, ver, ua) },
             "contentCheckOk": true,
             "racyCheckOk": true
         });
-        let resp = match client
-            .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-            .header(reqwest::header::USER_AGENT, ua)
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .header("X-YouTube-Client-Name", client_id)
-            .header("X-YouTube-Client-Version", ver)
-            .body(body.to_string())
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                last_err = e.to_string();
-                continue;
+        let answer: Result<serde_json::Value, String> = async {
+            let resp = client
+                .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                .header(reqwest::header::USER_AGENT, ua)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .header("X-YouTube-Client-Name", client_id)
+                .header("X-YouTube-Client-Version", ver)
+                .body(body.to_string())
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("YouTube returned HTTP {}", resp.status()));
             }
-        };
-        if !resp.status().is_success() {
-            last_err = format!("YouTube returned HTTP {}", resp.status());
-            continue;
+            let bytes = resp.bytes().await.map_err(|_| "Failed reading response from YouTube".to_string())?;
+            serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| "Invalid response from YouTube".to_string())
         }
-        let Ok(bytes) = resp.bytes().await else {
-            last_err = "Failed reading response from YouTube".into();
-            continue;
-        };
-        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-            last_err = "Invalid response from YouTube".into();
-            continue;
-        };
-        match innertube_doc(&v, &video_id, ua) {
+        .await;
+        match answer.and_then(|v| innertube_doc(&v, &video_id, ua)) {
             Ok(mut doc) => {
                 if let Some(formats) = doc["formats"].as_array_mut() {
                     for f in formats {
                         f["innertube_client"] = name.into();
                     }
                 }
+                // Said in Activity when the download starts (runners.rs run_video_direct).
+                doc["innertube_skipped"] = skipped.join("; ").into();
                 return serde_json::to_vec(&doc).map_err(|e| e.to_string());
             }
             Err(e) => {
+                skipped.push(format!("{name}: {}", e.lines().next().unwrap_or(&e)));
                 last_err = e;
-                continue;
             }
         }
     }
+    crate::logfile::line("Video", "youtube.com", &format!("{video_id}: no YouTube app gave streams ({})", skipped.join("; ")));
     Err(last_err)
 }
 
@@ -899,12 +894,13 @@ mod tests {
 
     #[test]
     fn each_youtube_app_sends_its_own_context() {
-        let vr = yt_context("ANDROID_VR", "1.65.10");
+        let vr = yt_context("ANDROID_VR", "1.65.10", "UA");
+        assert_eq!(vr["userAgent"], "UA");
         assert_eq!(vr["clientName"], "ANDROID_VR");
         assert_eq!(vr["deviceModel"], "Quest 3");
         assert_eq!(vr["androidSdkVersion"], 32);
-        assert_eq!(yt_context("ANDROID", "20.10.38")["androidSdkVersion"], 34);
-        assert_eq!(yt_context("IOS", "20.10.4")["deviceModel"], "iPhone16,2");
+        assert_eq!(yt_context("ANDROID", "20.10.38", "UA")["androidSdkVersion"], 34);
+        assert_eq!(yt_context("IOS", "20.10.4", "UA")["deviceModel"], "iPhone16,2");
         assert_eq!(YT_CLIENTS[0].0, "ANDROID_VR", "the app whose links need no PO token goes first");
     }
 

@@ -3,6 +3,7 @@ import { makeStyles, tokens } from "@fluentui/react-components";
 import { api, AppState, Task } from "./api";
 import { AddWindow, VideoConfirmDialog } from "./fileinfo";
 import { DownloadWindow } from "./downloadwindow";
+import { useLiveTask } from "./taskstore";
 import { LoginWindow, type PendingLogin } from "./login";
 import { LimitWindow } from "./limit";
 import { DialogRoot, DialogShell } from "./ui/Dialog";
@@ -89,6 +90,9 @@ export function MobileWindowHost({
   }, [promptId, promptNonce]);
   const dlTaskId = modal?.kind === "dl" ? modal.taskId : null;
   const liveTask = dlTaskId ? tasks.find((t) => t.id === dlTaskId) : undefined;
+  // Progress comes from the task store: the app's state only changes when a download starts, stops or fails
+  // (listenMainTasks), so the window showed 0 % while the list's row moved (device test 2026-12-10).
+  const dlTask = useLiveTask(modal?.kind === "dl" ? (liveTask ?? modal.task) : undefined);
   const sawLiveTask = useRef(false);
 
   useEffect(() => {
@@ -116,7 +120,6 @@ export function MobileWindowHost({
 
   const openVideo = (u: string) => onChange({ kind: "video", url: u });
 
-  const dlTask = modal.kind === "dl" ? (liveTask ?? modal.task) : undefined;
 
   return (
     <DialogRoot open onOpenChange={(o) => !o && onClose()}>
