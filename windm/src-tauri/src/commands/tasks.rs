@@ -209,6 +209,13 @@ pub fn resume_all(engine: State<Shared>) {
     engine.resume_all()
 }
 
+/// Whether WinDM can save into `path` (Choose folder checks before taking it; on Android only Download and the
+/// folders inside it can be written without "All files access").
+#[tauri::command]
+pub fn check_folder(path: String) -> Result<(), String> {
+    crate::android::folder_writable(std::path::Path::new(&path))
+}
+
 #[tauri::command]
 pub fn set_settings(engine: State<Shared>, mut settings: Settings) {
     // Browser › Only these file types: plain extensions, the same rule as the add-on's (control.rs).
@@ -275,11 +282,18 @@ pub fn open_task(engine: State<Shared>, id: String, reveal: bool) -> Result<(), 
         if task.status == engine::Status::Completed {
             return Err(MISSING_FILE.into());
         }
-        engine::open_path(&task.path, reveal);
-        return Ok(());
+        return opened(engine::open_path(&task.path, reveal), reveal);
     };
-    engine::open_path(&path, reveal);
-    Ok(())
+    opened(engine::open_path(&path, reveal), reveal)
+}
+
+/// Open / Show in folder that no app took (Android): say so rather than nothing happening.
+fn opened(ok: bool, reveal: bool) -> Result<(), String> {
+    match (ok, reveal) {
+        (true, _) => Ok(()),
+        (false, false) => Err("No app on this device can open this file.".into()),
+        (false, true) => Err("Couldn't open the folder. Find the file in your Files app, under Download › WinDM.".into()),
+    }
 }
 
 /// Where a download is on disk, if it is. A torrent's path is `<its folder>\<torrent name>`; a torrent whose files
@@ -296,7 +310,11 @@ fn on_disk(task: &engine::Task) -> Option<std::path::PathBuf> {
     std::fs::read_dir(folder).ok()?.flatten().next().map(|_| folder.to_path_buf())
 }
 
-pub const MISSING_FILE: &str = "This file isn't on your PC any more. It was moved or deleted.";
+pub const MISSING_FILE: &str = if cfg!(target_os = "android") {
+    "This file isn't on your device any more. It was moved or deleted."
+} else {
+    "This file isn't on your PC any more. It was moved or deleted."
+};
 
 /// Finished downloads whose file is gone (moved or deleted outside WinDM).
 #[tauri::command]

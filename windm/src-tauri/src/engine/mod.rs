@@ -377,7 +377,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             #[cfg(target_os = "android")]
-            download_dir: PathBuf::from("/storage/emulated/0/Download/WinDM"),
+            download_dir: PathBuf::from("/storage/emulated/0/Download"),
             #[cfg(not(target_os = "android"))]
             download_dir: dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(std::env::temp_dir),
             connections: DownloadOptions::default().max_connections,
@@ -775,7 +775,9 @@ impl Engine {
     }
 }
 
-pub fn open_path(path: &Path, reveal: bool) {
+/// Opens `path` with its app, or (`reveal`) shows it in its folder. `false` when that surely failed (Android: no app
+/// took it), so the caller can say so instead of nothing happening (device test 2026-12-10).
+pub fn open_path(path: &Path, reveal: bool) -> bool {
     let path = existing_path(path);
     let path = path.as_path();
     #[cfg(windows)]
@@ -792,12 +794,31 @@ pub fn open_path(path: &Path, reveal: bool) {
             cmd.arg(dir); // the file isn't there (yet): open its folder
         }
         let _ = cmd.spawn();
+        return true;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    {
+        let ok = crate::android::open_file(path, reveal);
+        if !ok {
+            tracing::warn!("no app opened {}", path.display());
+        }
+        return ok;
+    }
+    #[cfg(all(not(windows), not(target_os = "android")))]
     {
         let target = if reveal || !path.exists() { path.parent().unwrap_or(path) } else { path };
         let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+        return true;
     }
+}
+
+/// `<download folder>\WinDM`. On Android, a download folder that is already called WinDM is the root itself: the
+/// first Android builds defaulted to Download/WinDM and so saved into Download/WinDM/WinDM/… (device test 2026-12-10).
+pub fn windm_root_in(download_dir: &Path) -> PathBuf {
+    if cfg!(target_os = "android") && download_dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("WinDM")) {
+        return download_dir.to_path_buf();
+    }
+    download_dir.join("WinDM")
 }
 
 impl Engine {
@@ -961,6 +982,13 @@ impl Engine {
                         ticker.stats.locked().save(&data_dir().join("stats.json"));
                     }
                 }
+                #[cfg(target_os = "android")]
+                {
+                    let summary = crate::android::Summary::of(&ticker.tasks.locked());
+                    if crate::android::downloads_tick(summary) == Some(crate::android::NotificationCommand::PauseAll) {
+                        ticker.pause_all();
+                    }
+                }
                 let torrent_active = ticker.tasks.locked().iter().any(|t| t.kind == Kind::Torrent && matches!(t.status, Status::Downloading | Status::Seeding));
                 if ticker.dirty.swap(false, Ordering::AcqRel) || torrent_active || !ticker.active.locked().is_empty() {
                     let tasks = ticker.visible_tasks();
@@ -1101,6 +1129,16 @@ impl Engine {
     }
 
     pub fn set_settings(self: &Arc<Self>, mut s: Settings) {
+        // Android: a download folder WinDM can't write to (outside Download, without "All files access") is not
+        // taken; the page checks first (check_folder), this keeps a typed path from slipping through.
+        #[cfg(target_os = "android")]
+        {
+            let old = self.settings().download_dir;
+            if s.download_dir != old && crate::android::folder_writable(&s.download_dir).is_err() {
+                tracing::warn!("download folder {} isn't writable; keeping {}", s.download_dir.display(), old.display());
+                s.download_dir = old;
+            }
+        }
         s.connections = s.connections.clamp(1, 32);
         s.connections_per_server = s.connections_per_server.clamp(1, 64);
         self.servers.set_default(s.connections_per_server);
@@ -1110,7 +1148,9 @@ impl Engine {
         s.torrent_peer_limit = s.torrent_peer_limit.clamp(10, 2000);
         if self.settings().start_with_windows != s.start_with_windows {
             let on = s.start_with_windows;
-            std::thread::spawn(move || crate::pcside::set_start_with_windows(on));
+            if cfg!(windows) {
+                std::thread::spawn(move || crate::pcside::set_start_with_windows(on));
+            }
         }
         let sweep = self.settings().remove_finished != s.remove_finished;
         // "Right away" counts from when it's picked: the finished downloads already in the list stay (found in the
@@ -1211,7 +1251,7 @@ impl Engine {
 
     /// `<Download folder>\WinDM`: everything WinDM saves goes in here (owner, 2026-11-28).
     pub fn windm_root(&self) -> PathBuf {
-        self.settings().download_dir.join("WinDM")
+        windm_root_in(&self.settings().download_dir)
     }
 
     /// The owner's folder layout, made at start and whenever the download folder changes, and kept even when empty:
@@ -1242,6 +1282,22 @@ impl Engine {
 
     /// Changes settings under their lock and saves them, so two changes at the same time can't undo each other
     /// (the daily yt-dlp update used to write an older copy over the owner's change, M5).
+    /// Android, at start: a download folder chosen under "All files access" (builds before 2026-12-10) that can't be
+    /// written now goes back to Download, so downloads don't fail one by one.
+    #[cfg(target_os = "android")]
+    pub fn check_download_dir(&self) {
+        let dir = self.settings().download_dir;
+        if crate::android::folder_writable(&dir).is_ok() {
+            return;
+        }
+        let default = Settings::default().download_dir;
+        if default != dir && crate::android::folder_writable(&default).is_ok() {
+            tracing::warn!("download folder {} isn't writable any more; using {}", dir.display(), default.display());
+            self.update_settings(|s| s.download_dir = default.clone());
+            crate::errors::note(&self.app, "WinDM", "Download folder", &format!("{} can't be used on this Android any more, so downloads go to {} now.", dir.display(), default.display()));
+        }
+    }
+
     pub(super) fn update_settings(&self, f: impl FnOnce(&mut Settings)) {
         let mut g = self.settings.locked();
         f(&mut g);

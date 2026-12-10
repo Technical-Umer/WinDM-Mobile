@@ -142,9 +142,16 @@ input, textarea, [contenteditable="true"], .selectable { -webkit-user-select: te
   min-height: 40px;
 }
 
+/* Tabs, segmented buttons and radio-style toggles: 40 px on phones like every other control (they were 36 px, under
+   the touch minimum the responsive check asks for, 2026-12-10). */
 :root[data-mobile="true"] button.fui-Button[role="tab"] {
-  min-height: 36px;
-  height: 36px;
+  min-height: 40px;
+  height: 40px;
+}
+
+:root[data-mobile="true"] :is([role="tab"], [role="radio"]):not([data-compact]) {
+  min-height: 40px;
+  min-width: 40px;
 }
 
 :root[data-mobile="true"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]) {
@@ -189,8 +196,13 @@ input, textarea, [contenteditable="true"], .selectable { -webkit-user-select: te
   }
 
   button.fui-Button[role="tab"] {
-    min-height: 36px;
-    height: 36px;
+    min-height: 40px;
+    height: 40px;
+  }
+
+  :is([role="tab"], [role="radio"]):not([data-compact]) {
+    min-height: 40px;
+    min-width: 40px;
   }
 
   :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]) {

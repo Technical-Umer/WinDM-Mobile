@@ -161,15 +161,31 @@ pub fn grab_folder(engine: State<Shared>, kind: String, site: String) -> String 
     engine.grab_folder(&kind, &site).display().to_string()
 }
 
-/// Open a folder in File Explorer.
+/// Open a folder, or a file with its app; `reveal`: show the file in its folder instead (Show in folder, which
+/// opened the file itself before 2026-12-10).
 #[tauri::command]
-pub fn open_folder(engine: State<Shared>, path: String) -> Result<(), String> {
+pub fn open_folder(engine: State<Shared>, path: String, reveal: Option<bool>) -> Result<(), String> {
     let p = std::path::Path::new(&path);
     if !engine.may_open(p) {
         return Err("WinDM only opens its own downloads and folders".into());
     }
-    engine::open_path(p, false);
-    Ok(())
+    if engine::open_path(p, reveal.unwrap_or(false)) {
+        Ok(())
+    } else {
+        Err("No app on this device could open it.".into())
+    }
+}
+
+/// Android: hand WinDM's own files to another app through the system share sheet (Saved sites › Share).
+#[tauri::command]
+pub fn share_files(engine: State<Shared>, paths: Vec<String>) -> Result<(), String> {
+    if paths.is_empty() || !paths.iter().all(|p| engine.may_open(std::path::Path::new(p))) {
+        return Err("WinDM only shares its own downloads".into());
+    }
+    #[cfg(target_os = "android")]
+    return if crate::android::share_files(&paths) { Ok(()) } else { Err("Couldn't open the share sheet".into()) };
+    #[cfg(not(target_os = "android"))]
+    Err("Sharing works on Android only".into())
 }
 
 /// Where GIFs are saved: WinDM\Site grabber\GIFs & stickers (owner, 2026-11-28), and the older WinDM\GIFs and

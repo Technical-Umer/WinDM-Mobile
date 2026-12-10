@@ -30,7 +30,9 @@ const useStyles = makeStyles({
     position: "absolute",
     top: 0,
     right: 0,
-    zIndex: 1000,
+    // Above the page and its dimmed backdrop (30), under dialogs and sheets (50): at 1000 the speed button covered a
+    // sheet's Close button on a phone in landscape (responsive check, 2026-12-10).
+    zIndex: 45,
     width: `${EXPANDED.w}px`,
     height: `${EXPANDED.h}px`,
     boxSizing: "border-box",
@@ -43,7 +45,7 @@ const useStyles = makeStyles({
   layer: { position: "absolute", inset: 0, borderRadius: "12px", pointerEvents: "none", willChange: "clip-path" },
   fill: { backgroundColor: c.button },
   frost: { ...frost, boxShadow: "none" },
-  shadow: { position: "absolute", top: 0, right: 0, width: `${EXPANDED.w}px`, height: `${EXPANDED.h}px`, borderRadius: "12px", boxShadow: tokens.shadow28, pointerEvents: "none", zIndex: 999 },
+  shadow: { position: "absolute", top: 0, right: 0, width: `${EXPANDED.w}px`, height: `${EXPANDED.h}px`, borderRadius: "12px", boxShadow: tokens.shadow28, pointerEvents: "none", zIndex: 44 },
   content: { position: "absolute", inset: 0, overflow: "hidden", willChange: "clip-path", pointerEvents: "auto", display: "flex", flexDirection: "column" },
   head: { display: "flex", alignItems: "center", gap: "6px", height: `${COLLAPSED.h - 2}px`, padding: "0 10px", justifyContent: "center", whiteSpace: "nowrap", flexShrink: 0 },
   headOpen: { justifyContent: "flex-start", height: "40px", padding: "0 12px", fontSize: "13px", lineHeight: "18px", fontWeight: tokens.fontWeightSemibold },

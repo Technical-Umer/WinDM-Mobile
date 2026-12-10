@@ -24,7 +24,7 @@ import { Chips, useFolded, usePageStyles } from "./page";
 import { motion } from "motion/react";
 import { c, frost, frosted, PANEL_RADIUS, RADIUS } from "./theme";
 import { Button as V2Button } from "./ui/Button";
-import { Field } from "./ui/Field";
+import { Field, linkFieldProps } from "./ui/Field";
 import { Switcher } from "./ui/Switcher";
 import { Table as V2Table, type Column } from "./ui/Table";
 import { Grow } from "./ui/Card";
@@ -317,7 +317,12 @@ const useGrabStyles = makeStyles({
   filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
   switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   tableArea: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", padding: "0 8px" },
-  mobileList: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", gap: "8px", padding: "4px 4px 12px" },
+  mobileList: { display: "flex", flexDirection: "column", gap: "8px", padding: "4px 4px 12px" },
+  // Phones: the page header, filters and file list scroll as one, so the list isn't squeezed to a sliver between
+  // them and the footer (device test 2026-12-10: the files couldn't be scrolled to).
+  mobileScroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", overscrollBehavior: "contain" },
+  together: { display: "contents" },
+  tableAreaMobile: { flex: "none", minHeight: "auto" },
   mobileCard: {
     display: "flex",
     alignItems: "center",
@@ -625,6 +630,7 @@ export function GrabberPage({
         className={g.linkInline}
         value={url}
         placeholder="Paste a page link"
+        {...linkFieldProps}
         contentBefore={<I.Globe size={14} />}
         onChange={(_, d) => setUrl(d.value)}
         onKeyDown={(e) => {
@@ -666,6 +672,7 @@ export function GrabberPage({
         className={page ? g.linkShown : g.linkEmpty}
         value={url}
         placeholder="Paste a page link"
+        {...linkFieldProps}
         contentBefore={<I.Globe size={14} />}
         onChange={(_, d) => setUrl(d.value)}
         onKeyDown={(e) => {
@@ -715,22 +722,26 @@ export function GrabberPage({
           <span className={g.emptyTitle}>Grab files from a page</span>
           <span className={g.emptyText}>
             {isAndroid
-              ? "Paste a page link and press Grab to list its files or save the page as HTML."
+              ? "Paste a page link and press Grab to list its files, save the page as HTML, or grab its SVGs."
               : "Paste a page link and press Grab to list its files, save the page as a picture, PDF or HTML, or grab its SVGs."}
           </span>
           <span className={g.emptyNote}>Pages that need a login aren't supported.</span>
         </div>
       ) : (
         <>
+          <div className={isMobile ? g.mobileScroll : g.together}>
           <div className={mergeClasses(g.site, isMobile && g.siteMobile)}>
-            <div className={mergeClasses(g.shot, isMobile && g.shotMobile)}>
-              {shot?.src ? <img className={g.shotImg} src={shot.src} alt="" /> : shot?.error ? <I.Site size={28} /> : <Spinner size="tiny" />}
-              {shot?.src && (
-                <button type="button" className={mergeClasses(g.full, isMobile && g.fullMobile)} aria-label="Open the page picture" title="Open the page picture" onClick={() => setBigPage(true)}>
-                  <I.Maximize size={14} />
-                </button>
-              )}
-            </div>
+            {/* No page picture on Android (it needs Edge): no box with a spinner that never ends either. */}
+            {!isAndroid && (
+              <div className={mergeClasses(g.shot, isMobile && g.shotMobile)}>
+                {shot?.src ? <img className={g.shotImg} src={shot.src} alt="" /> : shot?.error ? <I.Site size={28} /> : <Spinner size="tiny" />}
+                {shot?.src && (
+                  <button type="button" className={mergeClasses(g.full, isMobile && g.fullMobile)} aria-label="Open the page picture" title="Open the page picture" onClick={() => setBigPage(true)}>
+                    <I.Maximize size={14} />
+                  </button>
+                )}
+              </div>
+            )}
             <div className={g.siteInfo}>
               <span className={g.siteName}>{site.replace(/^www\./, "")}</span>
               <span className={mergeClasses(g.siteLine, isMobile && g.siteLineMobile)}>
@@ -740,11 +751,10 @@ export function GrabberPage({
                 {!isAndroid && saveBtn("png", "Save as PNG", <I.Image size={14} />)}
                 {!isAndroid && saveBtn("pdf", "Save as PDF", <I.Pdf size={14} />)}
                 {saveBtn("html", "Save as HTML", <I.Html size={14} />)}
-                {!isAndroid && (
-                  <V2Button look="primary" icon={busy === "svgs" ? <Spinner size="extra-tiny" /> : <I.Code size={14} />} disabled={!!busy} onClick={grabSvgs}>
-                    Grab SVGs
-                  </V2Button>
-                )}
+                {/* Android too: without Edge the SVGs come from the page's HTML (site.rs grab_svgs). */}
+                <V2Button look="primary" icon={busy === "svgs" ? <Spinner size="extra-tiny" /> : <I.Code size={14} />} disabled={!!busy} onClick={grabSvgs}>
+                  Grab SVGs
+                </V2Button>
               </div>
             </div>
           </div>
@@ -770,7 +780,7 @@ export function GrabberPage({
             )}
           </div>
 
-          <div className={g.tableArea}>
+          <div className={mergeClasses(g.tableArea, isMobile && g.tableAreaMobile)}>
             {links.length === 0 ? (
               busy === "grab" ? <Spinner size="small" style={{ marginTop: 24 }} /> : <div className={g.none}>This page doesn't link to any files.</div>
             ) : isMobile ? (
@@ -823,14 +833,17 @@ export function GrabberPage({
               />
             )}
           </div>
+          </div>
 
           {links.length > 0 && (
             <div className={mergeClasses(g.footer, isMobile && g.footerMobile)} data-page-footer>
               <span className={g.count}>
                 {links.length} files · {pickedAll.length} picked
+                {/* Phones: no long folder field; the chosen folder's name shows here, "Save to" picks it. */}
+                {isMobile && directory ? ` · to ${directory.replace(/[\\/]+$/, "").split(/[\\/]/).pop()}` : ""}
               </span>
               {!isMobile && <Grow />}
-              <Field
+              {!isMobile && <Field
                 className={g.saveTo}
                 contentBefore={<I.Folder size={14} />}
                 value={directory}
@@ -838,14 +851,16 @@ export function GrabberPage({
                 placeholder={`${state.settings.downloadDir.replace(/[\\/]+$/, "")}\\WinDM\\Site grabber\\${site.replace(/^www\./, "") || "site"}`}
                 aria-label="Save to"
                 onChange={(_, d) => setDirectory(d.value)}
-              />
+              />}
+              {isMobile && <Grow />}
               <V2Button
+                icon={isMobile ? <I.Folder size={14} /> : undefined}
                 onClick={async () => {
                   const d = await pickFolder(directory || state.settings.downloadDir);
                   if (d) setDirectory(d);
                 }}
               >
-                Browse
+                {isMobile ? "Save to" : "Browse"}
               </V2Button>
               <V2Button look="primary" style={isMobile ? { flex: "1 1 100%" } : undefined} icon={<I.Download size={14} />} disabled={pickedAll.length === 0} onClick={() => download(pickedAll)}>
                 Download {pickedAll.length || ""}

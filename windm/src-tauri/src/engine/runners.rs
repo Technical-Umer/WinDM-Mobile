@@ -558,6 +558,11 @@ impl Engine {
         if finished.status != Status::Paused {
             let _ = self.app.emit("task-finished", &finished);
         }
+        #[cfg(target_os = "android")]
+        if finished.status == Status::Completed {
+            let path = finished.path.clone();
+            std::thread::spawn(move || crate::android::scan(&path));
+        }
         match finished.status {
             Status::Completed => crate::notify::send(&self.app, &self.settings(), crate::notify::Event::Finished, &finished.file_name),
             Status::Failed => crate::notify::send(&self.app, &self.settings(), crate::notify::Event::Failed, &finished.file_name),
@@ -671,12 +676,22 @@ pub(crate) fn plain_error(e: &windm_core::WindmError, retry_for: Duration) -> St
         E::BadStatus(s, _) if s.as_u16() == 407 => "Your proxy asks for a user name and password (407). Add them in Settings › Advanced › Proxy.".to_string(),
         E::BadStatus(s, _) => format!("The site answered {} instead of the file.", s.as_u16()),
         E::SegmentFailed(_) => "The connection kept failing. What's downloaded is kept: use Retry.".to_string(),
+        // Android without "All files access": writing outside Download is refused (os error 13 / 1).
+        E::Io(io) if cfg!(target_os = "android") && matches!(io.kind(), std::io::ErrorKind::PermissionDenied) => {
+            crate::android::ANDROID_FOLDER_RULE.replace("Choose a folder there.", "Choose a folder there in Settings › Downloads.")
+        }
+        // A link reqwest can't even make a request from (device test 2026-12-10: an autocorrected "Https://… . Com"
+        // read as a network error).
+        E::Http(h) if h.is_builder() => "That link isn't a valid web address. Check it for typos or spaces.".to_string(),
         E::Http(h) => {
             let why = if h.is_timeout() { "it took too long" } else if h.is_connect() { "no connection" } else { "network error" };
             format!("Couldn't reach the site ({why}).")
         }
         // Round I: the site limits connections and kept saying so even to one.
-        E::TooManyRequests(_) => "The site says too many downloads are coming from this PC (429). What's downloaded so far is kept: use Retry in a few minutes.".to_string(),
+        E::TooManyRequests(_) => format!(
+            "The site says too many downloads are coming from this {} (429). What's downloaded so far is kept: use Retry in a few minutes.",
+            if cfg!(target_os = "android") { "device" } else { "PC" }
+        ),
         E::ConnectionLost => format!("No connection for {} minutes, so it paused. Resume continues it.", retry_for.as_secs().div_ceil(60)),
         other => return other.to_string(),
     };

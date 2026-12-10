@@ -22,6 +22,18 @@ const VIEWPORTS = [
 function findBrowserExecutable() {
   const candidates = [
     process.env.CHROME_PATH,
+    // Linux / macOS / CI: the Chromium Playwright installed, then a system Chrome or Chromium.
+    (() => {
+      try {
+        return chromium.executablePath();
+      } catch {
+        return undefined;
+      }
+    })(),
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -48,7 +60,7 @@ async function waitForServer(url, timeoutMs = 15000) {
 
 function startPreviewServer() {
   if (!fs.existsSync(path.join(DIST_DIR, "index.html"))) {
-    throw new Error(`Missing ${path.join(DIST_DIR, "index.html")}. Run "npm.cmd run build" in windm/ first.`);
+    throw new Error(`Missing ${path.join(DIST_DIR, "index.html")}. Run "npm run build" in windm/ first.`);
   }
   if (!fs.existsSync(VITE_BIN)) {
     throw new Error(`Missing Vite binary at ${VITE_BIN}.`);
@@ -1287,6 +1299,12 @@ async function runViewportScenario(browser, vp) {
     deviceScaleFactor: 1,
     hasTouch: vp.isMobile,
     isMobile: vp.isMobile,
+    // Sizes are measured right after a window opens: without motion they are final (a scale-in showed 40 px as 39).
+    reducedMotion: "reduce",
+    // What the Android app's WebView calls itself, so the page knows it runs on Android (responsive.ts).
+    ...(vp.platform === "android"
+      ? { userAgent: "Mozilla/5.0 (Linux; Android 13; SM-S918B Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36" }
+      : {}),
   });
   const page = await context.newPage();
 
@@ -1371,15 +1389,27 @@ async function runViewportScenario(browser, vp) {
         }
         await closeActiveDialog();
       }
-      // Close the underlying Details sheet if still open
-      for (let guard = 0; guard < 3 && (await page.locator('[role="dialog"]').count()) > 0; guard++) {
+      // Close the underlying Details sheet if still open. Up to three layers can be open here (a popover, the
+      // download window, the Details sheet) and an Escape can be spent on a popover, so allow a few more tries.
+      for (let guard = 0; guard < 6 && (await page.locator('[role="dialog"]').count()) > 0; guard++) {
         await closeActiveDialog();
       }
     }
 
     // Test MobileWindowHost AddWindow (+ Add)
     if (await clickIfVisible(page.getByRole("button", { name: "Add download" }))) {
-      await page.waitForTimeout(200);
+      // The window slides in (its 3D entrance ignores reduced motion): measure once it has stopped moving.
+      await page.waitForFunction(
+        () =>
+          new Promise((resolve) => {
+            const el = [...document.querySelectorAll('[role="dialog"]')].pop();
+            if (!el) return resolve(false);
+            const a = el.getBoundingClientRect().top;
+            setTimeout(() => resolve(Math.abs(el.getBoundingClientRect().top - a) < 0.5), 150);
+          }),
+        null,
+        { timeout: 3000 },
+      ).catch(() => {});
       await assertLayout(page, failures, `${vp.name} / MobileWindowHost AddWindow`, { isMobile: true, expectBottomNav: false });
       await clickIfVisible(page.locator('[role="dialog"]').last().getByRole("button", { name: "Cancel" }));
       await page.waitForTimeout(150);

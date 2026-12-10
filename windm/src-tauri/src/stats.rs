@@ -169,11 +169,38 @@ pub fn free_space(dir: &Path) -> Option<u64> {
         let ok = unsafe { windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(windows::core::PCWSTR(wide.as_ptr()), Some(&mut free), None, None) };
         ok.is_ok().then_some(free)
     }
-    #[cfg(not(windows))]
+    // statvfs: what an app can use on the volume (f_bavail), straight from the system. `df` isn't on every Android,
+    // and its columns differ between versions.
+    #[cfg(unix)]
     {
-        let out = std::process::Command::new("df").arg("-Pk").arg(dir).output().ok()?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let kb: u64 = text.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;
-        Some(kb * 1024)
+        use std::os::unix::ffi::OsStrExt;
+        let mut probe = dir;
+        // A folder that isn't made yet: ask about the nearest one that is (same volume).
+        while !probe.exists() {
+            probe = probe.parent()?;
+        }
+        let c = std::ffi::CString::new(probe.as_os_str().as_bytes()).ok()?;
+        let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: a NUL-terminated path and a zeroed struct for the call to fill.
+        if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+            return None;
+        }
+        Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = dir;
+        None
+    }
+}
+
+#[cfg(test)]
+mod free_space_tests {
+    #[test]
+    fn free_space_of_a_real_and_a_missing_folder() {
+        let tmp = std::env::temp_dir();
+        let n = super::free_space(&tmp).expect("temp dir has a volume");
+        assert!(n > 0);
+        assert!(super::free_space(&tmp.join("windm-not-made-yet").join("deeper")).is_some(), "uses the nearest existing folder");
     }
 }

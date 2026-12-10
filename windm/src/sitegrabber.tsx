@@ -51,7 +51,11 @@ const useStyles = makeStyles({
   filter: { flex: "1 1 180px", minWidth: 0, maxWidth: "100%" },
   switcherWrap: { maxWidth: "100%", minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "::-webkit-scrollbar": { display: "none" } },
   scroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", gap: "16px", padding: "6px 16px 16px" },
-  scrollMobile: { padding: "6px 12px 16px" },
+  // Phones: the site header, filter bar and files scroll as one, so the bar isn't pushed off a short (landscape)
+  // screen (responsive check 2026-12-10), like the grab page.
+  scrollMobile: { padding: "6px 12px 16px", flex: "none", minHeight: "auto", overflowY: "visible" },
+  mobileScroll: { flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", overscrollBehavior: "contain" },
+  together: { display: "contents" },
   group: { display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 },
   sectionHead: { display: "flex", alignItems: "center", gap: "6px" },
   sectionTitle: { fontSize: "13px", lineHeight: "18px", fontWeight: tokens.fontWeightSemibold, color: c.text },
@@ -300,7 +304,7 @@ const writeHidden = (paths: string[]) => {
   }
 };
 
-function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propMobile }: { site: string; query: string; onGrab: (url: string) => void; onSvgs: (g: SvgGrab) => void; onRemoved: () => void; isMobile?: boolean }) {
+function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propMobile, isAndroid }: { site: string; query: string; onGrab: (url: string) => void; onSvgs: (g: SvgGrab) => void; onRemoved: () => void; isMobile?: boolean; isAndroid?: boolean }) {
   const s = useStyles();
   const p = usePageStyles();
   const viewportMobile = useIsMobile();
@@ -394,6 +398,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
 
   return (
     <>
+      <div className={isMobile ? s.mobileScroll : s.together}>
       <div className={mergeClasses(s.head, isMobile && s.headMobile)}>
         <div className={mergeClasses(s.mini, isMobile && s.miniMobile)}>{shot ? <img className={s.miniImg} src={shot} alt="" /> : <I.Site size={28} />}</div>
         <div className={s.info}>
@@ -473,6 +478,7 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
           </>
         )}
       </div>
+      </div>
       {preview !== null && items[preview] && (
         <PreviewDialog
           items={items}
@@ -514,9 +520,16 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
           <MenuItem icon={<I.Folder />} onClick={() => { api.openFolder(menu.file.path); setMenu(null); }}>
             Show in folder
           </MenuItem>
-          <MenuItem icon={<I.Copy />} onClick={() => { api.copyFiles([menu.file.path]).then(() => copiedFiles(1)).catch(() => {}); setMenu(null); }}>
-            Copy
-          </MenuItem>
+          {isAndroid ? (
+            // Android: no file clipboard; the system share sheet sends the file to another app instead.
+            <MenuItem icon={<I.Copy />} onClick={() => { api.shareFiles([menu.file.path]).catch(() => {}); setMenu(null); }}>
+              Share
+            </MenuItem>
+          ) : (
+            <MenuItem icon={<I.Copy />} onClick={() => { api.copyFiles([menu.file.path]).then(() => copiedFiles(1)).catch(() => {}); setMenu(null); }}>
+              Copy
+            </MenuItem>
+          )}
         </ExplorerMenu>
       )}
     </>
@@ -589,6 +602,7 @@ export function SiteGrabber({
     other = (
       <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
         <SavedSiteView
+          isAndroid={state.platform === "android"}
           site={view}
           query={query}
           isMobile={isMobile}
@@ -611,9 +625,12 @@ export function SiteGrabber({
           <V2Button className={s.subBtn} look={view === "svgs" ? "primary" : "secondary"} icon={<I.Code size={14} />} onClick={() => onOpenSite("svgs")}>
             SVGs
           </V2Button>
-          <V2Button className={s.subBtn} look={view === "gifs" ? "primary" : "secondary"} icon={<I.Gif size={14} />} onClick={() => onOpenSite("gifs")}>
-            GIFs
-          </V2Button>
+          {/* GIFs & stickers come from the browser add-on's Save button: there's no add-on on Android. */}
+          {state.platform !== "android" && (
+            <V2Button className={s.subBtn} look={view === "gifs" ? "primary" : "secondary"} icon={<I.Gif size={14} />} onClick={() => onOpenSite("gifs")}>
+              GIFs
+            </V2Button>
+          )}
           <V2Button className={s.subBtn} look={isSavedSiteView ? "primary" : "secondary"} icon={<I.Site size={14} />} onClick={() => setSitesOpen(true)}>
             Saved sites ({sites.length})
           </V2Button>

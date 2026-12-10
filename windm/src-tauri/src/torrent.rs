@@ -150,28 +150,27 @@ pub async fn refresh_trackers(force: bool) -> Vec<String> {
     }
 }
 
+/// How long Add torrent waits for a magnet's file list.
+const INSPECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+/// Starts the error when a magnet's file list didn't come in time (the page then offers adding it without the list).
+pub const NO_FILE_LIST: &str = "Couldn't get the file list.";
+
 fn id(hash: &str) -> Result<TorrentIdOrHash, String> {
     TorrentIdOrHash::parse(hash).map_err(|e| e.to_string())
 }
 
 #[cfg(target_os = "android")]
 fn read_content_uri(uri: &str) -> Result<Vec<u8>, String> {
-    let ctx = ndk_context::android_context();
-    let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
-    let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-    let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
-    let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
-    let j_uri = env.new_string(uri).map_err(|e| e.to_string())?;
-    let res = env
-        .call_static_method(cls, "readContentUri", "(Ljava/lang/String;)[B", &[(&j_uri).into()])
-        .map_err(|e| e.to_string())?
-        .l()
-        .map_err(|e| e.to_string())?;
-    if res.is_null() {
-        return Err(format!("Couldn't read {uri}"));
-    }
-    let arr = jni::objects::JByteArray::from(res);
-    env.convert_byte_array(&arr).map_err(|e| e.to_string())
+    use jni::objects::{JByteArray, JValue};
+    let bytes = crate::android::jvm::with_class(|env, cls| {
+        let j_uri = env.new_string(uri)?;
+        let res = env.call_static_method(cls, "readContentUri", "(Ljava/lang/String;)[B", &[JValue::Object(&j_uri)])?.l()?;
+        if res.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(env.convert_byte_array(&JByteArray::from(res))?))
+    })?;
+    bytes.ok_or_else(|| format!("Couldn't read {uri}"))
 }
 
 /// A magnet link, an http(s) link to a .torrent, or a local .torrent file path.
@@ -180,14 +179,18 @@ fn source(src: &str) -> Result<AddTorrent<'static>, String> {
     if s.starts_with("magnet:") || s.starts_with("http://") || s.starts_with("https://") {
         Ok(AddTorrent::from_url(s.to_string()))
     } else {
-        #[cfg(target_os = "android")]
-        if s.starts_with("content://") {
-            let bytes = read_content_uri(s)?;
-            return Ok(AddTorrent::from_bytes(bytes));
-        }
-        let bytes = std::fs::read(s).map_err(|e| format!("Couldn't read {s}: {e}"))?;
-        Ok(AddTorrent::from_bytes(bytes))
+        Ok(AddTorrent::from_bytes(read_file(s)?))
     }
+}
+
+/// A local .torrent file's bytes: a path, or on Android the `content://` link the file picker or another app gives
+/// (no file path to read or copy there; device test 2026-12-10: "No such file or directory" on Download).
+pub fn read_file(src: &str) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    if src.starts_with("content://") {
+        return read_content_uri(src);
+    }
+    std::fs::read(src).map_err(|e| format!("Couldn't read {src}: {e}"))
 }
 
 impl Torrents {
@@ -313,7 +316,12 @@ impl Torrents {
     pub async fn inspect(&self, src: &str) -> Result<TorrentInfo, String> {
         let api = self.need()?;
         let opts = AddTorrentOptions { list_only: true, ..Default::default() };
-        let r = api.api_add_torrent(source(src)?, Some(opts)).await.map_err(|e| format!("{e:#}"))?;
+        // A magnet's file list comes from peers. When none answers (mobile networks, magnets whose peers are only
+        // WebTorrent browsers) librqbit waits forever and Add torrent sat on "Reading…" (device test 2026-12-10).
+        let r = match tokio::time::timeout(INSPECT_TIMEOUT, api.api_add_torrent(source(src)?, Some(opts))).await {
+            Ok(r) => r.map_err(|e| format!("{e:#}"))?,
+            Err(_) => return Err(format!("{NO_FILE_LIST} No peer sent the file list within {} seconds. You can add it anyway: it starts once peers are found.", INSPECT_TIMEOUT.as_secs())),
+        };
         let files: Vec<TorrentFile> = r
             .details
             .files

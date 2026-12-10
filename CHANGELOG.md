@@ -2,7 +2,82 @@
 
 All notable changes to **WinDM-Mobile** are documented in this file.
 
+## [Unreleased] - 2026-12-10
+
+### Changed (evening of 2026-12-10)
+- **Android 14+: downloads run as user-initiated data transfer jobs** (`DownloadJobService`, `RUN_USER_INITIATED_JOBS`) when WinDM is on screen as they start. Unlike the foreground service, whose dataSync type gets about 6 hours a day on Android 15+, these jobs have no daily limit. They show the same "Downloading…" notification. The foreground service is still used on older Android, and when a download starts while WinDM is in the background. Pause all now also stops the service that only took the tap.
+- **Phones in landscape** use the phone layout everywhere. Components that didn't pass a platform checked only the width and fell back to the desktop layout at 823 px wide (30 px settings rows, 16 px checkboxes). `isMobileViewport` now detects Android from the WebView itself.
+- The speed panel sits under dialogs and sheets (stacking order 45, was 1000). In landscape, its button covered a sheet's Close button.
+- In a saved site's view on phones, the header, filter bar and files scroll together. In landscape the bar was pushed off-screen.
+- In-app windows on phones (Add download, Download video, playlist, Spotify) no longer mark their content as a second dialog inside the sheet.
+- `tests/verify-responsive.mjs` uses the Android WebView's browser name for phone sizes, turns motion off, and waits for windows to stop moving before measuring. **All five sizes pass** (360, 384, 412, 823 landscape, 1280 desktop). It was 333 failures once the suite first ran to the end.
+- Docs: README has a "WinDM on Android" section (what works, what doesn't, permissions) and an Android privacy note. CONTRIBUTING covers Android changes; SECURITY asks for the Android version.
+
+### Changed (storage, later on 2026-12-10)
+- **No more "All files access".** `MANAGE_EXTERNAL_STORAGE` and the prompt for it at first start are gone. Google Play only allows that permission for file managers. Since Android 11, an app may create files in the shared Download folder by path with no permission, and the files it makes there are its own. Android 10 and older still ask for the old write permission (`WRITE_EXTERNAL_STORAGE`, now `maxSdkVersion="29"`; `READ_EXTERNAL_STORAGE` is `maxSdkVersion="32"`).
+- Choose folder on Android starts in Download, offers Download and Download/WinDM, and checks that WinDM can write a folder before taking it (`check_folder`, which writes and removes a probe file). A typed download folder in Settings gets the same check. The engine also refuses an unwritable folder.
+- At start, a download folder that can't be written any more (chosen under "All files access" in earlier builds) goes back to Download, with a note in Activity.
+- Finished downloads and torrents are added to Android's media index (`MediaScannerConnection`), so they show in the Files and Gallery apps right away, also on Android 10 and older.
+- A download refused by Android's storage rules says to choose a folder inside Download, instead of "Permission denied".
+
+### Added (later on 2026-12-10)
+- **Pause all** button on the "Downloading…" notification. The engine picks it up with its next notification update, within about 2 s.
+- `windm/tools/android-test-apk.sh`: builds a signed arm64 test APK whose versionCode rises with every build (100,000,000 + minutes since 2026-01-01). Test builds used to share versionCode 1009041, and some phones' installers sat on "Installing…" until the old app was removed.
+- Tests for the Android YouTube reader: video IDs from every link form, and the InnerTube answer turned into formats (`innertube_doc`, now a pure function), down to the streams the downloader picks.
+
+### Changed (later on 2026-12-10)
+- Android: video links WinDM can't read there (other sites, playlists, Spotify) now say so at once instead of opening a window that fails. A YouTube video opened from a playlist (`watch?v=…&list=…`) downloads as that one video.
+- Joining YouTube video and sound on Android (`muxMp4`): samples are interleaved in time order, the buffer is sized from the streams' largest sample (a fixed 1 MB buffer could throw), the video's rotation is kept, finishing the file is part of the result, and a half-written file is deleted on failure.
+- Free space comes from `statvfs` on Linux and Android instead of parsing `df`.
+- Phones: tabs, segmented buttons and radio-style toggles are at least 40 × 40 px (tabs were 36 px), and switches have a 40 × 40 px touch area.
+- `tests/verify-responsive.mjs` finds Chromium on Linux and macOS (Playwright's own, or the system's), and closes the stacked Details sheet before switching sections. It used to stop at the Torrents step, so the phone checks never ran to the end.
+
+### Fixed (Site grabber)
+- On phones, the grabbed file list can be scrolled again. The page header, filters and list now scroll together, so the list is no longer squeezed to a 16 px sliver between them and the download bar. The download bar is more compact on phones: the folder field became a "Save to" button, and the chosen folder's name shows in the count line.
+- Android: no more endless spinner where the page picture would be (it needs Edge, so it isn't shown on Android).
+- Android: Save as HTML works. Without Edge it saves the page's own HTML (`.html`) instead of failing with "Microsoft Edge wasn't found".
+- Android: Grab SVGs is shown. Without Edge it reads the SVGs from the page's HTML.
+- Android: the GIFs tab is hidden, since only the browser add-on can fill it. "Copy" on a saved site's file becomes **Share** (the system share sheet, new `share_files` command and `MainActivity.shareFiles`).
+- Show in folder on saved-site files (and the other "Open folder" buttons given a file) now shows the folder, instead of opening the file itself. `open_folder` takes `reveal`, and reports when no app opened it.
+
+### Changed
+- Show in folder now tries the system Files app (DocumentsUI) first, since it opens the folder it's given, then Samsung My Files, then any files app. Build 6 put My Files first; it accepted the launch but ignored the folder. The route used is logged under the `WinDM` logcat tag.
+- Android no longer starts desktop-only work: the browser add-on's control port, the "Start with Windows" registry check (it ran `reg.exe`) and the keep-the-PC-awake loop.
+- The Activity log's start line on Android names the Android version and phone (`getprop`) instead of running `cmd /c ver` and asking for yt-dlp, FFmpeg and Deno.
+- Messages Android users see say "device" instead of "PC" (missing file, too many requests).
+- CI: a new **Android build** workflow builds the arm64 APK (release, unsigned) on pushes to main and on pull requests, and keeps it as an artifact. The Windows workflow now runs the app's tests with `--lib`: since the Android port they live in the library, and `--bin windm` ran none. `docs/BUILDING.md` has an Android section.
+
+### Added
+- Encrypted secrets on Android: a download's browser cookies and referrer (`secure.rs`) and the proxy login (`credentials.rs`) are now encrypted with AES-256-GCM using a key held in the Android Keystore (`SecureStore.kt`, `android::keystore`). Nothing is written in the clear if the Keystore refuses. Files from earlier Android builds, which carry no `WDMK1` mark, are still read.
+- The proxy user name and password can now be set on Android (Settings › Advanced, with your own proxy chosen). Before, they were hidden because there was nowhere safe to keep them.
+- Add torrent: a magnet whose file list doesn't arrive within 90 s now says so, and can be added anyway without choosing files. It starts once peers are found. It used to sit on "Reading…" forever.
+
+### Fixed
+- Fixed every Rust → Kotlin call on Android failing with `NoSuchMethodError` (found in device testing on a Galaxy S23 Ultra): `ndk_context` gives the Application context, whose class is the framework's `android.app.Application`, so the static methods were looked up on the wrong class. `android::jvm` now loads `app.windm.desktop.MainActivity` once through the context's ClassLoader and caches it. This fixes the download service, Share › WinDM, magnet and `.torrent` intents, Open / Show in folder, foreground detection, and the older `.torrent` `content://` reading and on-device MP4 muxing, which went through the same broken lookup.
+- Fixed Android downloads landing in `Download/WinDM/WinDM/…`: the default download folder is now `Download`, and a download folder already named `WinDM` counts as the WinDM folder itself (`engine::windm_root_in`, `windmPath` in `api.ts`).
+- Open, Show in folder and Play now show an error when no app on the device opens the file, instead of silently doing nothing (`open_path` returns whether it worked; `openOrSay` in `opener.ts`).
+- Link fields no longer get autocorrected or auto-capitalised by Android keyboards ("Https", ". Hetzner. Com"): `linkFieldProps` (URL keyboard, no autocorrect, no auto-capitals, no spellcheck) on every link field.
+- A link that isn't a valid web address now says so, instead of "Couldn't reach the site (network error)".
+- Android Back with a text field focused now only leaves the field. It no longer closes or acts on the sheet.
+- Fixed "No such file or directory (os error 2)" when adding a `.torrent` file picked on Android: WinDM's own copy of the file was made with a plain file copy from the picker's `content://` link. It is now read through the content resolver (`torrent::read_file`).
+- A new torrent whose default folder already has files in it (an earlier failed attempt, or another torrent with the same name) now goes into the next free `Name (2)` folder instead of failing with "error creating a new file … File exists (os error 17)". A folder you choose yourself still never gets its files overwritten, and the error now says so in plain words.
+- Opening a `.torrent` file through a `file://` link (older file managers) now hands the engine a plain path instead of a link it couldn't read.
+- Show in folder (and Open on a multi-file torrent) now opens that folder itself on Samsung (My Files' own start-path launch) and in Google's or Android's Files app, instead of the Download folder or the files app's start page.
+
 ## [Unreleased] - 2026-12-09
+
+### Added
+- Added a foreground download service on Android (`DownloadService.kt`, driven from the engine ticker through `windm/src-tauri/src/android.rs`) with an ongoing "Downloading…" progress notification, a partial wake lock and a Wi-Fi lock, so downloads keep running when WinDM is in the background. It stops 8 s after the last download ends, and stops cleanly on the Android 15 data-sync time limit.
+- Added **Share › WinDM** for links (`ACTION_SEND` `text/plain`, first link in the shared text) and `.torrent` files, plus opening magnet links and `.torrent` files with WinDM (`ACTION_VIEW`). `MainActivity` queues them; the page picks them up through the new `take_incoming` command (`window.__windmIncoming` in `App.tsx`).
+- Added the Android 13+ runtime notification permission prompt (`POST_NOTIFICATIONS`), asked before the all-files access prompt.
+
+### Fixed
+- Fixed Open / Show in folder and Open in browser on Android, which did nothing (they ran `xdg-open`): files now open through the app's `FileProvider` with the user's chosen app, folders open in the system Files app, links in the browser.
+- System notifications on Android now use whether WinDM is actually on screen (`MainActivity.isInForeground`) instead of the window's visibility, which was always true.
+- Added ProGuard `-keep` rules for the `MainActivity` methods the Rust side calls through JNI, so release (minified) builds don't strip them.
+- Removed the "Fixed" entries that were repeated under 2026-12-08 and 2026-12-07.
+
+## [Unreleased] - 2026-12-09 (earlier)
 
 ### Fixed
 - Fixed `.torrent` file picking on Android (`content://` URIs returning `os error 2`) by adding `MainActivity.readContentUri` (`contentResolver.openInputStream`) and `read_content_uri` in `windm/src-tauri/src/torrent.rs` for both `inspect` and `add`.
@@ -24,12 +99,6 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-08
 
-### Fixed
-- Fixed `.torrent` file picking on Android (`content://` URIs returning `os error 2`) by adding `MainActivity.readContentUri` (`contentResolver.openInputStream`) and `read_content_uri` in `windm/src-tauri/src/torrent.rs` for both `inspect` and `add`.
-- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
-- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
-- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
-
 ### Added
 - Added responsive mobile shell & navigation (`windm/src/responsive.ts`, `windm/src/BottomNav.tsx`, `windm/src/MobileWindowHost.tsx`) converting the desktop sidebar into a mobile bottom navigation bar on narrow viewports (`< 768px` / Android `< 960px`) and routing small windows in-app.
 - Added mobile-responsive layouts, touch-friendly controls, and responsive dialogs/sheets/cards/tables across primary views (`App.tsx`, `downloader.tsx`, `torrents.tsx`, `sitegrabber.tsx`, `grabber.tsx`, `settings.tsx`, `scheduler.tsx`, `search.tsx`, `speedpanel.tsx`, `torrentpanel.tsx`, `ui/*`).
@@ -37,12 +106,6 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 - Added Playwright responsive verification suite (`windm/tests/verify-responsive.mjs`).
 
 ## [Unreleased] - 2026-12-07
-
-### Fixed
-- Fixed `.torrent` file picking on Android (`content://` URIs returning `os error 2`) by adding `MainActivity.readContentUri` (`contentResolver.openInputStream`) and `read_content_uri` in `windm/src-tauri/src/torrent.rs` for both `inspect` and `add`.
-- Removed remaining `ensure_tools` / `yt-dlp` fallback calls on Android (`engine/runners.rs`, `commands/media.rs`, `tools.rs`, `control.rs`, `media.rs`) so YouTube downloads run directly via InnerTube + `windm_core` without triggering `"Install yt-dlp and put it on PATH"`.
-- Fixed YouTube HTTP 400 error on Android by updating InnerTube clients to `ANDROID 20.10.38` and `IOS 20.10.4` with matching `User-Agent` headers in `windm/src-tauri/src/media.rs`.
-- Added adaptive video/audio stream selection and native on-device MP4+M4A muxing (`MainActivity.muxMp4` via Android `MediaExtractor` + `MediaMuxer` and JNI in `media.rs` / `engine/runners.rs`) so YouTube Shorts and adaptive videos download without `ffmpeg`.
 
 ### Added
 - Initialized Tauri v2 Android project (`windm/src-tauri/gen/android`) via `tauri android init`.

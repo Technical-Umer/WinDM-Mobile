@@ -656,8 +656,95 @@ async fn ytdlp_json(url: &str, cookies: Option<&Path>) -> Result<Vec<u8>, String
     }
 }
 
+/// YouTube's player answer (InnerTube `/player`) as the yt-dlp-style JSON the rest of WinDM reads: its plain
+/// (progressive) files and its separate video and sound streams, with their codecs and sizes. Pure, so it is tested
+/// on every platform.
+#[cfg(any(target_os = "android", test))]
+fn innertube_doc(v: &serde_json::Value, video_id: &str, ua: &str) -> Result<serde_json::Value, String> {
+    if v["playabilityStatus"]["status"].as_str() != Some("OK") {
+        let reason = v["playabilityStatus"]["reason"].as_str().unwrap_or("Video unavailable");
+        return Err(explain(reason));
+    }
+
+    let mut formats = Vec::new();
+    let push_fmt = |f: &serde_json::Value, progressive: bool, out: &mut Vec<serde_json::Value>| {
+        let Some(stream_url) = f["url"].as_str() else { return };
+        let mime = f["mimeType"].as_str().unwrap_or("");
+        let is_audio = mime.starts_with("audio/");
+        let is_video = mime.starts_with("video/");
+        if !is_audio && !is_video {
+            return;
+        }
+        let ext = if is_audio {
+            if mime.contains("mp4") { "m4a" } else { "webm" }
+        } else if mime.contains("webm") {
+            "webm"
+        } else {
+            "mp4"
+        };
+        let codecs = mime.split("codecs=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
+        let (vcodec, acodec) = if is_audio {
+            ("none".to_string(), if codecs.is_empty() { ext.to_string() } else { codecs.to_string() })
+        } else if progressive {
+            let mut parts = codecs.split(',').map(str::trim);
+            let vc = parts.next().filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
+            let ac = parts.next().filter(|s| !s.is_empty()).unwrap_or("mp4a").to_string();
+            (vc, ac)
+        } else {
+            let vc = codecs.split(',').next().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
+            (vc, "none".to_string())
+        };
+        let size = f["contentLength"].as_str().and_then(|s| s.parse::<u64>().ok());
+        let mut obj = serde_json::json!({
+            "format_id": f["itag"].as_u64().map(|n| n.to_string()).unwrap_or_else(|| "0".into()),
+            "url": stream_url,
+            "protocol": "https",
+            "ext": ext,
+            "vcodec": vcodec,
+            "acodec": acodec,
+            "width": f["width"],
+            "height": f["height"],
+            "fps": f["fps"],
+            "http_headers": { "User-Agent": ua },
+        });
+        if let Some(sz) = size {
+            obj["filesize"] = sz.into();
+        }
+        if let Some(br) = f["bitrate"].as_f64() {
+            obj["abr"] = (br / 1000.0).into();
+        }
+        out.push(obj);
+    };
+
+    if let Some(arr) = v["streamingData"]["formats"].as_array() {
+        for f in arr {
+            push_fmt(f, true, &mut formats);
+        }
+    }
+    if let Some(arr) = v["streamingData"]["adaptiveFormats"].as_array() {
+        for f in arr {
+            push_fmt(f, false, &mut formats);
+        }
+    }
+    if formats.is_empty() {
+        return Err("No downloadable streams found for this video".into());
+    }
+
+    let vd = &v["videoDetails"];
+    let thumb = vd["thumbnail"]["thumbnails"].as_array().and_then(|a| a.last()).and_then(|t| t["url"].as_str());
+    Ok(serde_json::json!({
+        "id": vd["videoId"].as_str().unwrap_or(video_id),
+        "title": vd["title"].as_str().unwrap_or("YouTube Video"),
+        "uploader": vd["author"].as_str(),
+        "duration": vd["lengthSeconds"].as_str().and_then(|s| s.parse::<f64>().ok()),
+        "thumbnail": thumb,
+        "extractor_key": "Youtube",
+        "formats": formats,
+    }))
+}
+
 /// Extracts the YouTube video ID from `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/shorts/`, or `m.youtube.com/watch?v=`.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 fn youtube_video_id(url: &str) -> Option<String> {
     let u = url::Url::parse(url).ok()?;
     let host = u.host_str()?.to_ascii_lowercase();
@@ -744,89 +831,13 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
             last_err = "Invalid response from YouTube".into();
             continue;
         };
-        if v["playabilityStatus"]["status"].as_str() != Some("OK") {
-            let reason = v["playabilityStatus"]["reason"].as_str().unwrap_or("Video unavailable");
-            last_err = explain(reason);
-            continue;
-        }
-
-        let mut formats = Vec::new();
-        let push_fmt = |f: &serde_json::Value, progressive: bool, out: &mut Vec<serde_json::Value>| {
-            let Some(stream_url) = f["url"].as_str() else { return };
-            let mime = f["mimeType"].as_str().unwrap_or("");
-            let is_audio = mime.starts_with("audio/");
-            let is_video = mime.starts_with("video/");
-            if !is_audio && !is_video {
-                return;
-            }
-            let ext = if is_audio {
-                if mime.contains("mp4") { "m4a" } else { "webm" }
-            } else if mime.contains("webm") {
-                "webm"
-            } else {
-                "mp4"
-            };
-            let codecs = mime.split("codecs=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
-            let (vcodec, acodec) = if is_audio {
-                ("none".to_string(), if codecs.is_empty() { ext.to_string() } else { codecs.to_string() })
-            } else if progressive {
-                let mut parts = codecs.split(',').map(str::trim);
-                let vc = parts.next().filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
-                let ac = parts.next().filter(|s| !s.is_empty()).unwrap_or("mp4a").to_string();
-                (vc, ac)
-            } else {
-                let vc = codecs.split(',').next().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("avc1").to_string();
-                (vc, "none".to_string())
-            };
-            let size = f["contentLength"].as_str().and_then(|s| s.parse::<u64>().ok());
-            let mut obj = serde_json::json!({
-                "format_id": f["itag"].as_u64().map(|n| n.to_string()).unwrap_or_else(|| "0".into()),
-                "url": stream_url,
-                "protocol": "https",
-                "ext": ext,
-                "vcodec": vcodec,
-                "acodec": acodec,
-                "width": f["width"],
-                "height": f["height"],
-                "fps": f["fps"],
-                "http_headers": { "User-Agent": ua },
-            });
-            if let Some(sz) = size {
-                obj["filesize"] = sz.into();
-            }
-            if let Some(br) = f["bitrate"].as_f64() {
-                obj["abr"] = (br / 1000.0).into();
-            }
-            out.push(obj);
-        };
-
-        if let Some(arr) = v["streamingData"]["formats"].as_array() {
-            for f in arr {
-                push_fmt(f, true, &mut formats);
+        match innertube_doc(&v, &video_id, ua) {
+            Ok(doc) => return serde_json::to_vec(&doc).map_err(|e| e.to_string()),
+            Err(e) => {
+                last_err = e;
+                continue;
             }
         }
-        if let Some(arr) = v["streamingData"]["adaptiveFormats"].as_array() {
-            for f in arr {
-                push_fmt(f, false, &mut formats);
-            }
-        }
-        if formats.is_empty() {
-            last_err = "No downloadable streams found for this video".into();
-            continue;
-        }
-
-        let vd = &v["videoDetails"];
-        let thumb = vd["thumbnail"]["thumbnails"].as_array().and_then(|a| a.last()).and_then(|t| t["url"].as_str());
-        let doc = serde_json::json!({
-            "id": vd["videoId"].as_str().unwrap_or(&video_id),
-            "title": vd["title"].as_str().unwrap_or("YouTube Video"),
-            "uploader": vd["author"].as_str(),
-            "duration": vd["lengthSeconds"].as_str().and_then(|s| s.parse::<f64>().ok()),
-            "thumbnail": thumb,
-            "extractor_key": "Youtube",
-            "formats": formats,
-        });
-        return serde_json::to_vec(&doc).map_err(|e| e.to_string());
     }
     Err(last_err)
 }
@@ -1362,30 +1373,29 @@ pub fn free_name(dir: &Path, title: &str, ext: &str) -> PathBuf {
 pub async fn android_mux_mp4(video: &Path, audio: &Path, out: &Path) -> Result<(), String> {
     let (v, a, o) = (video.to_path_buf(), audio.to_path_buf(), out.to_path_buf());
     tokio::task::spawn_blocking(move || {
-        let ctx = ndk_context::android_context();
-        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
-        let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-        let activity = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
-        let cls = env.get_object_class(&activity).map_err(|e| e.to_string())?;
-        let jv = env.new_string(v.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
-        let ja = env.new_string(a.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
-        let jo = env.new_string(o.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
-        let res = env
-            .call_static_method(
-                cls,
-                "muxMp4",
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                &[(&jv).into(), (&ja).into(), (&jo).into()],
-            )
-            .map_err(|e| e.to_string())?
-            .l()
-            .map_err(|e| e.to_string())?;
-        if res.is_null() {
-            Ok(())
-        } else {
-            let err: String = env.get_string(&res.into()).map_err(|e| e.to_string())?.into();
-            Err(err)
-        }
+        use jni::objects::{JString, JValue};
+        crate::android::jvm::with_class(|env, cls| {
+            let jv = env.new_string(v.to_string_lossy().as_ref())?;
+            let ja = env.new_string(a.to_string_lossy().as_ref())?;
+            let jo = env.new_string(o.to_string_lossy().as_ref())?;
+            let res = env
+                .call_static_method(
+                    cls,
+                    "muxMp4",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&jv), JValue::Object(&ja), JValue::Object(&jo)],
+                )?
+                .l()?;
+            if res.is_null() {
+                return Ok(None);
+            }
+            let err: String = env.get_string(&JString::from(res))?.into();
+            Ok(Some(err))
+        })
+        .and_then(|err| match err {
+            None => Ok(()),
+            Some(e) => Err(e),
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1450,6 +1460,59 @@ pub async fn run_streams(streams: &[String], dir: &Path, title: &str, ext: &str,
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn youtube_ids_from_every_link_form() {
+        assert_eq!(youtube_video_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1").as_deref(), Some("dQw4w9WgXcQ"));
+        assert_eq!(youtube_video_id("https://youtu.be/dQw4w9WgXcQ?si=abc").as_deref(), Some("dQw4w9WgXcQ"));
+        assert_eq!(youtube_video_id("https://m.youtube.com/shorts/abcDEF12345").as_deref(), Some("abcDEF12345"));
+        assert_eq!(youtube_video_id("https://www.youtube.com/embed/abcDEF12345").as_deref(), Some("abcDEF12345"));
+        assert_eq!(youtube_video_id("https://www.youtube.com/live/abcDEF12345").as_deref(), Some("abcDEF12345"));
+        assert_eq!(youtube_video_id("https://www.youtube.com/playlist?list=PL1"), None);
+        assert_eq!(youtube_video_id("https://notyoutube.com/watch?v=x"), None);
+    }
+
+    #[test]
+    fn innertube_answer_becomes_formats() {
+        let v = serde_json::json!({
+            "playabilityStatus": { "status": "OK" },
+            "videoDetails": { "videoId": "abc", "title": "A video", "author": "Someone", "lengthSeconds": "61",
+                "thumbnail": { "thumbnails": [{ "url": "https://i/small.jpg" }, { "url": "https://i/big.jpg" }] } },
+            "streamingData": {
+                "formats": [{ "itag": 18, "url": "https://v/18", "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"", "width": 640, "height": 360, "contentLength": "1000" }],
+                "adaptiveFormats": [
+                    { "itag": 137, "url": "https://v/137", "mimeType": "video/mp4; codecs=\"avc1.640028\"", "width": 1920, "height": 1080, "fps": 30 },
+                    { "itag": 140, "url": "https://v/140", "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000 },
+                    { "itag": 999, "mimeType": "video/mp4; codecs=\"avc1\"" },
+                    { "itag": 5, "url": "https://v/5", "mimeType": "text/vtt" }
+                ]
+            }
+        });
+        let doc = innertube_doc(&v, "abc", "UA").unwrap();
+        assert_eq!(doc["title"], "A video");
+        assert_eq!(doc["duration"], 61.0);
+        assert_eq!(doc["thumbnail"], "https://i/big.jpg");
+        let f = doc["formats"].as_array().unwrap();
+        assert_eq!(f.len(), 3, "no URL (signature-protected) and non-media streams are left out");
+        assert_eq!((f[0]["format_id"].as_str(), f[0]["vcodec"].as_str(), f[0]["acodec"].as_str()), (Some("18"), Some("avc1.42001E"), Some("mp4a.40.2")));
+        assert_eq!(f[0]["filesize"], 1000);
+        assert_eq!((f[1]["acodec"].as_str(), f[1]["height"].as_u64()), (Some("none"), Some(1080)));
+        assert_eq!((f[2]["ext"].as_str(), f[2]["vcodec"].as_str(), f[2]["abr"].as_f64()), (Some("m4a"), Some("none"), Some(130.0)));
+        assert_eq!(f[2]["http_headers"]["User-Agent"], "UA");
+        // What the Android downloader then picks: the 1080p video and the m4a sound.
+        let (video, audio) = pick_streams(f, "best").unwrap();
+        assert_eq!(video["format_id"], "137");
+        assert_eq!(audio.unwrap()["format_id"], "140");
+    }
+
+    #[test]
+    fn innertube_refusals_say_why() {
+        let v = serde_json::json!({ "playabilityStatus": { "status": "LOGIN_REQUIRED", "reason": "Sign in to confirm your age" } });
+        assert!(innertube_doc(&v, "abc", "UA").is_err());
+        let v = serde_json::json!({ "playabilityStatus": { "status": "OK" }, "streamingData": {} });
+        assert_eq!(innertube_doc(&v, "abc", "UA").unwrap_err(), "No downloadable streams found for this video");
+    }
     #[test]
     fn names_qualities_like_youtube() {
         let r = |w, h| super::quality_rung(Some(w), h);

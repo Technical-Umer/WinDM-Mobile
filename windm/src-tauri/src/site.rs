@@ -106,13 +106,29 @@ pub async fn save_page(engine: &Engine, url: &str, format: &str) -> Result<Strin
     let path = path.rsplit_once('.').filter(|(_, ext)| ext.len() <= 5 && !ext.contains('/')).map(|(a, _)| a).unwrap_or(path);
     let stem = format!("{} {}", site.trim_start_matches("www."), path.replace('/', " ")).trim().to_string();
     if format == "html" {
+        // Android has no Edge: the page's own HTML as the server sends it (pictures and styles stay links), so Save as
+        // HTML works there too (it failed with "Microsoft Edge wasn't found").
+        #[cfg(target_os = "android")]
+        {
+            let resp = crate::engine::client().get(url).send().await.map_err(|e| format!("Couldn't save the page as HTML: {e}"))?;
+            if !resp.status().is_success() {
+                return Err(format!("Couldn't save the page as HTML: the site answered {}", resp.status()));
+            }
+            let text = resp.text().await.map_err(|e| format!("Couldn't save the page as HTML: {e}"))?;
+            let path = unique(&dir, &stem, "html");
+            std::fs::write(&path, text).map_err(|e| format!("Couldn't save the page as HTML: the file couldn't be put into {}: {e}", dir.display()))?;
+            return Ok(path.display().to_string());
+        }
         // One .mhtml file with everything inside (owner, v1.8 test #71), made by Edge like the PDF.
-        let exe = browser().ok_or("Microsoft Edge wasn't found on this PC")?;
-        let work = TempDir::new()?;
-        let text = crate::cdp::page_mhtml(&exe, &work.0.join("profile"), url, &edge_extra_args()).await.map_err(|e| format!("Couldn't save the page as HTML. {e}"))?;
-        let path = unique(&dir, &stem, "mhtml");
-        std::fs::write(&path, text).map_err(|e| format!("Couldn't save the page as HTML: the file couldn't be put into {}: {e}", dir.display()))?;
-        return Ok(path.display().to_string());
+        #[cfg(not(target_os = "android"))]
+        {
+            let exe = browser().ok_or("Microsoft Edge wasn't found on this PC")?;
+            let work = TempDir::new()?;
+            let text = crate::cdp::page_mhtml(&exe, &work.0.join("profile"), url, &edge_extra_args()).await.map_err(|e| format!("Couldn't save the page as HTML. {e}"))?;
+            let path = unique(&dir, &stem, "mhtml");
+            std::fs::write(&path, text).map_err(|e| format!("Couldn't save the page as HTML: the file couldn't be put into {}: {e}", dir.display()))?;
+            return Ok(path.display().to_string());
+        }
     }
     let ext = if format == "pdf" { "pdf" } else { "png" };
     let path = unique(&dir, &stem, ext);

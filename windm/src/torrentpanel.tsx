@@ -2,6 +2,7 @@
 // Content 175016-7117): magnet + name + status pill, the tabs General / Trackers / Peers / Content / Speed as a
 // segmented switcher, "Show in folder". Values in docs/plans/phase-5.md.
 import { useLiveTask } from "./taskstore";
+import { openOrSay } from "./opener";
 import { useEffect, useRef, useState } from "react";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
@@ -366,7 +367,7 @@ export function TorrentPanel({ task: given, sheet }: { task: Task | undefined; s
       actions={
         <>
           {tabs}
-          <Button icon={<I.Folder size={14} />} onClick={() => api.open(task.id, true)}>
+          <Button icon={<I.Folder size={14} />} onClick={() => openOrSay(task.id, true).catch(() => {})}>
             Show in folder
           </Button>
         </>

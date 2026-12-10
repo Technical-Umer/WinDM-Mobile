@@ -408,7 +408,7 @@ export const api = {
   lastSvgs: () => invoke<{ page: string; title: string; items: { name: string; svg: string; source: string }[]; at: number } | null>("last_svgs"),
   listFolderGrabs: (kind: "Link Grabber" | "SVG Grabber" | "GIFs") => invoke<FolderGrab[]>("list_folder_grabs", { kind }),
   listGrabFiles: (kind: "Link Grabber" | "SVG Grabber" | "GIFs", site: string) => invoke<{ path: string; name: string; size: number; at: number }[]>("list_grab_files", { kind, site }),
-  openPath: (path: string) => invoke("open_folder", { path }),
+  openPath: (path: string) => invoke("open_folder", { path, reveal: false }),
   renameTask: (id: string, name: string) => invoke("rename_task", { id, name }),
   windowPayload: (id: string) => invoke<unknown>("window_payload", { id }),
   openDownloadWindow: (id: string) => invoke("open_download_window", { id }),
@@ -424,7 +424,10 @@ export const api = {
   /** Which of these names are already in that folder (File already exists for saved files). */
   existingNames: (kind: "SVG Grabber" | "Link Grabber" | "GIFs" | "GIFs & Stickers", site: string, names: string[]) => invoke<Existing[]>("existing_names", { kind, site, names }),
   grabFolder: (kind: "SVG Grabber" | "Link Grabber" | "GIFs" | "GIFs & Stickers", site: string) => invoke<string>("grab_folder", { kind, site }),
-  openFolder: (path: string) => invoke("open_folder", { path }),
+  /** A folder opens; a file is shown in its folder. */
+  openFolder: (path: string) => invoke("open_folder", { path, reveal: true }),
+  /** Android: send files to another app through the system share sheet. */
+  shareFiles: (paths: string[]) => invoke("share_files", { paths }),
   listGifs: () => invoke<SavedGif[]>("list_gifs"),
   readMedia: (path: string) => invoke<string>("read_media", { path }),
   confirmDownload: (id: string, taskId: string | null, started: boolean) => invoke("confirm_download", { id, taskId, started }),
@@ -478,6 +481,10 @@ export const api = {
   addonStatus: () => invoke<[string, number] | null>("addon_status"),
   openLogFolder: () => invoke("open_log_folder"),
   listDirs: (path?: string) => invoke<string[]>("list_dirs", { path }),
+  /** Whether WinDM can save into this folder (made if missing); rejects with the reason. */
+  checkFolder: (path: string) => invoke("check_folder", { path }),
+  /** Android: links shared to WinDM or opened with it since the last call (Share › WinDM, magnet links, .torrent files). */
+  takeIncoming: () => invoke<{ kind: "torrent" | "link"; value: string }[]>("take_incoming"),
   exportSettings: (path: string, local: Record<string, string>) => invoke("export_settings", { path, local }),
   /** Returns the window's own choices from the file (localStorage keys) to put back. */
   importSettings: (path: string) => invoke<Record<string, string> | null>("import_settings", { path }),
@@ -805,7 +812,10 @@ export function timeLeft(t: Task) {
 /** A folder inside `<Download folder>\WinDM` (owner, 2026-11-28), e.g. windmPath(dir, "Downloader", "Video"). */
 export function windmPath(downloadDir: string, ...parts: string[]) {
   const sep = downloadDir.includes("/") && !downloadDir.includes("\\") ? "/" : "\\";
-  return [downloadDir.replace(/[\\/]+$/, ""), "WinDM", ...parts].join(sep);
+  const base = downloadDir.replace(/[\\/]+$/, "");
+  // Android: a download folder already called WinDM is the root itself (same rule as engine::windm_root_in).
+  const isRoot = sep === "/" && /(^|\/)WinDM$/i.test(base);
+  return (isRoot ? [base, ...parts] : [base, "WinDM", ...parts]).join(sep);
 }
 /** Where a download of this type goes: WinDM\Downloader\<type> (same names as the backend's folders). */
 export function typeFolder(downloadDir: string, category: string) {
@@ -839,6 +849,30 @@ export function normalizeUrl(text: string) {
 }
 
 /** Playlist or channel pages (yt-dlp reads them as a list of videos). */
+/** Running in the Android app (its WebView says so in the browser name). */
+export const ON_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+/**
+ * What the Android app can do with a video link: it reads YouTube videos and Shorts itself (no yt-dlp there), so a
+ * YouTube video that is part of a playlist opens as that one video, and other sites, playlists and Spotify can't be
+ * read. Only used on Android.
+ */
+export function androidVideoLink(url: string): { ok: true; url: string } | { ok: false } {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return { ok: false };
+  }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  if (host === "youtu.be") return { ok: true, url };
+  if (host !== "youtube.com") return { ok: false };
+  const v = u.searchParams.get("v");
+  if (u.pathname === "/watch" && v) return { ok: true, url: `https://www.youtube.com/watch?v=${encodeURIComponent(v)}` };
+  if (/^\/(shorts|embed|live)\/[^/]+/.test(u.pathname)) return { ok: true, url };
+  return { ok: false };
+}
+
 export function isPlaylist(url: string) {
   return /[?&]list=|\/playlist\b|\/@[^/]+\/(videos|shorts|streams)\b|\/channel\/|\/c\/[^/]+\/videos/i.test(url);
 }

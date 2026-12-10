@@ -2,6 +2,7 @@
 // Downloader — toolbar, ui/Table, information panel (torrentpanel.tsx) — plus the Add torrent dialog and the
 // right-click menu. The magnet / .torrent link field sits in the title bar (App.tsx). Values: docs/plans/phase-5.md.
 import { useLiveTask, useLiveTasks } from "./taskstore";
+import { openOrSay } from "./opener";
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
@@ -20,7 +21,7 @@ import { Button } from "./ui/Button";
 import { CardToolbar, Grow, ToolbarSep, useMobile } from "./ui/Card";
 import { Dialog, DialogRow } from "./ui/Dialog";
 import { DownloadLater } from "./startfooter";
-import { Field } from "./ui/Field";
+import { Field, linkFieldProps } from "./ui/Field";
 import { Column, StatusLabel, Table, usePageKeys } from "./ui/Table";
 import { Checkbox } from "./ui/Toggles";
 import { pressed } from "./shortcuts";
@@ -416,7 +417,7 @@ export function TorrentsPage({
               else if (!sel.size) setActive(null);
             }}
             // Double-click: open a finished torrent, or the download window of one that isn't (owner, v1.9.2 #89).
-            onOpen={(t) => (t.status === "completed" || t.status === "seeding" ? api.open(t.id, false) : openWindow(t.id))}
+            onOpen={(t) => (t.status === "completed" || t.status === "seeding" ? openOrSay(t.id, false).catch(() => {}) : openWindow(t.id))}
             onMenu={(t, e) => {
               setActive(t.id);
               setMenu({ task: t, x: e.clientX, y: e.clientY });
@@ -455,6 +456,22 @@ export function TorrentsPage({
   );
 }
 
+/** The name a magnet link gives itself (`dn=`), if any. */
+function magnetName(link: string): string | null {
+  const q = link.trim().replace(/^magnet:\?/i, "");
+  for (const part of q.split("&")) {
+    const [k, v] = part.split("=");
+    if (k === "dn" && v) {
+      try {
+        return decodeURIComponent(v.replace(/\+/g, " "));
+      } catch {
+        return v;
+      }
+    }
+  }
+  return null;
+}
+
 /** Add torrent (Figma 175016-8545): link + Next, the file list, Save to; Cancel · Add stopped · Download. */
 function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppState; initial: string; openWindow: (id: string) => void; onClose: () => void }) {
   const s = useStyles();
@@ -484,9 +501,12 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
   }, []);
   // Download later puts it in a queue like a file (owner, 2026-11-28, pop-ups plan part 2).
   const add = async (start: boolean, queue?: string) => {
-    if (!info) return;
+    if (!info && !bare) return;
     try {
-      const t = await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start });
+      const t = info
+        ? await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start })
+        : // No file list (no peer answered in time): add the magnet as it is; it gets its files once peers are found.
+          await api.addTorrent({ src: src.trim(), name: magnetName(src) ?? undefined, directory: dir || undefined, start });
       if (!start && queue) await api.setTaskQueue([t.id], queue);
       // Like files: its download window opens when "Show the download window" is on (owner, v1.9.2 #89).
       if (start && state.settings.showDownloadWindow) openWindow(t.id);
@@ -495,7 +515,10 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
       setError(String(e));
     }
   };
-  const ready = !!info && sel.size > 0;
+  const isMagnet = src.trim().toLowerCase().startsWith("magnet:");
+  // A magnet whose file list didn't come: it can still be added without choosing files.
+  const bare = isMagnet && !info && !busy && error.startsWith("Couldn't get the file list.");
+  const ready = (!!info && sel.size > 0) || bare;
   return (
     <Dialog
       open
@@ -519,6 +542,7 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
           style={{ flex: "1 1 180px", minWidth: 0 }}
           value={src}
           placeholder="magnet:?xt=urn:btih:…"
+          {...linkFieldProps}
           contentBefore={<I.Magnet size={14} />}
           onChange={(_, d) => setSrc(d.value)}
           onKeyDown={(e) => {
@@ -534,7 +558,7 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
         </Button>
       </div>
       {error && <span className={s.error}>{error}</span>}
-      {busy && src.trim().toLowerCase().startsWith("magnet:") && <span className={s.note}>Getting the file list from other peers. This can take a minute.</span>}
+      {busy && isMagnet && <span className={s.note}>Getting the file list from other peers. This can take a minute.</span>}
       {info && <FileList files={info.files} selected={sel} setSelected={setSel} />}
       <DialogRow label="Save to">
         <div className={s.row}>
@@ -635,7 +659,7 @@ function MobileTorrentCard({
             onClick={() => api.pause(t.id)}
           />
         ) : (
-          <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => api.open(t.id, true)} />
+          <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => openOrSay(t.id, true).catch(() => {})} />
         )}
         <Button look="icon" data-mobile-touch="" label="More" icon={<I.More size={18} />} onClick={onMore} />
       </div>
@@ -680,12 +704,12 @@ function TorrentMenu({
         </MenuItem>
       )}
       {!many && done && (
-        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => api.open(task.id, false))}>
+        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openOrSay(task.id, false).catch(() => {}))}>
           Open
         </MenuItem>
       )}
       {!many && (
-        <MenuItem icon={<I.Folder />} onClick={run(() => api.open(task.id, true))}>
+        <MenuItem icon={<I.Folder />} onClick={run(() => openOrSay(task.id, true).catch(() => {}))}>
           Show in folder
         </MenuItem>
       )}

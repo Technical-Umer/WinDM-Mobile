@@ -50,8 +50,7 @@ impl Engine {
             return Err("Only video and audio files can be played while they download.".into());
         }
         if t.status == Status::Completed {
-            open_path(&t.path, false);
-            return Ok(());
+            return if open_path(&t.path, false) { Ok(()) } else { Err("No app on this device can play this file.".into()) };
         }
         self.order_flag(&t.id).store(true, Ordering::Relaxed);
         if matches!(t.status, Status::Paused | Status::Failed) {

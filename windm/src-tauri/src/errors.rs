@@ -240,8 +240,17 @@ pub fn note(app: &AppHandle, area: &str, place: &str, message: &str) {
 
 /// The start line: WinDM's and Windows' versions, then one line per tool that is installed (with its version).
 pub async fn note_start(app: AppHandle) {
+    // Android: the Android version and phone (no `cmd /c ver`, and no yt-dlp / FFmpeg / Deno to ask).
+    #[cfg(target_os = "android")]
+    {
+        note(&app, "WinDM", "", &format!("WinDM {VERSION} started on {}", android_version().await));
+        return;
+    }
+    #[cfg(not(target_os = "android"))]
     let windows = windows_version().await.unwrap_or_else(|| "Windows".into());
+    #[cfg(not(target_os = "android"))]
     note(&app, "WinDM", "", &format!("WinDM {VERSION} started on {windows}"));
+    #[cfg(not(target_os = "android"))]
     for tool in [crate::tools::Tool::YtDlp, crate::tools::Tool::Ffmpeg, crate::tools::Tool::Deno] {
         let Some(path) = crate::tools::exe(tool) else { continue };
         let flag = if tool == crate::tools::Tool::Ffmpeg { "-version" } else { "--version" };
@@ -254,7 +263,25 @@ pub async fn note_start(app: AppHandle) {
     }
 }
 
+/// "Android 13 (Samsung SM-S918B)" from the system properties (`getprop`, in every Android's /system/bin).
+#[cfg(target_os = "android")]
+async fn android_version() -> String {
+    async fn prop(name: &str) -> Option<String> {
+        let o = tokio::time::timeout(std::time::Duration::from_secs(5), tokio::process::Command::new("getprop").arg(name).output()).await.ok()?.ok()?;
+        let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        (!v.is_empty()).then_some(v)
+    }
+    let release = prop("ro.build.version.release").await.unwrap_or_else(|| "?".into());
+    let device = match (prop("ro.product.manufacturer").await, prop("ro.product.model").await) {
+        (Some(m), Some(d)) => format!(" ({m} {d})"),
+        (None, Some(d)) => format!(" ({d})"),
+        _ => String::new(),
+    };
+    format!("Android {release}{device}")
+}
+
 /// "Windows 10.0.26300" from `cmd /c ver`.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 async fn windows_version() -> Option<String> {
     if !cfg!(windows) {
         return None;

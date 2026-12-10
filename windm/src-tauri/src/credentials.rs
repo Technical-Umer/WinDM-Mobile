@@ -1,5 +1,5 @@
 //! The proxy's user name and password in Windows' own password store (Credential Manager), owner's choice
-//! (Round H, 2026-11-30): never in settings.json. One generic credential, "WinDM proxy", for this Windows user.
+//! (Round H, 2026-11-30): never in settings.json. On Android: a Keystore-encrypted file (see `imp` below). One generic credential, "WinDM proxy", for this Windows user.
 
 const TARGET: &str = "WinDM proxy";
 
@@ -51,7 +51,26 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// Android: no Credential Manager, so the login is a small file in WinDM's private folder, encrypted with the
+/// Android Keystore (`secure.rs`).
+#[cfg(target_os = "android")]
+mod imp {
+    fn path() -> std::path::PathBuf {
+        crate::engine::data_dir().join("proxy-login.bin")
+    }
+    pub fn save(user: &str, password: &str) -> Result<(), String> {
+        let json = serde_json::to_vec(&(user, password)).map_err(|e| e.to_string())?;
+        crate::secure::save(&path(), &json).ok_or_else(|| "Couldn't store the login securely on this device".to_string())
+    }
+    pub fn load() -> Option<(String, String)> {
+        serde_json::from_slice(&crate::secure::load(&path())?).ok()
+    }
+    pub fn delete() {
+        let _ = std::fs::remove_file(path());
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "android")))]
 mod imp {
     pub fn save(_: &str, _: &str) -> Result<(), String> {
         Err("Only on Windows".into())

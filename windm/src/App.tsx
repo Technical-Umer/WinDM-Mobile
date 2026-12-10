@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openOrSay } from "./opener";
 import { QueueConfirm } from "./queuemove";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -21,7 +22,7 @@ import {
 } from "@fluentui/react-components";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
-import { api, AppState, formatBytes, hostOf, listenMainTasks, isPlaylist, isSpotify, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedGif, SavedSite, Settings, Task, type AppUpdateState } from "./api";
+import { androidVideoLink, api, AppState, ON_ANDROID, formatBytes, hostOf, listenMainTasks, isPlaylist, isSpotify, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedGif, SavedSite, Settings, Task, type AppUpdateState } from "./api";
 import { accentVars, applyRootTheme, applyText, buildTheme, captionCloseHover, Mode as ThemeMode, resolveTheme, themeVars, winui } from "./theme";
 import { SettingsPopup as SettingsPopupInner } from "./settings";
 // Settings shows no download progress: it renders again only when its own props change (launch review M6).
@@ -51,7 +52,7 @@ import { useTitleButtons } from "./titlebar";
 import { keysOf, pressed, useShortcuts } from "./shortcuts";
 import { Keys } from "./ui/Keys";
 import { usePageKeys } from "./ui/Table";
-import { Field as LinkInput } from "./ui/Field";
+import { Field as LinkInput, linkFieldProps } from "./ui/Field";
 import { Button as V2Button } from "./ui/Button";
 import { c } from "./theme";
 import { SiteGrabberLists } from "./sitegrabber";
@@ -380,7 +381,17 @@ export function App() {
     }
     api.openAddWindow(u).catch((e) => notify.error("Couldn't open the Add download window", String(e)));
   };
-  const openVideo = (u: string) => {
+  const openVideo = (raw: string) => {
+    let u = raw;
+    // Android reads YouTube videos and Shorts only (no yt-dlp): say so at once instead of a window that fails.
+    if (ON_ANDROID) {
+      const a = androidVideoLink(raw);
+      if (!a.ok) {
+        notify.error("Not supported on Android yet", "WinDM on Android downloads YouTube videos and Shorts, and direct file links. Videos from other sites, playlists and Spotify links need WinDM on a PC.");
+        return;
+      }
+      u = a.url;
+    }
     if (useInAppWindowsRef.current) {
       setMobileModal(isSpotify(u) ? { kind: "spotify", url: u } : isPlaylist(u) ? { kind: "playlist", url: u } : { kind: "video", url: u });
       return;
@@ -475,7 +486,7 @@ export function App() {
         if (t.status === "completed") cue("success");
         else if (t.status === "failed") cue("error");
         // failures show the error toast (errors.rs → error-logged)
-        if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => api.open(t.id, false).catch(() => {}) });
+        if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => openOrSay(t.id, false).catch(() => {}) });
         refresh().catch(() => {});
       }),
     ];
@@ -581,6 +592,28 @@ export function App() {
       setGrabAuto({ url, nonce: Date.now() });
     } else openTorrent(url);
   };
+  // Android: links shared to WinDM (Share › WinDM) or opened with it (magnet links, .torrent files). MainActivity
+  // queues them and calls window.__windmIncoming; the page also asks once on start, for the link that launched it.
+  const startLinkRef = useRef(startLink);
+  startLinkRef.current = startLink;
+  useEffect(() => {
+    const win = window as Window & { __windmIncoming?: () => void };
+    const pull = () =>
+      api
+        .takeIncoming()
+        .then((items) => {
+          for (const it of items) {
+            if (it.kind === "torrent") openTorrent(it.value);
+            else void startLinkRef.current(it.value);
+          }
+        })
+        .catch(() => {});
+    win.__windmIncoming = pull;
+    pull();
+    return () => {
+      delete win.__windmIncoming;
+    };
+  }, []);
   // The copied-link offer says where the link will open. Only for links that download (a file, a video, a torrent):
   // a web page (Site grabber) or a link WinDM can't tell about gets no toast (owner, 2026-11-29).
   // The route is kept with its link, so a new copied link never shows the last link's button.
@@ -784,6 +817,13 @@ export function App() {
   // Android hardware/gesture Back handler invoked from MainActivity.kt.
   const backHandlerRef = useRef<() => boolean>(() => false);
   backHandlerRef.current = () => {
+    // 0. A text field has the keyboard: Back only leaves the field (device test 2026-12-10: Back with the keyboard up
+    //    in Add download ended up starting the download). The next Back closes the sheet.
+    const active = document.activeElement as HTMLElement | null;
+    if (active && (active.tagName === "TEXTAREA" || (active.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range"].includes((active as HTMLInputElement).type)))) {
+      active.blur();
+      return true;
+    }
     // 1. Close open menus/popovers/dialogs/sheets/search/link bars first.
     if (document.querySelector('[role="menu"], [role="listbox"]')) {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
@@ -984,6 +1024,7 @@ export function App() {
                     className={s.link}
                     value={link}
                     placeholder={nav.section === "torrents" ? "Paste magnet or .torrent link" : "Paste any link"}
+                    {...linkFieldProps}
                     contentBefore={nav.section === "torrents" ? <I.Magnet size={14} /> : <I.Link />}
                     onChange={(_, d) => setLink(d.value)}
                     onKeyDown={(e) => {
@@ -1108,6 +1149,7 @@ export function App() {
                   className={s.link}
                   value={link}
                   placeholder={nav.section === "torrents" ? "Paste a magnet or .torrent link" : "Paste any link"}
+                  {...linkFieldProps}
                   contentBefore={nav.section === "torrents" ? <I.Magnet size={14} /> : <I.Link />}
                   // A small hint of the shortcut while the field is empty (owner, 2026-11-28 late: minimal).
                   contentAfter={link ? undefined : <Keys keys={keysOf("paste")} hint />}
