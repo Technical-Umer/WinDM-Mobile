@@ -8,14 +8,13 @@ import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { Spinner } from "./ui/Spinner";
 
-const DEFAULT_ANDROID_ROOT = "/storage/emulated/0";
+/** Where browsing starts and how far Up goes: without "All files access" WinDM can only save inside Download. */
+const DEFAULT_ANDROID_ROOT = "/storage/emulated/0/Download";
+const STORAGE_ROOT = "/storage/emulated/0";
 
 const QUICK_PATHS = [
   { label: "WinDM", path: "/storage/emulated/0/Download/WinDM" },
   { label: "Download", path: "/storage/emulated/0/Download" },
-  { label: "Movies", path: "/storage/emulated/0/Movies" },
-  { label: "Music", path: "/storage/emulated/0/Music" },
-  { label: "Documents", path: "/storage/emulated/0/Documents" },
 ];
 
 type PickerRequest = {
@@ -155,6 +154,12 @@ const useStyles = makeStyles({
     fontSize: "13px",
     color: c.text3,
   },
+  hint: {
+    padding: "4px 2px",
+    fontSize: "12px",
+    lineHeight: "16px",
+    color: c.text3,
+  },
   error: {
     padding: "12px",
     fontSize: "12px",
@@ -171,10 +176,14 @@ export function FolderPickerHost() {
   const [dirs, setDirs] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Select this folder: WinDM checks it can write there first (Android only allows Download and its folders).
+  const [pickError, setPickError] = useState("");
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     activeListener = (next) => {
       setReq(next);
+      setPickError("");
       if (next) {
         const start = normalizeAndroidPath(next.initial);
         setPath(start);
@@ -233,8 +242,20 @@ export function FolderPickerHost() {
           <Button onClick={() => finish(null)}>Cancel</Button>
           <Button
             look="primary"
-            disabled={!draft.trim()}
-            onClick={() => finish(normalizeAndroidPath(draft))}
+            disabled={!draft.trim() || checking}
+            onClick={async () => {
+              const chosen = normalizeAndroidPath(draft);
+              setChecking(true);
+              setPickError("");
+              try {
+                await api.checkFolder(chosen);
+                finish(chosen);
+              } catch (e) {
+                setPickError(String(e));
+              } finally {
+                setChecking(false);
+              }
+            }}
           >
             Select this folder
           </Button>
@@ -246,7 +267,7 @@ export function FolderPickerHost() {
           look="icon"
           label="Up"
           icon={<I.Back size={16} />}
-          disabled={path === "/"}
+          disabled={path === "/" || path === STORAGE_ROOT}
           onClick={() => {
             setPath(parent);
             setDraft(parent);
@@ -287,6 +308,8 @@ export function FolderPickerHost() {
           );
         })}
       </div>
+
+      {pickError ? <div className={s.error}>{pickError}</div> : <div className={s.hint}>WinDM saves into Download or a folder inside it.</div>}
 
       <div className={s.list} role="list" aria-label="Subfolders">
         {loading ? (

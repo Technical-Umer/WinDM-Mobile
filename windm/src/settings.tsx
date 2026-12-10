@@ -24,7 +24,7 @@ import { ShortcutsPage } from "./shortcutspage";
 import { FontPage } from "./fontpage";
 import { SiteList, SitesToSkip } from "./sitesskip";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { ask } from "./ui/Toast";
+import { ask, notify } from "./ui/Toast";
 import { keysOf, SHORTCUTS, type ShortcutId } from "./shortcuts";
 import { useNarrower } from "./page";
 import { useIsMobile } from "./responsive";
@@ -292,6 +292,19 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   const compact = isMobile || narrow;
   const tools = state.tools;
   const set = (change: Partial<Settings>) => save({ ...st, ...change });
+  // A typed download folder: on Android checked first (only Download and its folders can be written); a refused
+  // one goes back to the current folder with the reason.
+  const takeDir = (d: string) => {
+    if (d === st.downloadDir) return;
+    if (!isAndroid) return set({ downloadDir: d });
+    api
+      .checkFolder(d)
+      .then(() => set({ downloadDir: d }))
+      .catch((e) => {
+        setDir(st.downloadDir);
+        notify.error("Can't use this folder", String(e));
+      });
+  };
 
   // After a search result is picked: scroll its row into view and light it up briefly.
   useEffect(() => {
@@ -420,14 +433,14 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         </Group>
         <Sub card>Downloads</Sub>
         <Group>
-          <R id="folder">
+          <R id="folder" desc={isAndroid ? "Download or a folder inside it" : undefined}>
             <Field
               style={{ width: compact ? "100%" : 240, flex: compact ? "1 1 180px" : undefined, maxWidth: "100%" }}
               value={dir}
               onChange={(_, d) => setDir(d.value)}
-              onBlur={() => dir.trim() && set({ downloadDir: dir.trim() })}
+              onBlur={() => dir.trim() && takeDir(dir.trim())}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && dir.trim()) set({ downloadDir: dir.trim() });
+                if (e.key === "Enter" && dir.trim()) takeDir(dir.trim());
               }}
             />
             <Button

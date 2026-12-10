@@ -115,6 +115,27 @@ impl Pacer {
     }
 }
 
+/// What Android lets WinDM write to without "All files access": the shared Download folder and folders inside it
+/// (since Android 11 an app may create files there by path; the files it makes are its own).
+pub const ANDROID_FOLDER_RULE: &str = "Android lets WinDM save into the Download folder and folders inside it. Choose a folder there.";
+
+/// Whether WinDM can make files in `dir` (made if it's missing): writes and removes a small probe file. On Android
+/// that is the real test of what scoped storage allows, whatever the Android version.
+pub fn folder_writable(dir: &std::path::Path) -> Result<(), String> {
+    let explain = |e: std::io::Error| {
+        if cfg!(target_os = "android") {
+            ANDROID_FOLDER_RULE.to_string()
+        } else {
+            format!("WinDM can't save into {}: {e}", dir.display())
+        }
+    };
+    std::fs::create_dir_all(dir).map_err(explain)?;
+    let probe = dir.join(format!(".windm-write-test-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::write(&probe, b"").map_err(explain)?;
+    let _ = std::fs::remove_file(&probe);
+    Ok(())
+}
+
 /// One incoming link from another app.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -268,6 +289,44 @@ pub fn keystore(method: &str, data: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+/// Tells Android's media index about a finished file (and, for a folder, the files in it), so it shows in the Files
+/// and Gallery apps at once. Android 11+ mostly does this by itself for files written by path; older ones don't.
+#[cfg(target_os = "android")]
+pub fn scan(path: &std::path::Path) {
+    let mut files = Vec::new();
+    if path.is_dir() {
+        let mut stack = vec![path.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = e.path();
+                let name = e.file_name();
+                if name.to_string_lossy().starts_with('.') {
+                    continue; // WinDM's own work folders (.windm)
+                }
+                if p.is_dir() {
+                    stack.push(p);
+                } else if files.len() < 2000 {
+                    files.push(p.to_string_lossy().to_string());
+                }
+            }
+        }
+    } else {
+        files.push(path.to_string_lossy().to_string());
+    }
+    if files.is_empty() {
+        return;
+    }
+    let joined = files.join("\n");
+    let r = jvm::with_class(|env, cls| {
+        let p = jvm::string(env, &joined)?;
+        env.call_static_method(cls, "scanFiles", "(Ljava/lang/String;)V", &[JValue::Object(&p)])?;
+        Ok(())
+    });
+    if let Err(e) = r {
+        tracing::warn!("media scan: {e}");
+    }
+}
+
 /// Whether WinDM is on screen right now.
 #[cfg(target_os = "android")]
 pub fn is_foreground() -> bool {
@@ -381,6 +440,17 @@ mod tests {
             vec![Incoming { kind: "torrent", value: "magnet:?xt=urn:btih:abc".into() }, Incoming { kind: "link", value: "https://youtu.be/x".into() }]
         );
         assert!(parse_incoming("").is_empty());
+    }
+
+    #[test]
+    fn writable_folder_check() {
+        let base = std::env::temp_dir().join(format!("windm-w-{}", uuid::Uuid::new_v4().simple()));
+        assert!(folder_writable(&base.join("new").join("deeper")).is_ok(), "made when missing");
+        assert_eq!(std::fs::read_dir(base.join("new").join("deeper")).unwrap().count(), 0, "probe removed");
+        let file = base.join("a-file");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(folder_writable(&file.join("sub")).is_err(), "a file in the way");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

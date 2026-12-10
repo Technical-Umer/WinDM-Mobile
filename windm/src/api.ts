@@ -481,6 +481,8 @@ export const api = {
   addonStatus: () => invoke<[string, number] | null>("addon_status"),
   openLogFolder: () => invoke("open_log_folder"),
   listDirs: (path?: string) => invoke<string[]>("list_dirs", { path }),
+  /** Whether WinDM can save into this folder (made if missing); rejects with the reason. */
+  checkFolder: (path: string) => invoke("check_folder", { path }),
   /** Android: links shared to WinDM or opened with it since the last call (Share › WinDM, magnet links, .torrent files). */
   takeIncoming: () => invoke<{ kind: "torrent" | "link"; value: string }[]>("take_incoming"),
   exportSettings: (path: string, local: Record<string, string>) => invoke("export_settings", { path, local }),

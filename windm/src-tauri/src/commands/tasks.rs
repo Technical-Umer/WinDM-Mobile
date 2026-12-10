@@ -209,6 +209,13 @@ pub fn resume_all(engine: State<Shared>) {
     engine.resume_all()
 }
 
+/// Whether WinDM can save into `path` (Choose folder checks before taking it; on Android only Download and the
+/// folders inside it can be written without "All files access").
+#[tauri::command]
+pub fn check_folder(path: String) -> Result<(), String> {
+    crate::android::folder_writable(std::path::Path::new(&path))
+}
+
 #[tauri::command]
 pub fn set_settings(engine: State<Shared>, mut settings: Settings) {
     // Browser › Only these file types: plain extensions, the same rule as the add-on's (control.rs).

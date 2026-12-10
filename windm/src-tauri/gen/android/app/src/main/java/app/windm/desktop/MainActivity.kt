@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
-import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.MimeTypeMap
@@ -69,20 +68,17 @@ class MainActivity : TauriActivity() {
     // Links shared to WinDM or opened with it (magnet links, .torrent files) that started the app.
     if (savedInstanceState == null) takeIntent(intent)
 
-    // Android 13+: notifications (download finished/failed, and the "Downloading…" notification) need the user's OK.
-    // Ask first; the all-files prompt follows once that is answered.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) {
-      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-    } else {
-      requestAllFilesAccessOnce()
-    }
+    // Notifications (Android 13+) and storage (Android 10 and older only: newer ones let WinDM
+    // write into Download without asking). No "All files access" any more.
+    askPermissions()
   }
 
-  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-    if (requestCode == REQUEST_NOTIFICATIONS) requestAllFilesAccessOnce()
+  private fun askPermissions() {
+    val wanted = buildList {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+      if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+    if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQUEST_PERMISSIONS)
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -140,26 +136,6 @@ class MainActivity : TauriActivity() {
     return null
   }
 
-  private fun requestAllFilesAccessOnce() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-      val prefs = getSharedPreferences("windm_prefs", MODE_PRIVATE)
-      if (!prefs.getBoolean("asked_all_files", false)) {
-        prefs.edit().putBoolean("asked_all_files", true).apply()
-        try {
-          val intent = Intent(
-            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-            Uri.parse("package:$packageName")
-          )
-          startActivity(intent)
-        } catch (_: Exception) {
-          try {
-            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-          } catch (_: Exception) {}
-        }
-      }
-    }
-  }
-
   private fun findWebView(view: View?): WebView? {
     if (view is WebView) return view
     if (view is ViewGroup) {
@@ -172,7 +148,7 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
-    private const val REQUEST_NOTIFICATIONS = 4702
+    private const val REQUEST_PERMISSIONS = 4702
     private val LINK = Regex("""(magnet:\?[^\s]+|https?://[^\s]+)""", RegexOption.IGNORE_CASE)
     private var appContext: Context? = null
     private var current: WeakReference<MainActivity>? = null
@@ -259,6 +235,14 @@ class MainActivity : TauriActivity() {
       } catch (_: Exception) {
         false
       }
+    }
+
+    /** Adds finished files (one path per line) to Android's media index, so the Files and Gallery apps show them. */
+    @JvmStatic
+    fun scanFiles(paths: String) {
+      val ctx = appContext ?: return
+      val list = paths.split('\n').filter { it.isNotBlank() }.toTypedArray()
+      if (list.isNotEmpty()) android.media.MediaScannerConnection.scanFile(ctx, list, null, null)
     }
 
     /** Opens a web link in the browser. */

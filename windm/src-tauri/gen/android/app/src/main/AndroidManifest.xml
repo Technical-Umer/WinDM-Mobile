@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Storage: Android 11+ lets WinDM create files in Download/ by path with no permission (scoped storage), so
+         there is no "All files access" (MANAGE_EXTERNAL_STORAGE, which Google Play only allows for file managers).
+         Android 10 and older still need the old write permission; Android 10 also needs requestLegacyExternalStorage. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keep downloads running while WinDM is in the background (DownloadService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

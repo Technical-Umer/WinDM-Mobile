@@ -4,6 +4,13 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (storage, later on 2026-12-10)
+- **No more "All files access".** `MANAGE_EXTERNAL_STORAGE` and the prompt for it at first start are gone. Google Play only allows that permission for file managers. Since Android 11, an app may create files in the shared Download folder by path with no permission, and the files it makes there are its own. Android 10 and older still ask for the old write permission (`WRITE_EXTERNAL_STORAGE`, now `maxSdkVersion="29"`; `READ_EXTERNAL_STORAGE` is `maxSdkVersion="32"`).
+- Choose folder on Android starts in Download, offers Download and Download/WinDM, and checks that WinDM can write a folder before taking it (`check_folder`, which writes and removes a probe file). A typed download folder in Settings gets the same check. The engine also refuses an unwritable folder.
+- At start, a download folder that can't be written any more (chosen under "All files access" in earlier builds) goes back to Download, with a note in Activity.
+- Finished downloads and torrents are added to Android's media index (`MediaScannerConnection`), so they show in the Files and Gallery apps right away, also on Android 10 and older.
+- A download refused by Android's storage rules says to choose a folder inside Download, instead of "Permission denied".
+
 ### Added (later on 2026-12-10)
 - **Pause all** button on the "Downloading…" notification. The engine picks it up with its next notification update, within about 2 s.
 - `windm/tools/android-test-apk.sh`: builds a signed arm64 test APK whose versionCode rises with every build (100,000,000 + minutes since 2026-01-01). Test builds used to share versionCode 1009041, and some phones' installers sat on "Installing…" until the old app was removed.

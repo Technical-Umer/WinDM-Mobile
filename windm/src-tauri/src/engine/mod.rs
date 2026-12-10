@@ -1129,6 +1129,16 @@ impl Engine {
     }
 
     pub fn set_settings(self: &Arc<Self>, mut s: Settings) {
+        // Android: a download folder WinDM can't write to (outside Download, without "All files access") is not
+        // taken; the page checks first (check_folder), this keeps a typed path from slipping through.
+        #[cfg(target_os = "android")]
+        {
+            let old = self.settings().download_dir;
+            if s.download_dir != old && crate::android::folder_writable(&s.download_dir).is_err() {
+                tracing::warn!("download folder {} isn't writable; keeping {}", s.download_dir.display(), old.display());
+                s.download_dir = old;
+            }
+        }
         s.connections = s.connections.clamp(1, 32);
         s.connections_per_server = s.connections_per_server.clamp(1, 64);
         self.servers.set_default(s.connections_per_server);
@@ -1272,6 +1282,22 @@ impl Engine {
 
     /// Changes settings under their lock and saves them, so two changes at the same time can't undo each other
     /// (the daily yt-dlp update used to write an older copy over the owner's change, M5).
+    /// Android, at start: a download folder chosen under "All files access" (builds before 2026-12-10) that can't be
+    /// written now goes back to Download, so downloads don't fail one by one.
+    #[cfg(target_os = "android")]
+    pub fn check_download_dir(&self) {
+        let dir = self.settings().download_dir;
+        if crate::android::folder_writable(&dir).is_ok() {
+            return;
+        }
+        let default = Settings::default().download_dir;
+        if default != dir && crate::android::folder_writable(&default).is_ok() {
+            tracing::warn!("download folder {} isn't writable any more; using {}", dir.display(), default.display());
+            self.update_settings(|s| s.download_dir = default.clone());
+            crate::errors::note(&self.app, "WinDM", "Download folder", &format!("{} can't be used on this Android any more, so downloads go to {} now.", dir.display(), default.display()));
+        }
+    }
+
     pub(super) fn update_settings(&self, f: impl FnOnce(&mut Settings)) {
         let mut g = self.settings.locked();
         f(&mut g);

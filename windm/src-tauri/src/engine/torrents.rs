@@ -126,6 +126,12 @@ impl Engine {
                     let mut toast = done.clone();
                     toast.status = Status::Completed; // the toast says "Download complete"
                     let _ = self.app.emit("task-finished", &toast);
+                    #[cfg(target_os = "android")]
+                    {
+                        // A torrent's files are in its own folder: that folder (or the single file).
+                        let path = if done.path.exists() { done.path.clone() } else { done.path.parent().map(Path::to_path_buf).unwrap_or_default() };
+                        std::thread::spawn(move || crate::android::scan(&path));
+                    }
                     crate::notify::send(&self.app, &self.settings(), crate::notify::Event::TorrentFinished, &done.file_name);
                     self.save();
                     if self.settings().seed_after != "seed" {

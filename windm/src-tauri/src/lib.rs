@@ -463,6 +463,8 @@ pub fn run() {
             }
             errors::init();
             let engine = engine::Engine::new(app.handle().clone());
+            #[cfg(target_os = "android")]
+            engine.check_download_dir();
             // Activity (owner, #144): WinDM and Windows versions and the tools, once at start.
             tauri::async_runtime::spawn(errors::note_start(app.handle().clone()));
             appupdate::start(app.handle().clone());
@@ -577,6 +579,7 @@ pub fn run() {
             errors::error_log,
             android::take_incoming,
             commands::site::share_files,
+            commands::tasks::check_folder,
             appupdate::app_update_state, appupdate::app_update_check, appupdate::app_update_download, appupdate::app_update_install,
             commands::tasks::missing_files,
             errors::log_error,
