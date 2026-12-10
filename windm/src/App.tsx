@@ -22,7 +22,7 @@ import {
 } from "@fluentui/react-components";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
-import { api, AppState, formatBytes, hostOf, listenMainTasks, isPlaylist, isSpotify, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedGif, SavedSite, Settings, Task, type AppUpdateState } from "./api";
+import { androidVideoLink, api, AppState, ON_ANDROID, formatBytes, hostOf, listenMainTasks, isPlaylist, isSpotify, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedGif, SavedSite, Settings, Task, type AppUpdateState } from "./api";
 import { accentVars, applyRootTheme, applyText, buildTheme, captionCloseHover, Mode as ThemeMode, resolveTheme, themeVars, winui } from "./theme";
 import { SettingsPopup as SettingsPopupInner } from "./settings";
 // Settings shows no download progress: it renders again only when its own props change (launch review M6).
@@ -381,7 +381,17 @@ export function App() {
     }
     api.openAddWindow(u).catch((e) => notify.error("Couldn't open the Add download window", String(e)));
   };
-  const openVideo = (u: string) => {
+  const openVideo = (raw: string) => {
+    let u = raw;
+    // Android reads YouTube videos and Shorts only (no yt-dlp): say so at once instead of a window that fails.
+    if (ON_ANDROID) {
+      const a = androidVideoLink(raw);
+      if (!a.ok) {
+        notify.error("Not supported on Android yet", "WinDM on Android downloads YouTube videos and Shorts, and direct file links. Videos from other sites, playlists and Spotify links need WinDM on a PC.");
+        return;
+      }
+      u = a.url;
+    }
     if (useInAppWindowsRef.current) {
       setMobileModal(isSpotify(u) ? { kind: "spotify", url: u } : isPlaylist(u) ? { kind: "playlist", url: u } : { kind: "video", url: u });
       return;

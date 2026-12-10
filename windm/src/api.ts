@@ -847,6 +847,30 @@ export function normalizeUrl(text: string) {
 }
 
 /** Playlist or channel pages (yt-dlp reads them as a list of videos). */
+/** Running in the Android app (its WebView says so in the browser name). */
+export const ON_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+/**
+ * What the Android app can do with a video link: it reads YouTube videos and Shorts itself (no yt-dlp there), so a
+ * YouTube video that is part of a playlist opens as that one video, and other sites, playlists and Spotify can't be
+ * read. Only used on Android.
+ */
+export function androidVideoLink(url: string): { ok: true; url: string } | { ok: false } {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return { ok: false };
+  }
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  if (host === "youtu.be") return { ok: true, url };
+  if (host !== "youtube.com") return { ok: false };
+  const v = u.searchParams.get("v");
+  if (u.pathname === "/watch" && v) return { ok: true, url: `https://www.youtube.com/watch?v=${encodeURIComponent(v)}` };
+  if (/^\/(shorts|embed|live)\/[^/]+/.test(u.pathname)) return { ok: true, url };
+  return { ok: false };
+}
+
 export function isPlaylist(url: string) {
   return /[?&]list=|\/playlist\b|\/@[^/]+\/(videos|shorts|streams)\b|\/channel\/|\/c\/[^/]+\/videos/i.test(url);
 }

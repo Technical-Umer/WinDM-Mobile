@@ -197,11 +197,15 @@ class MainActivity : TauriActivity() {
       return out.toString()
     }
 
-    /** Called by the engine (`android.rs`) about every 2 s while downloads run, and once with 0 when they stop. */
+    /**
+     * Called by the engine (`android.rs`) about every 2 s while downloads run, and once with 0 when they stop.
+     * Returns a notification button pressed since the last call ("pause_all"), or "".
+     */
     @JvmStatic
-    fun updateDownloads(active: Int, title: String, text: String, progress: Int) {
-      val ctx = appContext ?: return
+    fun updateDownloads(active: Int, title: String, text: String, progress: Int): String {
+      val ctx = appContext ?: return ""
       DownloadService.update(ctx, active, title, text, progress)
+      return DownloadService.takeCommand() ?: ""
     }
 
     private fun launch(intent: Intent): Boolean {
@@ -331,66 +335,80 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * Joins a video-only and an audio-only MP4/M4A into one MP4 without re-encoding (YouTube's adaptive streams).
+     * Samples are written in time order across both tracks (interleaved), so players can start before the end of the
+     * file; the buffer is sized from the streams' own largest sample; the video's rotation is kept. A half-written
+     * file is deleted on failure. Returns null when done, else the error.
+     */
     @JvmStatic
     fun muxMp4(videoPath: String, audioPath: String, outPath: String): String? {
-      val videoExtractor = android.media.MediaExtractor()
-      val audioExtractor = android.media.MediaExtractor()
+      val video = android.media.MediaExtractor()
+      val audio = android.media.MediaExtractor()
       var muxer: android.media.MediaMuxer? = null
+      var started = false
+      var ok = false
       return try {
-        videoExtractor.setDataSource(videoPath)
-        audioExtractor.setDataSource(audioPath)
-        var vTrack = -1
-        var vFormat: android.media.MediaFormat? = null
-        for (i in 0 until videoExtractor.trackCount) {
-          val fmt = videoExtractor.getTrackFormat(i)
-          if (fmt.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) {
-            vTrack = i
-            vFormat = fmt
-            break
+        video.setDataSource(videoPath)
+        audio.setDataSource(audioPath)
+        fun pick(ext: android.media.MediaExtractor, prefix: String): Pair<Int, android.media.MediaFormat>? {
+          for (i in 0 until ext.trackCount) {
+            val fmt = ext.getTrackFormat(i)
+            if (fmt.getString(android.media.MediaFormat.KEY_MIME)?.startsWith(prefix) == true) return i to fmt
           }
+          return null
         }
-        var aTrack = -1
-        var aFormat: android.media.MediaFormat? = null
-        for (i in 0 until audioExtractor.trackCount) {
-          val fmt = audioExtractor.getTrackFormat(i)
-          if (fmt.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
-            aTrack = i
-            aFormat = fmt
-            break
-          }
-        }
-        if (vTrack < 0 || vFormat == null || aTrack < 0 || aFormat == null) {
-          return "Missing video or audio track"
-        }
+        val (vTrack, vFormat) = pick(video, "video/") ?: return "No video track in the video file"
+        val (aTrack, aFormat) = pick(audio, "audio/") ?: return "No sound track in the audio file"
+        video.selectTrack(vTrack)
+        audio.selectTrack(aTrack)
+        fun maxInput(f: android.media.MediaFormat) =
+          if (f.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) f.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE) else 0
+        val bufSize = maxOf(maxInput(vFormat), maxInput(aFormat), 4 * 1024 * 1024)
+        val buf = java.nio.ByteBuffer.allocateDirect(bufSize)
         muxer = android.media.MediaMuxer(outPath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        if (vFormat.containsKey("rotation-degrees")) muxer.setOrientationHint(vFormat.getInteger("rotation-degrees"))
         val outV = muxer.addTrack(vFormat)
         val outA = muxer.addTrack(aFormat)
         muxer.start()
-        val buf = java.nio.ByteBuffer.allocate(1024 * 1024)
+        started = true
         val info = android.media.MediaCodec.BufferInfo()
-        fun copyTrack(ext: android.media.MediaExtractor, srcIdx: Int, dstIdx: Int) {
-          ext.selectTrack(srcIdx)
-          while (true) {
-            val size = ext.readSampleData(buf, 0)
-            if (size < 0) break
-            info.offset = 0
-            info.size = size
-            info.presentationTimeUs = ext.sampleTime
-            info.flags = ext.sampleFlags
-            muxer.writeSampleData(dstIdx, buf, info)
-            ext.advance()
+        var vDone = false
+        var aDone = false
+        while (!vDone || !aDone) {
+          // The track whose next sample comes first goes next.
+          val useVideo = when {
+            vDone -> false
+            aDone -> true
+            else -> video.sampleTime <= audio.sampleTime
           }
+          val ext = if (useVideo) video else audio
+          buf.clear()
+          val size = ext.readSampleData(buf, 0)
+          if (size < 0) {
+            if (useVideo) vDone = true else aDone = true
+            continue
+          }
+          info.offset = 0
+          info.size = size
+          info.presentationTimeUs = ext.sampleTime
+          info.flags = if (ext.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC != 0) android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+          muxer.writeSampleData(if (useVideo) outV else outA, buf, info)
+          ext.advance()
         }
-        copyTrack(videoExtractor, vTrack, outV)
-        copyTrack(audioExtractor, aTrack, outA)
+        // Finishing the file can fail too (it writes the index): part of the result, so inside the try.
+        started = false
+        muxer.stop()
+        ok = true
         null
       } catch (e: Exception) {
         e.message ?: e.toString()
       } finally {
-        try { muxer?.stop() } catch (_: Exception) {}
+        try { if (started) muxer?.stop() } catch (_: Exception) {}
         try { muxer?.release() } catch (_: Exception) {}
-        try { videoExtractor.release() } catch (_: Exception) {}
-        try { audioExtractor.release() } catch (_: Exception) {}
+        try { video.release() } catch (_: Exception) {}
+        try { audio.release() } catch (_: Exception) {}
+        if (!ok) try { File(outPath).delete() } catch (_: Exception) {}
       }
     }
   }

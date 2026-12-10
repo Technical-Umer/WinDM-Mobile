@@ -31,6 +31,11 @@ class DownloadService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // "Pause all" on the notification: the engine picks it up with its next update (MainActivity.updateDownloads).
+    if (intent?.action == ACTION_PAUSE_ALL) {
+      pendingCommand = "pause_all"
+      return START_NOT_STICKY
+    }
     val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Downloading"
     val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
     val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
@@ -97,9 +102,20 @@ class DownloadService : Service() {
     const val EXTRA_TITLE = "title"
     const val EXTRA_TEXT = "text"
     const val EXTRA_PROGRESS = "progress"
+    const val ACTION_PAUSE_ALL = "app.windm.desktop.PAUSE_ALL"
 
     @Volatile
     var running = false
+
+    /** A notification button pressed since the engine last asked ("pause_all"), or null. */
+    @Volatile
+    private var pendingCommand: String? = null
+
+    fun takeCommand(): String? {
+      val c = pendingCommand
+      pendingCommand = null
+      return c
+    }
 
     fun ensureChannel(ctx: Context) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -133,6 +149,11 @@ class DownloadService : Service() {
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       if (progress in 0..100) b.setProgress(100, progress, false) else b.setProgress(0, 0, true)
+      val pause = PendingIntent.getService(
+        ctx, 1, Intent(ctx, DownloadService::class.java).setAction(ACTION_PAUSE_ALL),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+      b.addAction(android.R.drawable.ic_media_pause, "Pause all", pause)
       return b.build()
     }
 

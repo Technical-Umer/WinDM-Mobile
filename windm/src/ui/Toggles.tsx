@@ -90,7 +90,8 @@ export function Switch({
 }) {
   const mobile = useMobileToggle();
   const sw = <AnimateSwitch checked={!!checked} onCheckedChange={(v) => onChange?.(null, { checked: v })} disabled={disabled} aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)} data-cuelume-toggle="" />;
-  if (!label) return <span className={cn("inline-flex items-center", mobile && "min-h-10", className)}>{sw}</span>;
+  // Phones: a 40 × 40 touch area around the 32 px wide switch (responsive check, 2026-12-10).
+  if (!label) return <span className={cn("inline-flex items-center", mobile && "min-h-10 min-w-10 justify-center", className)}>{sw}</span>;
   return (
     <label className={cn("inline-flex items-center gap-3 cursor-pointer select-none", mobile && "min-h-10", disabled && "opacity-50 cursor-default", className)}>
       {labelPosition === "before" && <span>{label}</span>}

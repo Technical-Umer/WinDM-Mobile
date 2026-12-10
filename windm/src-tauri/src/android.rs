@@ -196,9 +196,24 @@ pub mod jvm {
     }
 }
 
-/// Tell the foreground service how many downloads run (0 stops it). Called from the engine's 500 ms ticker.
+/// A button pressed on the "Downloading…" notification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotificationCommand {
+    PauseAll,
+}
+
+/// What `MainActivity.updateDownloads` returned.
+pub fn parse_command(s: &str) -> Option<NotificationCommand> {
+    match s.trim() {
+        "pause_all" => Some(NotificationCommand::PauseAll),
+        _ => None,
+    }
+}
+
+/// Tell the foreground service how many downloads run (0 stops it). Called from the engine's 500 ms ticker; returns
+/// a notification button pressed since the last update (seen within about 2 s).
 #[cfg(target_os = "android")]
-pub fn downloads_tick(summary: Summary) {
+pub fn downloads_tick(summary: Summary) -> Option<NotificationCommand> {
     use std::sync::Mutex;
     static PACER: Mutex<Option<Pacer>> = Mutex::new(None);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
@@ -206,20 +221,30 @@ pub fn downloads_tick(summary: Summary) {
         let mut guard = PACER.lock().unwrap_or_else(|e| e.into_inner());
         guard.get_or_insert_with(Pacer::default).decide(summary.active, now)
     };
-    let Some(active) = send else { return };
+    let active = send?;
     let r = jvm::with_class(|env, cls| {
         let title = jvm::string(env, &summary.title)?;
         let text = jvm::string(env, &summary.text)?;
-        env.call_static_method(
-            cls,
-            "updateDownloads",
-            "(ILjava/lang/String;Ljava/lang/String;I)V",
-            &[JValue::Int(active as i32), JValue::Object(&title), JValue::Object(&text), JValue::Int(summary.progress)],
-        )?;
-        Ok(())
+        let out = env
+            .call_static_method(
+                cls,
+                "updateDownloads",
+                "(ILjava/lang/String;Ljava/lang/String;I)Ljava/lang/String;",
+                &[JValue::Int(active as i32), JValue::Object(&title), JValue::Object(&text), JValue::Int(summary.progress)],
+            )?
+            .l()?;
+        if out.is_null() {
+            return Ok(String::new());
+        }
+        let s: String = env.get_string(&jni::objects::JString::from(out))?.into();
+        Ok(s)
     });
-    if let Err(e) = r {
-        tracing::warn!("download service: {e}");
+    match r {
+        Ok(cmd) => parse_command(&cmd),
+        Err(e) => {
+            tracing::warn!("download service: {e}");
+            None
+        }
     }
 }
 
@@ -356,6 +381,13 @@ mod tests {
             vec![Incoming { kind: "torrent", value: "magnet:?xt=urn:btih:abc".into() }, Incoming { kind: "link", value: "https://youtu.be/x".into() }]
         );
         assert!(parse_incoming("").is_empty());
+    }
+
+    #[test]
+    fn notification_commands() {
+        assert_eq!(parse_command("pause_all"), Some(NotificationCommand::PauseAll));
+        assert_eq!(parse_command(""), None);
+        assert_eq!(parse_command("rm -rf"), None);
     }
 
     #[test]

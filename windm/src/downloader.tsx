@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
+import { api, formatBytes, ON_ANDROID, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -29,8 +29,6 @@ import { Switcher } from "./ui/Switcher";
 import { Column, StatusLabel, Table, Tone, usePageKeys } from "./ui/Table";
 import { Checkbox } from "./ui/Toggles";
 import { pressed } from "./shortcuts";
-
-const ON_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
 /** Opens a download's file or folder; a file that was moved or deleted shows a message instead (FEEDBACK #15). */
 let notice: (text: string) => void = () => {};

@@ -7961,6 +7961,7 @@ dependencies = [
  "dirs 7.0.0",
  "futures-util",
  "jni 0.21.1",
+ "libc",
  "librqbit",
  "md-5",
  "ndk-context",

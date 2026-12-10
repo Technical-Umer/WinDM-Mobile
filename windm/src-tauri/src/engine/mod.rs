@@ -985,7 +985,9 @@ impl Engine {
                 #[cfg(target_os = "android")]
                 {
                     let summary = crate::android::Summary::of(&ticker.tasks.locked());
-                    crate::android::downloads_tick(summary);
+                    if crate::android::downloads_tick(summary) == Some(crate::android::NotificationCommand::PauseAll) {
+                        ticker.pause_all();
+                    }
                 }
                 let torrent_active = ticker.tasks.locked().iter().any(|t| t.kind == Kind::Torrent && matches!(t.status, Status::Downloading | Status::Seeding));
                 if ticker.dirty.swap(false, Ordering::AcqRel) || torrent_active || !ticker.active.locked().is_empty() {

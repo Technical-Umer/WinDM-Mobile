@@ -22,6 +22,18 @@ const VIEWPORTS = [
 function findBrowserExecutable() {
   const candidates = [
     process.env.CHROME_PATH,
+    // Linux / macOS / CI: the Chromium Playwright installed, then a system Chrome or Chromium.
+    (() => {
+      try {
+        return chromium.executablePath();
+      } catch {
+        return undefined;
+      }
+    })(),
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -48,7 +60,7 @@ async function waitForServer(url, timeoutMs = 15000) {
 
 function startPreviewServer() {
   if (!fs.existsSync(path.join(DIST_DIR, "index.html"))) {
-    throw new Error(`Missing ${path.join(DIST_DIR, "index.html")}. Run "npm.cmd run build" in windm/ first.`);
+    throw new Error(`Missing ${path.join(DIST_DIR, "index.html")}. Run "npm run build" in windm/ first.`);
   }
   if (!fs.existsSync(VITE_BIN)) {
     throw new Error(`Missing Vite binary at ${VITE_BIN}.`);
@@ -1371,8 +1383,9 @@ async function runViewportScenario(browser, vp) {
         }
         await closeActiveDialog();
       }
-      // Close the underlying Details sheet if still open
-      for (let guard = 0; guard < 3 && (await page.locator('[role="dialog"]').count()) > 0; guard++) {
+      // Close the underlying Details sheet if still open. Up to three layers can be open here (a popover, the
+      // download window, the Details sheet) and an Escape can be spent on a popover, so allow a few more tries.
+      for (let guard = 0; guard < 6 && (await page.locator('[role="dialog"]').count()) > 0; guard++) {
         await closeActiveDialog();
       }
     }

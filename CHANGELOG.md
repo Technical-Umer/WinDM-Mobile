@@ -4,6 +4,18 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added (later on 2026-12-10)
+- **Pause all** button on the "Downloading…" notification. The engine picks it up with its next notification update, within about 2 s.
+- `windm/tools/android-test-apk.sh`: builds a signed arm64 test APK whose versionCode rises with every build (100,000,000 + minutes since 2026-01-01). Test builds used to share versionCode 1009041, and some phones' installers sat on "Installing…" until the old app was removed.
+- Tests for the Android YouTube reader: video IDs from every link form, and the InnerTube answer turned into formats (`innertube_doc`, now a pure function), down to the streams the downloader picks.
+
+### Changed (later on 2026-12-10)
+- Android: video links WinDM can't read there (other sites, playlists, Spotify) now say so at once instead of opening a window that fails. A YouTube video opened from a playlist (`watch?v=…&list=…`) downloads as that one video.
+- Joining YouTube video and sound on Android (`muxMp4`): samples are interleaved in time order, the buffer is sized from the streams' largest sample (a fixed 1 MB buffer could throw), the video's rotation is kept, finishing the file is part of the result, and a half-written file is deleted on failure.
+- Free space comes from `statvfs` on Linux and Android instead of parsing `df`.
+- Phones: tabs, segmented buttons and radio-style toggles are at least 40 × 40 px (tabs were 36 px), and switches have a 40 × 40 px touch area.
+- `tests/verify-responsive.mjs` finds Chromium on Linux and macOS (Playwright's own, or the system's), and closes the stacked Details sheet before switching sections. It used to stop at the Torrents step, so the phone checks never ran to the end.
+
 ### Fixed (Site grabber)
 - On phones, the grabbed file list can be scrolled again. The page header, filters and list now scroll together, so the list is no longer squeezed to a 16 px sliver between them and the download bar. The download bar is more compact on phones: the folder field became a "Save to" button, and the chosen folder's name shows in the count line.
 - Android: no more endless spinner where the page picture would be (it needs Edge, so it isn't shown on Android).

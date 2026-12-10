@@ -74,4 +74,9 @@ npx tauri android build --target aarch64 --apk
 That makes `windm/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk`.
 Sign it before installing (`zipalign`, then `apksigner sign` with your key), or build a debug APK with `--debug`
 (much larger: it keeps the debug symbols). `npx tauri android dev` runs it on a connected phone while you develop.
+For test builds to install over each other, use `windm/tools/android-test-apk.sh` (signs with your test key and
+raises the versionCode on every build): `KEYSTORE=… KEY_PASS=… windm/tools/android-test-apk.sh`.
+
+The layout check for phone and desktop sizes: `cd windm && npm run build && npm run test:responsive` (set
+`CHROME_PATH` if it doesn't find Chrome or Chromium).
 The [Android build](../.github/workflows/android.yml) workflow does the same on GitHub and keeps the unsigned APK.
