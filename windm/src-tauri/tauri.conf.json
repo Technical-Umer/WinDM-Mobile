@@ -13,21 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "WinDM",
-        "width": 1280,
-        "height": 820,
-        "minWidth": 840,
-        "minHeight": 600,
-        "theme": "Dark",
-        "center": true,
-        "decorations": false,
-        "transparent": true,
-        "shadow": true,
-        "windowEffects": {
-          "effects": [
-            "tabbed"
-          ]
-        }
+        "title": "WinDM"
       }
     ],
     "security": {
@@ -45,30 +31,15 @@
         "form-action": "'none'"
       },
       "devCsp": null
-    },
-    "macOSPrivateApi": false
+    }
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "nsis"
-    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.ico"
+      "icons/icon.png"
     ]
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZFQjcxNzg1QTA1RkEzMkMKUldRc28xK2doUmUzYnNHV2poZnpYazhHTVV5YjZMbUpyVGhKVE9aSjRDa1RqNFM3UHhWYno1cDIK",
-      "endpoints": [
-        "https://github.com/hsn00007/WinDM/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
-      }
-    }
   }
 }

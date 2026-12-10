@@ -160,15 +160,6 @@ impl Stats {
 
 /// Free space on the drive of `dir`.
 pub fn free_space(dir: &Path) -> Option<u64> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-        let mut free = 0u64;
-        // GetDiskFreeSpaceExW: bytes available to this user on the volume.
-        let ok = unsafe { windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(windows::core::PCWSTR(wide.as_ptr()), Some(&mut free), None, None) };
-        ok.is_ok().then_some(free)
-    }
     // statvfs: what an app can use on the volume (f_bavail), straight from the system. `df` isn't on every Android,
     // and its columns differ between versions.
     #[cfg(unix)]
@@ -187,11 +178,7 @@ pub fn free_space(dir: &Path) -> Option<u64> {
         }
         Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
     }
-    #[cfg(not(any(windows, unix)))]
-    {
-        let _ = dir;
-        None
-    }
+
 }
 
 #[cfg(test)]

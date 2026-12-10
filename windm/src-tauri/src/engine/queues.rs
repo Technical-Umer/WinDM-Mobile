@@ -221,15 +221,9 @@ impl Engine {
     }
 
     pub(super) fn do_action(&self, action: &str) {
-        let run = |exe: &str, args: &[&str]| {
-            let _ = std::process::Command::new(exe).args(args).spawn();
-        };
-        match action {
-            "exit" => self.app.exit(0),
-            // Windows: sleeps, or hibernates when hibernation is turned on.
-            "sleep" if cfg!(windows) => run("rundll32.exe", &["powrprof.dll,SetSuspendState", "0,1,0"]),
-            "shutdown" if cfg!(windows) => run("shutdown.exe", &["/s", "/t", "0"]),
-            _ => {}
+        // A phone can't be put to sleep or shut down by an app: "exit" (close WinDM) is the only action.
+        if action == "exit" {
+            self.app.exit(0);
         }
     }
 
@@ -380,11 +374,8 @@ impl Engine {
             engine.window_payloads.locked().insert("now".into(), serde_json::json!({ "taskId": t.id }));
             // Already showing (a playlist or a page of links adds many at once): it says the newest one instead of
             // keeping old words (owner, 2026-11-29: it named a download that was running by then).
-            if let Some(w) = tauri::Manager::get_webview_window(&engine.app, "limit-now") {
-                let _ = tauri::Emitter::emit_to(&w, "limit-now", "payload-changed", ());
-                return;
-            }
-            crate::open_small_window(&engine.app, "limit", "now", "Download limit reached · WinDM", 480.0, 300.0);
+            // Already showing: the page reads the payload again and names the newest one.
+            crate::show_window(&engine.app, "limit", "now");
         });
     }
 }

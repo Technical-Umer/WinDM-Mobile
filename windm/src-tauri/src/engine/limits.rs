@@ -51,36 +51,13 @@ impl Engine {
             let running = |k: Kind| tasks.iter().filter(|t| t.kind == k && t.status == Status::Downloading).count() as u64;
             (running(Kind::File), running(Kind::Torrent))
         };
-        let videos: u64 = self.video_shares.locked().values().sum();
         // Never 0 here: 0 would mean "no limit".
-        let rest = down.saturating_sub(videos).max(512);
+        let rest = down.max(512);
         let each = rest / (files + torrents).max(1);
         let file_limit = if torrents == 0 { rest } else { (each * files.max(1)).max(512) };
         let torrent_limit = if files == 0 { rest } else { (each * torrents.max(1)).max(512) };
         self.limiter.set(file_limit);
         self.torrents.set_limits(torrent_limit, up);
-    }
-
-    /// A video's part of the download limit, given when yt-dlp starts.
-    pub(super) fn video_share(&self, id: &str, own: u64) -> u64 {
-        let global = self.effective_limits().0;
-        let share = if global == 0 {
-            0
-        } else {
-            let tasks = self.tasks.locked();
-            let others = tasks.iter().filter(|t| t.id != id && t.status == Status::Downloading && matches!(t.kind, Kind::File | Kind::Torrent | Kind::Video)).count() as u64;
-            (global / (others + 1)).max(512)
-        };
-        let limit = match (share, own) {
-            (0, o) => o,
-            (g, 0) => g,
-            (g, o) => g.min(o),
-        };
-        if share > 0 {
-            self.video_shares.locked().insert(id.to_string(), limit);
-        }
-        self.apply_limits();
-        limit
     }
 
     /// The limiter for one file download (created with its own limit).

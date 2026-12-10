@@ -1,6 +1,5 @@
 //! Commands for the Site grabber: pages, SVGs, GIFs and saved sites.
 
-use crate::lock::Lock;
 use tauri::State;
 
 use crate::engine::{self, Shared};
@@ -43,14 +42,8 @@ pub async fn save_page(engine: State<'_, Shared>, url: String, format: String) -
 }
 
 #[tauri::command]
-pub async fn page_shot(url: String) -> Result<String, String> {
-    site::page_shot(&url).await
-}
-
-#[tauri::command]
-pub async fn grab_svgs(engine: State<'_, Shared>, url: String) -> Result<serde_json::Value, String> {
+pub async fn grab_svgs(url: String) -> Result<serde_json::Value, String> {
     let grab = site::grab_svgs(&url).await?;
-    *engine.last_svgs.locked() = Some(grab.clone());
     Ok(grab)
 }
 
@@ -70,19 +63,8 @@ pub fn hide_site(site: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn copy_files(paths: Vec<String>) -> Result<(), String> {
-    site::copy_files(&paths).await
-}
-
-#[tauri::command]
 pub fn copy_files_to(paths: Vec<String>, dir: String) -> Result<usize, String> {
     site::copy_files_to(&paths, &dir)
-}
-
-/// The last SVGs the extension sent (SVG grabber page).
-#[tauri::command]
-pub fn last_svgs(engine: State<Shared>) -> Option<serde_json::Value> {
-    engine.last_svgs.locked().clone()
 }
 
 /// A file made in WinDM (SVG, PNG, WebP…): text, or base64 for binary data.

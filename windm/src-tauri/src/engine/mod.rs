@@ -276,15 +276,6 @@ pub struct Settings {
     pub proxy_url: String,
     /// Extract zip / 7z / rar / tar archives when they finish (into a folder next to them).
     pub extract_archives: bool,
-    /// Last day yt-dlp updated itself ("YYYY-MM-DD").
-    pub ytdlp_updated: String,
-    /// Last day yt-dlp was updated because a YouTube download failed (at most once a day), and last day Deno checked
-    /// for a new version (owner, 2026-11-30).
-    pub ytdlp_fix_updated: String,
-    pub deno_updated: String,
-    /// Show the "Download file info" window (address, type, save to, size) for
-    /// every file the browser hands over, before it starts.
-    pub confirm_browser_downloads: bool,
     /// When a new file's name is already in its folder (owner, 2026-11-28, pop-ups plan part 4): "ask" (File already
     /// exists), "rename" (name (1).ext, WinDM's old way), "overwrite" or "skip". Set by "Remember my choice" or Settings.
     pub on_file_exists: String,
@@ -302,10 +293,6 @@ pub struct Settings {
     /// seeding) or "seed" (keep seeding until stopped or a limit above is hit).
     #[serde(default = "default_seed_after")]
     pub seed_after: String,
-    /// Only when YouTube shows its bot check: let the extension send
-    /// youtube.com cookies for that one video (owner's one exception; never stored).
-    #[serde(default = "default_true")]
-    pub youtube_cookies_on_block: bool,
     /// Appearance › Font: a font family installed on this PC; empty = Windows' own (Segoe UI).
     pub font_family: String,
     /// Appearance › Size: 100 (Normal), 112 (Large) or 125 (Larger) percent (owner, 2026-11-30).
@@ -316,27 +303,12 @@ pub struct Settings {
     pub notify_failed: bool,
     pub notify_torrent: bool,
     pub notify_queue: bool,
-    pub notify_needs_you: bool,
-    /// General › Start with Windows (off by default): a Run entry that starts WinDM hidden in the tray.
-    pub start_with_windows: bool,
-    /// General › When you close the window: "tray" (keep running) or "exit".
-    pub close_action: String,
     /// Downloads › Wait for a server: seconds without data before a connection is tried again (30 s).
     pub server_wait_secs: u64,
-    /// Downloads › Keep the PC awake while downloading.
-    pub keep_awake: bool,
     /// Downloads › When all downloads finish: "nothing", "sleep", "shutdown" or "exit" (Close WinDM).
     pub all_done_action: String,
     /// Downloads › Remove from the list (finished downloads; the file stays): "never", "now", "day" or "week".
     pub remove_finished: String,
-    /// Video & music › Music: format for "audio only" (mp3, m4a, opus), a folder per playlist, cover and tags.
-    pub music_format: String,
-    pub playlist_folder: bool,
-    pub cover_tags: bool,
-    /// Browser › Send browser downloads to WinDM, Video button on web pages, Sites to skip (synced to the add-on).
-    pub browser_takeover: bool,
-    pub video_button: bool,
-    pub skip_sites: Vec<String>,
     /// General › Copied links to ignore: links from these sites are never offered (owner, Round H).
     pub clipboard_ignore: Vec<String>,
     /// Advanced › Browser name WinDM uses: "windm", "edge", "chrome", "firefox" or "custom" (`user_agent_custom`).
@@ -348,10 +320,6 @@ pub struct Settings {
     pub rpc_enabled: bool,
     pub rpc_port: u16,
     pub rpc_secret: String,
-    /// Browser › Only these file types (extensions, empty = all) and Smallest file to take (KB, 0 = any), moved
-    /// from the add-on's pop-up (owner, 2026-11-30) and synced like the skip list.
-    pub browser_types: Vec<String>,
-    pub browser_min_kb: u64,
     /// Torrents › UPnP: let the router open a port for torrents (applies when WinDM starts again).
     pub upnp: bool,
     /// Torrents › Fixed port (off = the system picks one each start), uTP, DHT, Local peers, Connections per torrent.
@@ -362,11 +330,6 @@ pub struct Settings {
     pub torrent_dht: bool,
     pub torrent_lsd: bool,
     pub torrent_peer_limit: usize,
-    /// Advanced › Video tools › Update automatically (once a day, keeping the old copy to go back to).
-    pub tools_auto_update: bool,
-    /// About › Update automatically (owner, 2026-11-30): new WinDM versions download in the background (on by
-    /// default); off = WinDM only says a new version is out (`appupdate.rs`).
-    pub app_auto_update: bool,
     /// Settings format version for one-time default changes (0 in files
     /// written before v0.8, so the migration below runs once).
     #[serde(default)]
@@ -414,10 +377,6 @@ impl Default for Settings {
             proxy_mode: "system".into(),
             proxy_url: String::new(),
             extract_archives: false,
-            ytdlp_updated: String::new(),
-            ytdlp_fix_updated: String::new(),
-            deno_updated: String::new(),
-            confirm_browser_downloads: true,
             on_file_exists: "ask".into(),
             // Usual torrent-client defaults: queueing off, 3 active
             // downloads; ratio 1.00 / 1440 minutes, both off; action "Stop torrent".
@@ -429,7 +388,6 @@ impl Default for Settings {
             seed_minutes: 1440,
             seed_action: "stop".into(),
             seed_after: default_seed_after(),
-            youtube_cookies_on_block: true,
             font_family: String::new(),
             ui_size: 100,
             notify_windows: true,
@@ -437,27 +395,15 @@ impl Default for Settings {
             notify_failed: true,
             notify_torrent: true,
             notify_queue: true,
-            notify_needs_you: true,
-            start_with_windows: false,
-            close_action: "tray".into(),
             server_wait_secs: 30,
-            keep_awake: true,
             all_done_action: "nothing".into(),
             remove_finished: "never".into(),
-            music_format: "mp3".into(),
-            playlist_folder: true,
-            cover_tags: true,
-            browser_takeover: true,
-            video_button: true,
-            skip_sites: Vec::new(),
             clipboard_ignore: Vec::new(),
             user_agent: "windm".into(),
             user_agent_custom: String::new(),
             rpc_enabled: false,
             rpc_port: 6800,
             rpc_secret: String::new(),
-            browser_types: Vec::new(),
-            browser_min_kb: 0,
             upnp: true,
             // Off and 500 peers = how WinDM ran before these rows (v1.9.21). 6881 = BitTorrent's usual port.
             torrent_fixed_port: false,
@@ -466,8 +412,6 @@ impl Default for Settings {
             torrent_dht: true,
             torrent_lsd: true,
             torrent_peer_limit: 500,
-            tools_auto_update: true,
-            app_auto_update: true,
         }
     }
 }
@@ -481,41 +425,18 @@ pub struct Engine {
     limiter: Arc<windm_core::RateLimiter>,
     /// Connections per server, shared by every file download, with the limits learned from sites (Round J).
     servers: Arc<windm_core::ServerLimits>,
-    tools_lock: tokio::sync::Mutex<()>,
-    /// Downloads waiting for the video tools: they show the fetch's progress, also when the download window started
-    /// the fetch (Sandbox test 2026-12-01: the row said "Connecting" while yt-dlp and Deno came in).
-    tool_waiters: Mutex<Vec<String>>,
-    /// Held while yt-dlp / Deno update themselves: a video whose tools are all there waits for it (so it never runs
-    /// an exe being replaced) without waiting for a first-time fetch of another tool under `tools_lock`.
-    update_lock: tokio::sync::Mutex<()>,
     queues: Mutex<Vec<Queue>>,
     /// Last minute each queue's start/stop fired ("<queue>:<start|stop>" → "YYYY-MM-DD HH:MM").
     fired: Mutex<HashMap<String, String>>,
     /// Each running file download's own limiter (its download-window limit).
     task_limiters: Mutex<HashMap<String, Arc<windm_core::RateLimiter>>>,
-    /// Each running video's part of the download limit (bytes/s), fixed when
-    /// yt-dlp starts because yt-dlp can't change its limit while running.
-    video_shares: Mutex<HashMap<String, u64>>,
-    /// youtube.com cookies the extension sent after YouTube's bot check, by
-    /// video link. In memory only, for that video, dropped after 2 hours or
-    /// when its download ends.
-    yt_cookies: Mutex<HashMap<String, (String, Instant)>>,
-    /// Browser sessions waiting in a "Download file" window, by its id (not saved).
-    pub pending_sessions: Mutex<HashMap<String, windm_core::ipc::BrowserSession>>,
     /// What each small window shows (Download file / Download video), by its id.
     pub window_payloads: Mutex<HashMap<String, serde_json::Value>>,
     /// Set by "Cancel" on the shut-down / sleep / close countdown.
     action_cancelled: AtomicBool,
     pub torrents: Arc<crate::torrent::Torrents>,
-    /// Browser downloads waiting in the "Download file info" window:
-    /// confirm id → (task id, started now) or None when cancelled.
-    pub confirms: Mutex<HashMap<String, tokio::sync::oneshot::Sender<Option<(String, bool)>>>>,
-    /// Browser downloads waiting in the File already exists window: id → "rename" | "overwrite" | "skip".
-    pub exists_asks: Mutex<HashMap<String, tokio::sync::oneshot::Sender<String>>>,
     /// Speed panel numbers (last hour, today).
     stats: Mutex<crate::stats::Stats>,
-    /// The last SVGs the extension sent (SVG grabber page).
-    pub last_svgs: Mutex<Option<serde_json::Value>>,
     /// Play while downloading: each file download's start-first switch (see `play`).
     in_order: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Downloads whose Play waits for their start (shown as `play::GETTING_READY`).
@@ -534,10 +455,6 @@ fn default_seed_after() -> String {
     "stop".into()
 }
 
-fn default_true() -> bool {
-    true
-}
-
 /// When "Remove from the list: Right away" was picked (ms); 0 = it was already on when WinDM started.
 static REMOVE_NOW_SINCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -545,12 +462,12 @@ static APP_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 static APP_CACHE_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// Initializes app-writable data and cache directories (required on Android where `dirs` returns `None`).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // called at start on Android (lib.rs)
 pub fn init_dirs(data: PathBuf, cache: PathBuf) {
     let _ = std::fs::create_dir_all(&data);
     let _ = std::fs::create_dir_all(&cache);
-    let _ = APP_DATA_DIR.set(data.clone());
+    let _ = APP_DATA_DIR.set(data);
     let _ = APP_CACHE_DIR.set(cache);
-    windm_core::ipc::set_data_dir(data);
 }
 
 pub fn data_dir() -> PathBuf {
@@ -779,36 +696,19 @@ impl Engine {
 /// took it), so the caller can say so instead of nothing happening (device test 2026-12-10).
 pub fn open_path(path: &Path, reveal: bool) -> bool {
     let path = existing_path(path);
-    let path = path.as_path();
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let mut cmd = std::process::Command::new("explorer.exe");
-        if path.is_dir() || (!reveal && path.exists()) {
-            cmd.arg(path);
-        } else if reveal && path.exists() {
-            // Explorer reads `/select,"C:\dir\file name.mp4"` itself: quoting the whole
-            // argument (what Command::arg does with spaces) makes it open Documents.
-            cmd.raw_arg(format!("/select,\"{}\"", path.display()));
-        } else if let Some(dir) = path.parent() {
-            cmd.arg(dir); // the file isn't there (yet): open its folder
-        }
-        let _ = cmd.spawn();
-        return true;
-    }
     #[cfg(target_os = "android")]
     {
-        let ok = crate::android::open_file(path, reveal);
+        let ok = crate::android::open_file(&path, reveal);
         if !ok {
             tracing::warn!("no app opened {}", path.display());
         }
-        return ok;
+        ok
     }
-    #[cfg(all(not(windows), not(target_os = "android")))]
+    // Tests on a PC: there is no app to hand the file to.
+    #[cfg(not(target_os = "android"))]
     {
-        let target = if reveal || !path.exists() { path.parent().unwrap_or(path) } else { path };
-        let _ = std::process::Command::new("xdg-open").arg(target).spawn();
-        return true;
+        let _ = (path, reveal);
+        false
     }
 }
 
@@ -895,9 +795,6 @@ impl Engine {
             servers: windm_core::ServerLimits::new(settings.connections_per_server, Some(data_dir().join("server-limits.json")), Duration::from_secs(24 * 3600)),
             settings: Mutex::new(settings),
             dirty: AtomicBool::new(true),
-            tools_lock: tokio::sync::Mutex::new(()),
-            tool_waiters: Mutex::new(Vec::new()),
-            update_lock: tokio::sync::Mutex::new(()),
             queues: Mutex::new(Self::load_queues(&settings_for_queues)),
             fired: Mutex::new(HashMap::new()),
             action_cancelled: AtomicBool::new(false),
@@ -907,14 +804,8 @@ impl Engine {
             torrent_play: Mutex::new(None),
             no_media: Mutex::new(Default::default()),
             logins: Mutex::new(HashMap::new()),
-            video_shares: Mutex::new(HashMap::new()),
-            yt_cookies: Mutex::new(HashMap::new()),
-            pending_sessions: Mutex::new(HashMap::new()),
             window_payloads: Mutex::new(HashMap::new()),
-            confirms: Mutex::new(HashMap::new()),
-            exists_asks: Mutex::new(HashMap::new()),
             stats: Mutex::new(crate::stats::Stats::load(&data_dir().join("stats.json"))),
-            last_svgs: Mutex::new(None),
             torrents: crate::torrent::Torrents::new(),
         });
         let tor = engine.clone();
@@ -927,41 +818,6 @@ impl Engine {
             loop {
                 interval.tick().await;
                 sched.check_schedule();
-            }
-        });
-        // yt-dlp and Deno update themselves once a day (sites change; an old yt-dlp stops working).
-        let updater = engine.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(3600));
-            loop {
-                interval.tick().await;
-                // Missing tools are fetched in the background right after install, so the first video doesn't wait
-                // for ~260 MB (owner, 2026-12-01: "C: fetch after install"). A failed fetch is tried again next hour
-                // or by the first video; it continues where it stopped (`tools::fetch`).
-                if cfg!(windows) {
-                    let all = [crate::tools::Tool::YtDlp, crate::tools::Tool::Deno, crate::tools::Tool::Ffmpeg];
-                    if let Err(e) = updater.ensure_tools(&all, None).await {
-                        tracing::warn!("background video tools fetch: {e}");
-                    }
-                }
-                let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-                let s = updater.settings();
-                if !cfg!(windows) || !s.tools_auto_update {
-                    continue;
-                }
-                // Not while a video downloads: Windows can't replace a running yt-dlp.exe / deno.exe, and a failed
-                // replace would fetch the new copy again every hour (review, v1.9.19). Tried again next hour.
-                if updater.videos_running(None) {
-                    continue;
-                }
-                let _guard = updater.tools_lock.lock().await; // never while a tool is being fetched
-                let _updating = updater.update_lock.lock().await; // a starting video waits (`ensure_tools`)
-                if crate::tools::exe(crate::tools::Tool::YtDlp).is_some() && s.ytdlp_updated != today && crate::media::update_ytdlp().await.is_ok() {
-                    updater.update_settings(|s| s.ytdlp_updated = today.clone());
-                }
-                if crate::tools::exe(crate::tools::Tool::Deno).is_some() && s.deno_updated != today && crate::tools::update_deno(&updater.tool_options()).await.is_ok() {
-                    updater.update_settings(|s| s.deno_updated = today);
-                }
             }
         });
         let ticker = engine.clone();
@@ -1052,72 +908,13 @@ impl Engine {
         out
     }
 
-    pub fn app_handle(&self) -> AppHandle {
-        self.app.clone()
-    }
-
     pub fn tasks(&self) -> Vec<Task> {
         self.tasks.locked().clone()
-    }
-
-    pub fn set_hidden(&self, id: &str, hidden: bool) {
-        self.update(id, |t| t.hidden = hidden);
-        self.save();
     }
 
     /// What WinDM's windows show: every download except those whose Download file window is still open.
     pub fn visible_tasks(&self) -> Vec<Task> {
         self.tasks.locked().iter().filter(|t| !t.hidden).cloned().collect()
-    }
-
-    /// The Download file window was answered for a download that started in the background (FEEDBACK #2).
-    /// "start": keep it (a new name or folder starts it again there, or moves it when already finished);
-    /// "later": pause it into `queue`; "cancel": delete it and its part file (owner, 2026-11-25).
-    pub fn answer_prestarted(self: &Arc<Self>, id: &str, action: &str, name: Option<String>, directory: Option<PathBuf>, queue: Option<String>) -> Result<Task, String> {
-        let t = self.task(id).ok_or("Download not found")?;
-        if action == "cancel" {
-            self.remove(id, true);
-            return Ok(t);
-        }
-        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty() && *n != t.file_name);
-        let dir = directory.filter(|d| Some(d.as_path()) != t.path.parent());
-        if name.is_some() || dir.is_some() {
-            let folder = dir.clone().unwrap_or_else(|| t.path.parent().map(PathBuf::from).unwrap_or_default());
-            if t.status == Status::Completed {
-                let to = self.output_path(&windm_core::ipc::clean_file_name(name.as_deref().unwrap_or(&t.file_name)), &t.url, Some(folder.clone()));
-                if std::fs::rename(&t.path, &to).is_err() {
-                    std::fs::copy(&t.path, &to).map_err(|e| e.to_string())?;
-                    let _ = std::fs::remove_file(&t.path);
-                }
-                self.update(id, |x| {
-                    x.file_name = to.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                    x.path = to.clone();
-                });
-            } else {
-                // Not finished: start again under the new name / folder (the few bytes so far are dropped).
-                let session = self.session_of(id);
-                self.remove(id, true);
-                let new = self.add_with_session(t.url.clone(), Some(name.unwrap_or(t.file_name.clone())), Some(folder), action == "start", queue.clone(), session);
-                self.update(&new.id, |x| x.speed_limit_kbps = t.speed_limit_kbps);
-                self.save();
-                return self.task(&new.id).ok_or_else(|| "Download not found".into());
-            }
-        }
-        if action == "later" {
-            self.pause(id);
-            self.update(id, |x| {
-                x.queue = queue.clone();
-                if x.status == Status::Queued {
-                    x.status = Status::Paused;
-                }
-            });
-        }
-        self.update(id, |x| x.hidden = false);
-        self.save();
-        if action == "start" {
-            self.limit_check(id); // shown now that it's in the list (it was hidden while its window asked)
-        }
-        self.task(id).ok_or_else(|| "Download not found".into())
     }
 
     pub fn task(&self, id: &str) -> Option<Task> {
@@ -1146,12 +943,6 @@ impl Engine {
         s.server_wait_secs = s.server_wait_secs.clamp(5, 600);
         s.torrent_port = s.torrent_port.max(1024);
         s.torrent_peer_limit = s.torrent_peer_limit.clamp(10, 2000);
-        if self.settings().start_with_windows != s.start_with_windows {
-            let on = s.start_with_windows;
-            if cfg!(windows) {
-                std::thread::spawn(move || crate::pcside::set_start_with_windows(on));
-            }
-        }
         let sweep = self.settings().remove_finished != s.remove_finished;
         // "Right away" counts from when it's picked: the finished downloads already in the list stay (found in the
         // round-3 test, 2026-11-30: picking it emptied the owner's finished list at once).
@@ -1466,10 +1257,10 @@ impl Engine {
         Some((dir, base, ext.to_string()))
     }
 
-    /// "Audio only" without a format of its own gets Settings › Music format (owner's default MP3).
+    /// "Audio only" is the site's M4A sound as it is (no converting on the phone).
     pub fn music_default(&self, quality: &str, mut extras: crate::media::VideoExtras) -> crate::media::VideoExtras {
         if quality.starts_with("audio") && extras.format.as_deref().is_none_or(str::is_empty) {
-            extras.format = Some(self.settings().music_format);
+            extras.format = Some("m4a".into());
         }
         extras
     }
@@ -1582,105 +1373,6 @@ impl Engine {
             f(t);
         }
         self.changed();
-    }
-
-    /// Fetch any missing tools, reporting progress on the task's row.
-    /// A YouTube download failed with an error a newer yt-dlp may fix: update yt-dlp, at most once a day and only
-    /// with Settings › Video tools › Update automatically on. `true` = updated, so the download is worth one more try.
-    pub async fn update_ytdlp_after_failure(&self, id: &str) -> bool {
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-        let _guard = self.tools_lock.lock().await;
-        let _updating = self.update_lock.lock().await;
-        let s = self.settings();
-        // Another video still running holds yt-dlp.exe, so it can't be replaced now: the last of them to fail updates
-        // (the day is only used up by an update that ran, review v1.9.19).
-        if !cfg!(windows) || !s.tools_auto_update || s.ytdlp_fix_updated == today || crate::tools::exe(crate::tools::Tool::YtDlp).is_none() || self.videos_running(Some(id)) {
-            return false;
-        }
-        let ok = crate::media::update_ytdlp().await.is_ok();
-        if ok {
-            self.update_settings(|s| {
-                s.ytdlp_fix_updated = today.clone();
-                s.ytdlp_updated = today;
-            });
-        }
-        ok
-    }
-
-    /// A video or social download is running (other than `except`): yt-dlp / Deno are in use.
-    /// Any download (file, video or torrent) still downloading: an app update waits for it (owner: "never during a
-    /// download"). Seeding torrents don't count.
-    pub fn downloads_running(&self) -> bool {
-        self.tasks.locked().iter().any(|t| t.status == Status::Downloading)
-    }
-
-    pub fn videos_running(&self, except: Option<&str>) -> bool {
-        let active: Vec<String> = self.active.locked().keys().filter(|k| Some(k.as_str()) != except).cloned().collect();
-        let tasks = self.tasks.locked();
-        tasks.iter().any(|t| matches!(t.kind, Kind::Video | Kind::Social) && active.contains(&t.id))
-    }
-
-    pub async fn ensure_tools(&self, needed: &[crate::tools::Tool], task_id: Option<&str>) -> Result<(), String> {
-        if needed.iter().all(|&t| crate::tools::exe(t).is_some()) {
-            let _updating = self.update_lock.lock().await;
-            return Ok(());
-        }
-        // Off the waiting list however this ends, also when the download is paused while it waits (the future is
-        // dropped then, `run_media`).
-        struct Waiting<'a>(&'a Engine, String);
-        impl Drop for Waiting<'_> {
-            fn drop(&mut self) {
-                let mut w = self.0.tool_waiters.locked();
-                if let Some(i) = w.iter().position(|x| *x == self.1) {
-                    w.remove(i);
-                }
-            }
-        }
-        let _waiting = task_id.map(|id| {
-            self.tool_waiters.locked().push(id.to_string());
-            self.update(id, |t| t.stage = Some("Getting the video tools (first use only)".into()));
-            Waiting(self, id.to_string())
-        });
-        self.fetch_tools(needed).await
-    }
-
-    /// How the video tools download: Connections per file and Connections per server like a file download.
-    fn tool_options(&self) -> windm_core::DownloadOptions {
-        let mut opts = windm_core::DownloadOptions::default();
-        opts.max_connections = self.settings().connections.max(1);
-        opts.servers = Some(self.servers.clone());
-        opts
-    }
-
-    async fn fetch_tools(&self, needed: &[crate::tools::Tool]) -> Result<(), String> {
-        let _guard = self.tools_lock.lock().await;
-        for &tool in needed {
-            if crate::tools::exe(tool).is_some() {
-                continue;
-            }
-            let label = format!("Getting {} (first use only)", tool.label());
-            let app = self.app.clone();
-            let name = tool.name();
-            let show = |done: u64, total: Option<u64>| {
-                let _ = app.emit("tools-progress", (name, done, total));
-                let ids = self.tool_waiters.locked().clone();
-                for id in ids {
-                    self.update(&id, |t| {
-                        t.stage = Some(label.clone());
-                        t.downloaded = done;
-                        t.total = total;
-                    });
-                }
-            };
-            show(0, None);
-            if let Err(e) = crate::tools::install(tool, &self.tool_options(), &show).await {
-                // "failed": the download window drops its progress line and offers "Get them now" again.
-                let _ = self.app.emit("tools-progress", ("failed", 0u64, None::<u64>));
-                return Err(e);
-            }
-        }
-        let _ = self.app.emit("tools-progress", ("", 0u64, None::<u64>));
-        Ok(())
     }
 
     pub fn resume(self: &Arc<Self>, id: &str) {

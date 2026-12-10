@@ -8,10 +8,6 @@ use crate::lock::Lock;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio_util::sync::CancellationToken;
-
-use crate::tools::{self, Tool};
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -171,9 +167,6 @@ pub struct VideoExtras {
     /// file when it's done (`Task::replaces`).
     #[serde(default)]
     pub overwrite: bool,
-    /// Settings › Cover and tags: put the cover, title and artist into an "audio only" file (set by the engine).
-    #[serde(skip)]
-    pub tags: bool,
 }
 
 /// Windows-safe file name part: characters Windows can't use become spaces, at most 150 characters (the way WinDM's
@@ -183,19 +176,13 @@ pub fn clean_stem(s: &str) -> String {
     clean.trim().to_string()
 }
 
-/// The name (no extension) of a video or song, the same for yt-dlp and WinDM's direct download (owner, 2026-11-28:
-/// one name, so File already exists can be asked first): "07 - Title [id]" or "Artist - Title" for a Spotify song.
+/// The name (no extension) of a video or song (owner, 2026-11-28: one name, so File already exists can be asked first): "07 - Title [id]" or "Artist - Title" for a Spotify song.
 pub fn video_base(info: Option<&serde_json::Value>, number: Option<u32>, song: Option<&SongTags>) -> Option<String> {
     let raw = match song {
         Some(s) => format!("{} - {}", s.artists, s.title),
         None => {
             let info = info?;
-            // A caught stream: the page's title (Round F).
-            let page = info["original_url"].as_str().and_then(page_info).and_then(|p| p.title);
-            match page {
-                Some(title) => title,
-                None => format!("{} [{}]", info["title"].as_str().unwrap_or("video"), info["id"].as_str().unwrap_or("")),
-            }
+            format!("{} [{}]", info["title"].as_str().unwrap_or("video"), info["id"].as_str().unwrap_or(""))
         }
     };
     let base = clean_stem(&format!("{}{raw}", number_prefix(number)));
@@ -253,120 +240,9 @@ pub struct SongTags {
     pub cover: Option<String>,
 }
 
-/// The first `n` results of a search page yt-dlp understands (e.g. YouTube Music songs), as links.
-pub async fn search_urls(url: &str, n: u32) -> Result<Vec<String>, String> {
-    let mut cmd = tools::command(&need(Tool::YtDlp)?);
-    cmd.args(["-J", "--flat-playlist", "--no-warnings", "--encoding", "utf-8", "--playlist-end", &n.to_string()]);
-    add_common(&mut cmd, None);
-    let out = cmd.arg("--").arg(ytdlp_url(url)?).output().await.map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err("YouTube Music didn't answer".into());
-    }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
-    Ok(v["entries"].as_array().map(|a| a.iter().filter_map(|e| e["url"].as_str().map(String::from)).collect()).unwrap_or_default())
-}
-
-/// Writes Spotify's title, artist, album, track number and cover into a finished song (FFmpeg, no re-encoding).
-/// Opus files get the text only (FFmpeg can't put a picture into them).
-pub async fn tag_audio(path: &Path, tags: &SongTags) -> Result<(), String> {
-    let ffmpeg = tools::exe(Tool::Ffmpeg).ok_or("FFmpeg is missing")?;
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("mp3").to_lowercase();
-    let tmp = path.with_extension(format!("tagged.{ext}"));
-    let cover = path.with_extension("cover.jpg");
-    let mut with_cover = false;
-    if let Some(url) = tags.cover.as_deref().filter(|_| ext != "opus" && ext != "ogg") {
-        if let Ok(r) = crate::engine::client().get(url).send().await {
-            if let Ok(b) = r.bytes().await {
-                with_cover = std::fs::write(&cover, &b).is_ok();
-            }
-        }
-    }
-    let mut cmd = tools::command(&ffmpeg);
-    cmd.args(["-y", "-hide_banner", "-loglevel", "error"]).arg("-i").arg(path);
-    if with_cover {
-        cmd.arg("-i").arg(&cover).args(["-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v:0", "attached_pic"]);
-    } else {
-        cmd.args(["-map", "0:a"]);
-    }
-    cmd.args(["-c:a", "copy", "-map_metadata", "-1"]);
-    let mut meta = vec![("title", tags.title.clone()), ("artist", tags.artists.clone())];
-    if let Some(a) = &tags.album {
-        meta.push(("album", a.clone()));
-    }
-    if let Some(t) = tags.track {
-        meta.push(("track", t.to_string()));
-    }
-    for (k, v) in meta {
-        cmd.arg("-metadata").arg(format!("{k}={v}"));
-    }
-    if ext == "mp3" {
-        cmd.args(["-id3v2_version", "3"]);
-    }
-    let ok = cmd.arg(&tmp).status().await.map_err(|e| e.to_string())?.success();
-    let _ = std::fs::remove_file(&cover);
-    if !ok {
-        let _ = std::fs::remove_file(&tmp);
-        return Err("FFmpeg couldn't add the song details".into());
-    }
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
-}
-
-/// yt-dlp's name for the file: a Spotify song "Artist - Title", else the video's title and id.
-fn file_stem(song: Option<&SongTags>) -> String {
-    match song {
-        Some(s) => {
-            let name: String = format!("{} - {}", s.artists, s.title).chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { ' ' } else { c }).take(150).collect();
-            name.trim().replace('%', "%%")
-        }
-        None => "%(title).150B [%(id)s]".into(),
-    }
-}
-
 /// "07 - " for the 7th video of a playlist, "" otherwise.
 pub fn number_prefix(n: Option<u32>) -> String {
     n.map(|n| format!("{n:02} - ")).unwrap_or_default()
-}
-
-/// One video of a playlist or channel.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct PlaylistEntry {
-    pub url: String,
-    pub title: String,
-    pub duration: Option<f64>,
-    /// The channel that posted it (Figma: "Blender Guru · 1080p").
-    pub uploader: Option<String>,
-    /// Private / deleted / members-only: shown unticked, "Can't be downloaded".
-    pub unavailable: bool,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct PlaylistInfo {
-    pub title: String,
-    pub entries: Vec<PlaylistEntry>,
-    pub thumbnail: Option<String>,
-    pub site: Option<String>,
-}
-
-fn add_proxy(cmd: &mut tokio::process::Command) {
-    if let Some(p) = crate::engine::proxy_arg() {
-        // A proxy with its login (Credential Manager) goes through the environment, which yt-dlp reads too: a
-        // command line is visible to every program on the PC (Round K review).
-        if url::Url::parse(&p).is_ok_and(|u| !u.username().is_empty()) {
-            for k in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
-                cmd.env(k, &p);
-            }
-        } else {
-            cmd.arg("--proxy").arg(p);
-        }
-    }
-}
-
-pub enum Event {
-    Progress { downloaded: u64, total: Option<u64>, speed: f64 },
-    Stage(String),
-    File(PathBuf),
 }
 
 /// Start of the error for YouTube's "Sign in to confirm you're not a bot".
@@ -381,141 +257,21 @@ pub fn web_url(s: &str) -> Result<&str, String> {
     }
 }
 
-/// The link yt-dlp gets: a web link, with Vimeo's page link turned into its player link. yt-dlp's Vimeo page reader
-/// wants an account now ("The web client only works when logged-in"); the player link gives every quality without
-/// one (full add-on test 2026-12-02). An unlisted video's hash (vimeo.com/ID/HASH) goes along as ?h=HASH.
-pub fn ytdlp_url(s: &str) -> Result<String, String> {
-    let s = web_url(s)?;
-    if let Ok(u) = url::Url::parse(s) {
-        let host = u.host_str().unwrap_or("").trim_start_matches("www.");
-        let parts: Vec<&str> = u.path_segments().map(|p| p.filter(|x| !x.is_empty()).collect()).unwrap_or_default();
-        if host == "vimeo.com" {
-            if let Some(i) = parts.iter().rposition(|p| p.len() >= 6 && p.chars().all(|c| c.is_ascii_digit())) {
-                let hash = parts.get(i + 1).filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()) && h.len() >= 6);
-                return Ok(match hash {
-                    Some(h) => format!("https://player.vimeo.com/video/{}?h={h}", parts[i]),
-                    None => format!("https://player.vimeo.com/video/{}", parts[i]),
-                });
-            }
-        }
-    }
-    Ok(s.to_string())
-}
-
-/// YouTube or not (YouTube needs the JavaScript runtime).
-pub fn is_youtube(url: &str) -> bool {
-    crate::engine::host_of(url).is_some_and(|h| h == "youtu.be" || h == "youtube.com" || h.ends_with(".youtube.com") || h == "youtube-nocookie.com")
-}
-
-/// A stream the add-on caught on a page (Round F): the page's address (referrer), the browser's user agent and the
-/// page's title, by stream link. In memory only, for 2 hours. yt-dlp sends the first two (some video servers refuse
-/// requests without them); the title names the file (a stream's own name is often a code like "x36xhzz").
-#[derive(Clone, Default)]
-struct PageInfo {
-    referer: Option<String>,
-    user_agent: Option<String>,
-    title: Option<String>,
-}
-
-static PAGES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, (PageInfo, std::time::Instant)>>> =
-    std::sync::LazyLock::new(Default::default);
-const PAGE_TTL: std::time::Duration = std::time::Duration::from_secs(2 * 3600);
-
-/// A header value from the add-on: one line, printable, not too long.
-fn header_value(v: Option<&str>) -> Option<String> {
-    v.map(str::trim).filter(|v| !v.is_empty() && v.len() <= 2048 && !v.chars().any(char::is_control)).map(str::to_string)
-}
-
-pub fn remember_page(url: &str, referer: Option<&str>, user_agent: Option<&str>, title: Option<&str>) {
-    let referer = header_value(referer).filter(|r| web_url(r).is_ok());
-    let user_agent = header_value(user_agent);
-    let title = header_value(title);
-    if referer.is_none() && user_agent.is_none() && title.is_none() {
-        return;
-    }
-    let mut map = PAGES.locked();
-    map.retain(|_, (_, at)| at.elapsed() < PAGE_TTL);
-    let old = map.remove(url).map(|(p, _)| p).unwrap_or_default();
-    let info = PageInfo { referer: referer.or(old.referer), user_agent: user_agent.or(old.user_agent), title: title.or(old.title) };
-    map.insert(url.to_string(), (info, std::time::Instant::now()));
-}
-
-fn page_info(url: &str) -> Option<PageInfo> {
-    PAGES.locked().get(url).filter(|(_, at)| at.elapsed() < PAGE_TTL).map(|(p, _)| p.clone())
-}
-
-/// The referrer and user agent of a caught stream, for yt-dlp.
-fn add_page(cmd: &mut tokio::process::Command, url: &str) {
-    let Some(p) = page_info(url) else { return };
-    if let Some(r) = p.referer {
-        cmd.arg("--referer").arg(r);
-    }
-    if let Some(ua) = p.user_agent {
-        cmd.arg("--user-agent").arg(ua);
-    }
-}
-
-/// Options every yt-dlp run gets: the JavaScript runtime (Deno) yt-dlp needs
-/// for YouTube, and youtube.com cookies only when YouTube asked for its bot
-/// check and the owner's setting allows it (never stored, deleted after the run).
-fn add_common(cmd: &mut tokio::process::Command, cookies: Option<&Path>) {
-    if let Some(deno) = tools::exe(Tool::Deno) {
-        cmd.arg("--js-runtimes").arg(format!("deno:{}", deno.display()));
-    }
-    if let Some(c) = cookies {
-        cmd.arg("--cookies").arg(c);
-    }
-    add_proxy(cmd);
-}
-
-/// yt-dlp's error in WinDM's words. YouTube's bot check gets `BOT_CHECK` in front.
+/// YouTube's refusal (its `playabilityStatus` reason) in WinDM's words. The bot check gets `BOT_CHECK` in front.
 fn explain(err: &str) -> String {
     let lower = err.to_lowercase();
     if lower.contains("drm") {
-        // Never DRM (owner): say it plainly instead of yt-dlp's text.
-        return "This video is protected (DRM), so it can't be saved.".into();
-    }
-    if lower.contains("not a bot") || lower.contains("sign in to confirm") {
+        // Never DRM (owner): say it plainly.
+        "This video is protected (DRM), so it can't be saved.".into()
+    } else if lower.contains("not a bot") || lower.contains("sign in to confirm you") && lower.contains("bot") {
         format!("{BOT_CHECK}YouTube wants to check this network before it allows downloads.")
-    } else if lower.contains("[instagram]") && (lower.contains("rate-limit") || lower.contains("login page")) {
-        // Instagram limits looking at posts without an account; a copied link goes through yt-dlp, which hits it
-        // (owner, v1.9.5 test #8). The page's own button saves the reel the browser plays, with no login.
-        "Instagram didn't let WinDM read this post without an account (it limits this at times, and private posts \
-         always need one). Open the reel in your browser and use its Download video button."
-            .into()
-    } else if lower.contains("account authentication is required") || lower.contains("--cookies") || lower.contains("login required") {
-        // A site that shows the video only to signed-in people (full test 2026-12-01: Facebook, Reddit). WinDM never
-        // signs in (owner's rule); the add-on's button works where the browser can play it.
-        format!(
-            "{} only shows this video to people who are signed in, so WinDM can't read it from a link. If you can watch it \
-             in your browser, use the add-on's Download video button there.",
-            site_name(&lower)
-        )
-    } else if lower.contains("ip address is blocked") || lower.contains("not available in your country") || lower.contains("geo restrict") {
-        format!("{} doesn't allow this video from your internet connection right now. Try again later or on another network.", site_name(&lower))
-    } else if lower.contains("http error 404") {
-        "The video wasn't found. It may have been deleted or made private.".into()
+    } else if lower.contains("sign in to confirm your age") || lower.contains("age-restricted") || lower.contains("login required") || lower.contains("private video") || lower.contains("video is private") {
+        // WinDM never signs in (owner's rule).
+        "YouTube only shows this video to people who are signed in (age-restricted or private), so WinDM can't download it.".into()
+    } else if lower.contains("available in your country") || lower.contains("ip address is blocked") || lower.contains("geo restrict") {
+        "YouTube doesn't allow this video from your internet connection right now. Try again later or on another network.".into()
     } else {
         err.replace("ERROR: ", "").trim().to_string()
-    }
-}
-
-/// The site's name from yt-dlp's "[reddit] …" prefix, for the messages above.
-fn site_name(lower: &str) -> String {
-    let tag = lower.split('[').nth(1).and_then(|s| s.split(']').next()).unwrap_or("");
-    match tag.split(':').next().unwrap_or("") {
-        "facebook" => "Facebook".into(),
-        "reddit" => "Reddit".into(),
-        "tiktok" => "TikTok".into(),
-        "vimeo" => "Vimeo".into(),
-        "twitter" => "X".into(),
-        "instagram" => "Instagram".into(),
-        "youtube" => "YouTube".into(),
-        "" => "The site".into(),
-        other => {
-            let mut c = other.chars();
-            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_else(|| "The site".into())
-        }
     }
 }
 
@@ -551,10 +307,6 @@ impl Drop for CookieFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
-}
-
-fn need(tool: Tool) -> Result<PathBuf, String> {
-    tools::exe(tool).ok_or_else(|| format!("{} isn't installed yet", tool.name()))
 }
 
 /// Answers kept for 30 minutes per link (owner, 2026-11-24, FEEDBACK #1). Only the list of
@@ -623,43 +375,13 @@ pub async fn info_json(url: &str, info_cache: &Path, cookies: Option<&Path>) -> 
 /// own language's address, which yt-dlp's reader for the site doesn't know (add-on test 2026-12-02: Bilibili's
 /// `/en/video/…` gave the web page itself as "Best quality", and the download failed with "extension html").
 async fn ytdlp_json(url: &str, cookies: Option<&Path>) -> Result<Vec<u8>, String> {
-    #[cfg(target_os = "android")]
-    {
-        let _ = cookies;
-        return youtube_innertube_json(url).await;
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-    async fn run(url: &str, link: String, cookies: Option<&Path>) -> Result<Vec<u8>, String> {
-        let mut cmd = tools::command(&need(Tool::YtDlp)?);
-        cmd.args(["-J", "--no-playlist", "--no-warnings", "--encoding", "utf-8"]);
-        add_common(&mut cmd, cookies);
-        add_page(&mut cmd, url);
-        let out = cmd.arg("--").arg(link).output().await.map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr);
-            return Err(explain(err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or("Couldn't read this link")));
-        }
-        Ok(out.stdout)
-    }
-    let first = run(url, ytdlp_url(url)?, cookies).await?;
-    if only_page(&first) {
-        if let Some(plain) = without_language(url) {
-            if let Ok(again) = run(url, ytdlp_url(&plain)?, cookies).await {
-                if !only_page(&again) {
-                    return Ok(again);
-                }
-            }
-        }
-    }
-    Ok(first)
-    }
+    let _ = cookies;
+    youtube_innertube_json(url).await
 }
 
 /// YouTube's player answer (InnerTube `/player`) as the yt-dlp-style JSON the rest of WinDM reads: its plain
 /// (progressive) files and its separate video and sound streams, with their codecs and sizes. Pure, so it is tested
 /// on every platform.
-#[cfg(any(target_os = "android", test))]
 fn innertube_doc(v: &serde_json::Value, video_id: &str, ua: &str) -> Result<serde_json::Value, String> {
     if v["playabilityStatus"]["status"].as_str() != Some("OK") {
         let reason = v["playabilityStatus"]["reason"].as_str().unwrap_or("Video unavailable");
@@ -744,7 +466,6 @@ fn innertube_doc(v: &serde_json::Value, video_id: &str, ua: &str) -> Result<serd
 }
 
 /// Extracts the YouTube video ID from `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/shorts/`, or `m.youtube.com/watch?v=`.
-#[cfg(any(target_os = "android", test))]
 fn youtube_video_id(url: &str) -> Option<String> {
     let u = url::Url::parse(url).ok()?;
     let host = u.host_str()?.to_ascii_lowercase();
@@ -764,7 +485,6 @@ fn youtube_video_id(url: &str) -> Option<String> {
 }
 
 /// Pure-Rust YouTube InnerTube `/youtubei/v1/player` extractor for Android (progressive MP4 + audio-only streams, no `yt-dlp`/`ffmpeg`).
-#[cfg(target_os = "android")]
 async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
     let video_id = youtube_video_id(url).ok_or_else(|| "Only direct links and YouTube videos are supported on Android".to_string())?;
     let client = crate::engine::client();
@@ -842,43 +562,18 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
     Err(last_err)
 }
 
-/// yt-dlp's answer is only the web page itself (no video or sound format, just HTML).
-fn only_page(json: &[u8]) -> bool {
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(json) else { return false };
-    let formats = v["formats"].as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
-    !formats.is_empty() && formats.iter().all(|f| matches!(f["ext"].as_str(), Some("html" | "htm" | "php" | "asp" | "aspx")))
-}
-
-/// The link without a leading language folder (`/en/`, `/pt-br/`), when it has one and more path after it.
-fn without_language(url: &str) -> Option<String> {
-    let mut u = url::Url::parse(url).ok()?;
-    let parts: Vec<String> = u.path_segments()?.map(str::to_string).collect();
-    let lang = parts.first()?;
-    let is_lang = (lang.len() == 2 && lang.chars().all(|c| c.is_ascii_alphabetic()))
-        || (lang.len() == 5 && matches!(lang.as_bytes()[2], b'-' | b'_') && lang.chars().filter(|c| c.is_ascii_alphabetic()).count() == 4);
-    if !is_lang || parts.len() < 2 || parts[1..].iter().all(|p| p.is_empty()) {
-        return None;
-    }
-    u.set_path(&format!("/{}", parts[1..].join("/")));
-    Some(u.to_string())
-}
-
 /// The video and audio stream WinDM downloads itself for `quality` ("best" or a height): the ones yt-dlp would pick
 /// (`bv*[height<=h]+ba`, MP4 / M4A first). Plain https files first; when a video has none, its HLS streams (Round M1,
-/// `is_hls`), then its DASH streams (Round M2, `is_dash`). None otherwise (audio only, live, DRM): then yt-dlp
-/// downloads it.
+/// `is_hls`), then its DASH streams (Round M2, `is_dash`). None otherwise (live, DRM).
 pub fn pick_streams(formats: &[serde_json::Value], quality: &str) -> Option<(serde_json::Value, Option<serde_json::Value>)> {
     if quality.starts_with("audio") {
-        if cfg!(target_os = "android") || tools::exe(Tool::Ffmpeg).is_none() {
-            let want_id = quality.strip_prefix("audio:");
-            let audio = formats
-                .iter()
-                .filter(|f| matches!(f["protocol"].as_str(), Some("https" | "http")) && f["url"].is_string() && f["vcodec"] == "none" && f["acodec"] != "none")
-                .filter(|f| want_id.is_none_or(|id| f["format_id"].as_str() == Some(id)))
-                .max_by_key(|f| (f["ext"] == "m4a", f["abr"].as_f64().unwrap_or(0.0) as u64))?;
-            return Some((audio.clone(), None));
-        }
-        return None;
+        let want_id = quality.strip_prefix("audio:");
+        let audio = formats
+            .iter()
+            .filter(|f| matches!(f["protocol"].as_str(), Some("https" | "http")) && f["url"].is_string() && f["vcodec"] == "none" && f["acodec"] != "none")
+            .filter(|f| want_id.is_none_or(|id| f["format_id"].as_str() == Some(id)))
+            .max_by_key(|f| (f["ext"] == "m4a", f["abr"].as_f64().unwrap_or(0.0) as u64))?;
+        return Some((audio.clone(), None));
     }
     let plain = |f: &serde_json::Value| matches!(f["protocol"].as_str(), Some("https" | "http")) && f["url"].is_string();
     pick_with(formats, quality, &plain)
@@ -949,20 +644,15 @@ fn pick_with(formats: &[serde_json::Value], quality: &str, direct: &dyn Fn(&serd
     let size = |f: &serde_json::Value| f["filesize"].as_u64().or_else(|| f["filesize_approx"].as_u64()).unwrap_or(0);
     let has = |f: &serde_json::Value, k: &str| f[k].is_string() && f[k] != "none";
     // YouTube offers most heights both as plain files and as HLS pieces: only plain files count here.
-    let no_ffmpeg = cfg!(target_os = "android") || tools::exe(Tool::Ffmpeg).is_none();
+    // The phone joins video and sound into an MP4 itself (Android's MediaMuxer, no re-encoding), so the best picture
+    // is taken, MP4 with H.264 first: what MediaMuxer takes on every Android. (Before 2026-12-10 the one file that
+    // already had sound won, which on YouTube is the 360p one.)
     let video = formats
         .iter()
         .filter(|f| direct(f) && has_video(f) && f["height"].as_u64().is_some_and(|h| h <= max_h))
         .max_by_key(|f| {
             let is_avc = f["vcodec"].as_str().is_some_and(|c| c.starts_with("avc"));
-            (
-                if no_ffmpeg { has_both(f) } else { false },
-                f["ext"] == "mp4",
-                if no_ffmpeg { is_avc } else { false },
-                f["height"].as_u64().unwrap_or(0),
-                f["fps"].as_f64().unwrap_or(0.0) as u64,
-                size(f),
-            )
+            (f["ext"] == "mp4", is_avc, f["height"].as_u64().unwrap_or(0), f["fps"].as_f64().unwrap_or(0.0) as u64, size(f))
         })?;
     if has_both(video) {
         return Some((video.clone(), None)); // one file with sound (X: one progress, exact size; FEEDBACK #27)
@@ -984,11 +674,6 @@ pub async fn analyze_video_cached(url: &str, cookies: Option<&Path>) -> Result<V
     Ok(info)
 }
 
-/// About how big an MP3 of this length is: MP3s are made with `--audio-quality 0` (VBR, ~245 kbit/s).
-pub fn mp3_size(seconds: Option<f64>) -> Option<u64> {
-    seconds.filter(|s| *s > 0.0).map(|s| (s * 245_000.0 / 8.0) as u64)
-}
-
 /// The quality name of a w×h video, as YouTube names it: the biggest standard step the picture fills, by its short
 /// side or by its long side at 16:9 (1920×1080 and 1080×1920 → 1080, 1920×800 → 1080, 480×854 → 480). Without a
 /// width, the height.
@@ -1003,10 +688,6 @@ pub fn quality_rung(width: Option<u64>, height: u64) -> u64 {
 
 pub async fn analyze_video(url: &str, cookies: Option<&Path>) -> Result<VideoInfo, String> {
     let stdout = ytdlp_json(url, cookies).await?;
-    if only_page(&stdout) {
-        // yt-dlp read it only as a web page: there's no video here it knows (the add-on's other ways take over).
-        return Err(format!("Unsupported URL: {url}"));
-    }
     let v: serde_json::Value = serde_json::from_slice(&stdout).map_err(|e| e.to_string())?;
     RAW.locked().put(url.to_string(), std::sync::Arc::new(stdout), std::time::Instant::now());
     let mut formats = v["formats"].as_array().cloned().unwrap_or_default();
@@ -1077,285 +758,6 @@ pub async fn analyze_video(url: &str, cookies: Option<&Path>) -> Result<VideoInf
     })
 }
 
-/// The videos of a playlist or channel, without reading each one (fast).
-pub async fn analyze_playlist(url: &str) -> Result<PlaylistInfo, String> {
-    let mut cmd = tools::command(&need(Tool::YtDlp)?);
-    cmd.args(["-J", "--flat-playlist", "--yes-playlist", "--no-warnings", "--encoding", "utf-8"]);
-    add_common(&mut cmd, None);
-    let out = cmd.arg("--").arg(ytdlp_url(url)?).output().await.map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(explain(err.lines().rev().find(|l| l.contains("ERROR")).unwrap_or("Couldn't read this playlist")));
-    }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
-    let entries = v["entries"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|e| {
-                    let url = e["url"].as_str().or(e["webpage_url"].as_str())?.to_string();
-                    let title = e["title"].as_str().unwrap_or("Video").to_string();
-                    // yt-dlp marks them by availability, or YouTube by title ("[Private video]", "[Deleted video]").
-                    let unavailable = matches!(e["availability"].as_str(), Some("private" | "needs_auth" | "subscriber_only" | "premium_only"))
-                        || (title.starts_with('[') && title.ends_with(" video]"));
-                    let uploader = e["channel"].as_str().or(e["uploader"].as_str()).map(String::from);
-                    Some(PlaylistEntry { url, title, duration: e["duration"].as_f64(), uploader, unavailable })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let thumbnail = v["thumbnails"].as_array().and_then(|t| t.last()).and_then(|t| t["url"].as_str()).map(String::from);
-    let site = v["webpage_url_domain"].as_str().map(String::from);
-    Ok(PlaylistInfo { title: v["title"].as_str().unwrap_or("Playlist").to_string(), entries, thumbnail, site })
-}
-
-/// yt-dlp updates itself (its own -U), so a site that changed works again.
-pub async fn update_ytdlp() -> Result<(), String> {
-    let exe = need(Tool::YtDlp)?;
-    // Settings › Video tools: the old copy is kept, and comes back when the new one doesn't start (owner, 2026-11-29).
-    let backup = exe.with_extension("old.exe");
-    let kept = std::fs::copy(&exe, &backup).is_ok();
-    let mut cmd = tools::command(&exe);
-    cmd.arg("-U");
-    add_proxy(&mut cmd);
-    let out = cmd.output().await.map_err(|e| e.to_string())?;
-    let starts = tools::command(&exe).arg("--version").output().await.is_ok_and(|o| o.status.success());
-    if !starts && kept {
-        let _ = std::fs::copy(&backup, &exe);
-        return Err("The new yt-dlp didn't start, so the old one is back".into());
-    }
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
-}
-
-/// A YouTube error that a newer yt-dlp may fix (YouTube changed its page or player): WinDM then updates yt-dlp
-/// once and tries again (owner, 2026-11-30). Not the bot check, a private / removed video or a network error — a
-/// new yt-dlp doesn't help those.
-pub fn newer_ytdlp_may_fix(err: &str) -> bool {
-    let e = err.to_lowercase();
-    if e.starts_with(&BOT_CHECK.to_lowercase()) || ["private video", "video unavailable", "has been removed", "members-only", "timed out", "getaddrinfo", "connection"].iter().any(|w| e.contains(w)) {
-        return false;
-    }
-    ["yt-dlp -u", "signature", "nsig", "unable to extract", "precondition check failed", "requested format is not available", "no video formats found", "player response", "http error 403"]
-        .iter()
-        .any(|w| e.contains(w))
-}
-
-fn num(s: Option<&str>) -> Option<f64> {
-    s.and_then(|v| v.parse::<f64>().ok())
-}
-
-/// Download a video. `info_cache` is where the video's details are kept after
-/// the first run: resuming then skips re-reading the page (seconds faster). The
-/// stream links in it expire after some hours, so older details aren't used,
-/// and a failed run with them is retried from the page. A "403 Forbidden"
-/// (the site refused a stream link, often only once) is retried too.
-#[allow(clippy::too_many_arguments)]
-pub async fn run_video(
-    url: &str,
-    quality: &str,
-    extras: &VideoExtras,
-    dir: &Path,
-    work: &Path,
-    limit_bps: u64,
-    info_cache: &Path,
-    cookies: Option<&Path>,
-    cancel: CancellationToken,
-    emit: impl Fn(Event),
-) -> Result<(), String> {
-    let fresh = |p: &Path| p.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 4 * 3600);
-    let mut attempt = 0;
-    loop {
-        let cached = fresh(info_cache);
-        let result = run_video_once(url, quality, extras, dir, work, limit_bps, info_cache, cached, cookies, cancel.clone(), &emit).await;
-        match result {
-            Err(e) if !cancel.is_cancelled() && attempt < 2 && (cached || e.contains("403")) => {
-                attempt += 1;
-                let _ = std::fs::remove_file(info_cache); // read the page again for new stream links
-                emit(Event::Stage("Connecting".into()));
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            }
-            other => {
-                if other.is_ok() {
-                    let _ = std::fs::remove_file(info_cache);
-                }
-                return other;
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn run_video_once(
-    url: &str,
-    quality: &str,
-    extras: &VideoExtras,
-    dir: &Path,
-    work: &Path,
-    limit_bps: u64,
-    info_cache: &Path,
-    use_cache: bool,
-    cookies: Option<&Path>,
-    cancel: CancellationToken,
-    emit: &impl Fn(Event),
-) -> Result<(), String> {
-    let mut cmd = tools::command(&need(Tool::YtDlp)?);
-    cmd.args(["--no-playlist", "--newline", "--no-colors", "--quiet", "--progress", "--no-warnings", "--encoding", "utf-8", "--no-simulate"])
-        .args(["--progress-template", "download:WINDMP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s"])
-        .args(["--print", "after_move:WINDMF %(filepath)s"])
-        // Several pieces at once for HLS / DASH videos (X); plain files are WinDM's own job (FEEDBACK #18).
-        .args(["-N", "8"])
-        // Unfinished pieces stay in the hidden work folder; only the finished file lands in `dir` (FEEDBACK #41, #43).
-        // The name must be relative for yt-dlp to use the temp path.
-        .arg("-P")
-        .arg(format!("home:{}", dir.display()))
-        .arg("-P")
-        .arg(format!("temp:{}", work.display()))
-        .arg("-o")
-        .arg(match extras.name.as_deref() {
-            // WinDM's own name (owner, 2026-11-28): the same as its direct download; % is yt-dlp's template sign.
-            Some(name) => format!("{}.%(ext)s", name.replace('%', "%%")),
-            None => format!("{}{}.%(ext)s", number_prefix(extras.number), file_stem(extras.song.as_ref())),
-        });
-    if let Some(ff) = tools::exe(Tool::Ffmpeg) {
-        cmd.arg("--ffmpeg-location").arg(ff);
-    }
-    if limit_bps > 0 {
-        cmd.args(["--limit-rate", &limit_bps.to_string()]);
-    }
-    add_common(&mut cmd, cookies);
-    add_page(&mut cmd, url);
-    let fmt = extras.format.as_deref().unwrap_or("");
-    if let Some(stream) = quality.strip_prefix("audio") {
-        // "audio" = best audio; "audio:<id>" = that audio stream of the site.
-        let pick = stream.strip_prefix(':').filter(|id| !id.is_empty()).map(|id| format!("{id}/ba/b")).unwrap_or_else(|| "ba/b".into());
-        cmd.args(["-f", &pick, "-x"]);
-        match fmt {
-            "original" => &mut cmd, // keep the stream as it is (M4A / Opus), no re-encoding
-            "m4a" | "opus" => cmd.args(["--audio-format", fmt]),
-            _ => cmd.args(["--audio-format", "mp3", "--audio-quality", "0"]),
-        };
-        // A Spotify song gets Spotify's own details afterwards (tag_audio); other songs get the site's.
-        // Not for "Keep as is": its file may be WebM, where yt-dlp can't embed a cover and the download would fail.
-        if extras.tags && extras.song.is_none() && fmt != "original" {
-            cmd.args(["--embed-thumbnail", "--embed-metadata"]);
-        }
-    } else {
-        let container = if matches!(fmt, "mkv" | "webm") { fmt } else { "mp4" };
-        let f = if quality == "best" { "bv*+ba/b".to_string() } else { format!("bv*[height<={quality}]+ba/b[height<={quality}]") };
-        cmd.args(["-f", &f]);
-        match container {
-            "webm" => cmd.args(["-S", "ext:webm:webm"]),
-            "mkv" => &mut cmd,
-            _ => cmd.args(["-S", "ext"]),
-        };
-        cmd.args(["--merge-output-format", container]);
-        if let Some(lang) = extras.subs.as_deref().filter(|l| !l.is_empty()) {
-            cmd.args(["--write-subs", "--sub-langs", lang, "--embed-subs"]);
-        }
-    }
-    if let Some(clip) = extras.clip.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-        cmd.args(["--download-sections", &format!("*{clip}")]);
-    }
-    if use_cache {
-        cmd.arg("--load-info-json").arg(info_cache);
-    } else {
-        // Keep the details for a quick resume: "<cache>.info.json" (yt-dlp adds .info.json).
-        if let Some(dir) = info_cache.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let stem = info_cache.with_extension("");
-        cmd.arg("--write-info-json").arg("-o").arg(format!("infojson:{}", stem.with_extension("").display()));
-        cmd.arg("--").arg(ytdlp_url(url)?);
-    }
-    // yt-dlp reports the video and the audio one after the other, each from 0. WinDM shows one size (the picker's)
-    // and one bar over both parts (v1.8 test #62, #63).
-    let mut parts = PartsProgress::new(extras.size);
-    run_process(cmd, cancel, |line| {
-        if let Some(rest) = line.strip_prefix("WINDMP ") {
-            let p: Vec<&str> = rest.split(' ').collect();
-            let downloaded = num(p.first().copied()).unwrap_or(0.0) as u64;
-            let total = num(p.get(1).copied()).or(num(p.get(2).copied())).map(|t| t as u64);
-            let speed = num(p.get(3).copied()).unwrap_or(0.0);
-            let (downloaded, total) = parts.step(downloaded, total);
-            emit(Event::Stage(if total.is_some_and(|t| downloaded >= t) { "Finishing".into() } else { "Downloading".into() }));
-            emit(Event::Progress { downloaded, total, speed });
-        } else if let Some(path) = line.strip_prefix("WINDMF ") {
-            emit(Event::File(PathBuf::from(path.trim())));
-        }
-    })
-    .await
-}
-
-/// One progress over the parts yt-dlp downloads one after the other (video, then audio), each counted from 0.
-pub struct PartsProgress {
-    planned: Option<u64>,
-    before: u64,
-    last: (u64, Option<u64>),
-}
-
-impl PartsProgress {
-    pub fn new(planned: Option<u64>) -> Self {
-        Self { planned: planned.filter(|&p| p > 0), before: 0, last: (0, None) }
-    }
-
-    /// The part's (downloaded, total) as (downloaded, total) over all parts.
-    pub fn step(&mut self, done: u64, total: Option<u64>) -> (u64, Option<u64>) {
-        let (last_done, last_total) = self.last;
-        // A new part starts from 0: the one before is done.
-        if done < last_done && last_done - done > last_done / 2 {
-            self.before += last_total.unwrap_or(last_done).max(last_done);
-        }
-        self.last = (done, total);
-        let done = self.before + done;
-        let total = match (self.planned, total) {
-            (Some(p), _) => Some(p.max(done)),
-            (None, t) => t.map(|t| self.before + t),
-        };
-        (done, total)
-    }
-}
-
-async fn run_process(mut cmd: tokio::process::Command, cancel: CancellationToken, mut on_line: impl FnMut(&str)) -> Result<(), String> {
-    cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let mut out = BufReader::new(child.stdout.take().unwrap()).lines();
-    let stderr = child.stderr.take().unwrap();
-    let err_task = tokio::spawn(async move {
-        let mut lines = BufReader::new(stderr).lines();
-        let mut last = String::new();
-        while let Ok(Some(l)) = lines.next_line().await {
-            if l.contains("ERROR") || l.contains("[error]") {
-                last = l;
-            }
-        }
-        last
-    });
-    loop {
-        tokio::select! {
-            _ = cancel.cancelled() => {
-                let _ = child.kill().await;
-                return Ok(());
-            }
-            line = out.next_line() => match line {
-                Ok(Some(l)) => on_line(&l),
-                _ => break,
-            }
-        }
-    }
-    let status = child.wait().await.map_err(|e| e.to_string())?;
-    let last_err = err_task.await.unwrap_or_default();
-    if status.success() {
-        Ok(())
-    } else {
-        let msg = explain(&last_err);
-        Err(if msg.is_empty() { format!("Stopped with exit code {}", status.code().unwrap_or(-1)) } else { msg })
-    }
-}
-
 /// `<dir>/<title>.<ext>` with characters Windows can't use removed, " (n)" added when the name is taken.
 pub fn free_name(dir: &Path, title: &str, ext: &str) -> PathBuf {
     let clean: String = title.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { ' ' } else { c }).collect::<String>().trim().chars().take(150).collect();
@@ -1399,63 +801,6 @@ pub async fn android_mux_mp4(video: &Path, audio: &Path, out: &Path) -> Result<(
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-/// Joins a downloaded video file and sound file into one MP4 without re-encoding (FEEDBACK #18).
-pub async fn join_streams(video: &Path, audio: Option<&Path>, out: &Path, cancel: CancellationToken) -> Result<(), String> {
-    let ffmpeg = tools::exe(Tool::Ffmpeg).ok_or("FFmpeg is missing")?;
-    let mut cmd = tools::command(&ffmpeg);
-    cmd.args(["-y", "-hide_banner", "-nostats", "-loglevel", "error"]).arg("-i").arg(video);
-    if let Some(a) = audio {
-        cmd.arg("-i").arg(a).args(["-map", "0:v:0", "-map", "1:a:0"]);
-    }
-    cmd.args(["-c", "copy", "-movflags", "+faststart"]).arg(out);
-    let r = run_process(cmd, cancel.clone(), |_| {}).await;
-    if r.is_err() || cancel.is_cancelled() {
-        let _ = std::fs::remove_file(out);
-    }
-    r
-}
-
-/// Save stream files the browser was playing (e.g. an Instagram reel's video
-/// and sound tracks) as one MP4: FFmpeg reads them straight from the video
-/// server and joins them without re-encoding. No login and no cookies: the
-/// links are the ones the page itself played.
-pub async fn run_streams(streams: &[String], dir: &Path, title: &str, ext: &str, total: Option<u64>, cancel: CancellationToken, emit: impl Fn(Event)) -> Result<(), String> {
-    let ffmpeg = tools::exe(Tool::Ffmpeg).ok_or("FFmpeg is missing")?;
-    let out = free_name(dir, title, ext);
-    let mut cmd = tools::command(&ffmpeg);
-    cmd.args(["-y", "-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:1"]);
-    // Only web streams, and FFmpeg may only open web protocols (M1: no local files through a crafted stream link).
-    // Input options apply to the next `-i` only, so each stream gets the whitelist.
-    for s in streams.iter().take(2) {
-        cmd.args(["-protocol_whitelist", "http,https,tls,tcp,crypto", "-reconnect", "1", "-reconnect_streamed", "1", "-i", web_url(s)?]);
-    }
-    if streams.len() >= 2 {
-        cmd.args(["-map", "0:v:0", "-map", "1:a:0?"]);
-    }
-    cmd.args(["-c", "copy", "-movflags", "+faststart"]).arg(&out);
-    let start = std::time::Instant::now();
-    emit(Event::Stage("Downloading".into()));
-    let result = run_process(cmd, cancel, |line| {
-        if let Some(v) = line.strip_prefix("total_size=") {
-            if let Ok(done) = v.trim().parse::<u64>() {
-                let speed = done as f64 / start.elapsed().as_secs_f64().max(0.5);
-                emit(Event::Progress { downloaded: done, total, speed });
-            }
-        }
-    })
-    .await;
-    match result {
-        Ok(()) => {
-            emit(Event::File(out));
-            Ok(())
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(&out); // FFmpeg can't continue a half file: start over next time
-            Err(e)
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1551,72 +896,16 @@ mod tests {
     }
 
     #[test]
-    fn instagram_limit_in_plain_words() {
-        let e = super::explain("ERROR: [Instagram] abc: The webpage request was redirected to the login page. You have exceeded the rate-limit for accessing posts anonymously.");
-        assert!(e.starts_with("Instagram didn't let WinDM read this post"), "{e}");
-        assert_eq!(super::explain("ERROR: [generic] other"), "[generic] other");
+    fn youtube_refusals_in_plain_words() {
+        assert!(super::explain("Sign in to confirm you're not a bot").starts_with(super::BOT_CHECK));
+        assert!(super::explain("Sign in to confirm your age").starts_with("YouTube only shows this video to people who are signed in"));
+        assert!(super::explain("Private video").starts_with("YouTube only shows this video"));
+        assert!(super::explain("The uploader has not made this video available in your country").starts_with("YouTube doesn't allow this video"));
+        assert_eq!(super::explain("This video has been removed"), "This video has been removed");
+        assert_eq!(super::explain("Video is DRM protected"), "This video is protected (DRM), so it can't be saved.");
     }
 
-    #[test]
-    fn vimeo_links_become_player_links() {
-        assert_eq!(super::ytdlp_url("https://vimeo.com/76979871").unwrap(), "https://player.vimeo.com/video/76979871");
-        assert_eq!(super::ytdlp_url("https://vimeo.com/channels/staffpicks/76979871").unwrap(), "https://player.vimeo.com/video/76979871");
-        assert_eq!(super::ytdlp_url("https://vimeo.com/76979871/abc123def0").unwrap(), "https://player.vimeo.com/video/76979871?h=abc123def0");
-        assert_eq!(super::ytdlp_url("https://www.youtube.com/watch?v=x").unwrap(), "https://www.youtube.com/watch?v=x");
-        assert!(super::ytdlp_url("file:///c:/x").is_err());
-    }
-
-    #[test]
-    fn site_refusals_in_plain_words() {
-        // The real texts yt-dlp gave in the full test (2026-12-01).
-        let reddit = super::explain("ERROR: [Reddit] 6rrwyj: Account authentication is required. Use --cookies-from-browser or --cookies for the authentication.");
-        assert!(reddit.starts_with("Reddit only shows this video to people who are signed in"), "{reddit}");
-        let fb = super::explain("ERROR: [facebook] 367: No video found. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser or --cookies for the authentication.");
-        assert!(fb.starts_with("Facebook only shows"), "{fb}");
-        let tt = super::explain("ERROR: [TikTok] 674: Your IP address is blocked from accessing this post");
-        assert!(tt.starts_with("TikTok doesn't allow this video from your internet connection"), "{tt}");
-        let gone = super::explain("ERROR: [vimeo] 560: Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)");
-        assert_eq!(gone, "The video wasn't found. It may have been deleted or made private.");
-        // The photo-post text the Download video window looks for stays as it is.
-        assert!(super::explain("ERROR: [Instagram] x: No video formats found!; please report this issue").contains("No video formats found"));
-        // YouTube's bot check still wins.
-        assert!(super::explain("ERROR: [youtube] x: Sign in to confirm you're not a bot. Use --cookies-from-browser").starts_with(super::BOT_CHECK));
-    }
-
-    use super::*;
-
-    // Round F: a caught stream's page details (from the add-on) are checked, and the page title names the file.
-    #[test]
-    fn caught_stream_page_details() {
-        let url = "https://cdn.example.test/v/master.m3u8";
-        remember_page(url, Some("https://news.example.test/clip"), Some("Mozilla/5.0 Edg/150"), Some("A clip"));
-        let p = page_info(url).unwrap();
-        assert_eq!(p.referer.as_deref(), Some("https://news.example.test/clip"));
-        assert_eq!(p.user_agent.as_deref(), Some("Mozilla/5.0 Edg/150"));
-        let info = serde_json::json!({ "title": "master", "id": "master", "original_url": url });
-        assert_eq!(video_base(Some(&info), None, None).as_deref(), Some("A clip"));
-        // a header with a line break, or a referrer that isn't a web link, is dropped
-        let bad = "https://cdn.example.test/v/other.m3u8";
-        remember_page(bad, Some("file:///C:/x"), Some("UA
-X-Evil: 1"), None);
-        assert!(page_info(bad).is_none());
-    }
     use std::time::{Duration, Instant};
-
-    #[test]
-    fn video_and_audio_make_one_progress() {
-        // The picker said 85 MB; yt-dlp reports the video (61 MB) and then the audio (9 MB), each from 0.
-        let mb = 1_000_000;
-        let mut p = PartsProgress::new(Some(85 * mb));
-        assert_eq!(p.step(30 * mb, Some(61 * mb)), (30 * mb, Some(85 * mb)));
-        assert_eq!(p.step(61 * mb, Some(61 * mb)), (61 * mb, Some(85 * mb)));
-        assert_eq!(p.step(mb, Some(9 * mb)), (62 * mb, Some(85 * mb)));
-        assert_eq!(p.step(9 * mb, Some(9 * mb)), (70 * mb, Some(85 * mb)));
-        // Without the picker's size: the parts so far.
-        let mut p = PartsProgress::new(None);
-        p.step(61 * mb, Some(61 * mb));
-        assert_eq!(p.step(0, Some(9 * mb)), (61 * mb, Some(70 * mb)));
-    }
 
     // FEEDBACK #18: WinDM downloads YouTube's plain https streams itself; HLS only when there's no plain file (M1).
     #[test]
@@ -1633,7 +922,8 @@ X-Evil: 1"), None);
         let (v, a) = pick_streams(&f, "720").unwrap();
         assert_eq!((id(&v), a.map(|a| id(&a))), ("136".to_string(), Some("140".to_string())));
         assert_eq!(id(&pick_streams(&f, "best").unwrap().0), "137");
-        assert!(pick_streams(&f, "audio").is_none());
+        // Sound only: the M4A stream itself (the phone keeps it as it is).
+        assert_eq!(id(&pick_streams(&f, "audio").unwrap().0), "140");
         let hls: Vec<serde_json::Value> = serde_json::from_str(r#"[{"ext":"mp4","vcodec":"avc1","acodec":"mp4a","height":720,"protocol":"m3u8_native","url":"https://x/m.m3u8"}]"#).unwrap();
         assert_eq!(pick_streams(&hls, "best").unwrap().0["url"], "https://x/m.m3u8");
         // Only HLS, picture and sound apart (X without plain files): both streams, the sound without a codec name.
@@ -1723,16 +1013,6 @@ X-Evil: 1"), None);
 
     // FEEDBACK #1: a video's qualities are remembered for 30 minutes.
     #[test]
-    fn knows_when_a_new_yt_dlp_may_help() {
-        assert!(newer_ytdlp_may_fix("ERROR: [youtube] abc: Signature extraction failed: Some formats may be missing"));
-        assert!(newer_ytdlp_may_fix("ERROR: [youtube] abc: Unable to extract yt initial data; please report this issue ... Confirm you are on the latest version using yt-dlp -U"));
-        assert!(newer_ytdlp_may_fix("ERROR: Requested format is not available"));
-        assert!(!newer_ytdlp_may_fix(&format!("{BOT_CHECK}YouTube wants to check this network")));
-        assert!(!newer_ytdlp_may_fix("ERROR: [youtube] abc: Private video. Sign in if you've been granted access"));
-        assert!(!newer_ytdlp_may_fix("ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>"));
-    }
-
-    #[test]
     fn cache_keeps_30_minutes() {
         let t0 = Instant::now();
         let mut c = TtlCache::default();
@@ -1755,14 +1035,4 @@ X-Evil: 1"), None);
         assert!(other.contains("\tC\t3") && !other.contains("\tD\t4"));
     }
 
-    #[test]
-    fn language_folder_and_page_only_answers() {
-        assert_eq!(without_language("https://www.bilibili.com/en/video/BV1bK411W797/").as_deref(), Some("https://www.bilibili.com/video/BV1bK411W797/"));
-        assert_eq!(without_language("https://example.com/pt-br/watch?v=1").as_deref(), Some("https://example.com/watch?v=1"));
-        assert_eq!(without_language("https://example.com/videos/123"), None);
-        assert_eq!(without_language("https://example.com/en/"), None);
-        assert!(only_page(br#"{"formats":[{"ext":"html","url":"https://x/"}]}"#));
-        assert!(only_page(br#"{"ext":"html","url":"https://x/"}"#));
-        assert!(!only_page(br#"{"formats":[{"ext":"html"},{"ext":"mp4"}]}"#));
-    }
 }

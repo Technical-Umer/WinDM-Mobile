@@ -112,21 +112,12 @@ pub fn finish_part(output_path: &Path) -> Result<()> {
     DownloadState::clear(output_path)
 }
 
-/// Windows' "used by another process" (32) or "access denied" (5, a file open without delete sharing).
-fn in_use(e: &std::io::Error) -> bool {
-    cfg!(windows) && matches!(e.raw_os_error(), Some(32) | Some(5))
+/// A file another app holds so it can't be renamed: a Windows thing; on Android a rename always goes through.
+fn in_use(_e: &std::io::Error) -> bool {
+    false
 }
 
-#[cfg(windows)]
-fn hide(dir: &Path) {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN};
-    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
-    // SAFETY: `wide` is a NUL-terminated path that lives for the call.
-    unsafe { SetFileAttributesW(wide.as_ptr(), FILE_ATTRIBUTE_HIDDEN) };
-}
-
-#[cfg(not(windows))]
+/// The work folder starts with a dot, which hides it in Android's files apps already.
 fn hide(_dir: &Path) {}
 
 /// The state file's ending, and the one it had before the rename (v1.9.13, phase 8). The old name is still read so
@@ -223,36 +214,6 @@ impl DownloadState {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Round E: a player opened the half file without delete sharing; finishing must still give the file its name.
-    #[cfg(windows)]
-    #[test]
-    fn finishing_while_a_player_holds_the_file_links_it() {
-        use std::io::Read;
-        use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
-        let dir = std::env::temp_dir().join(format!("windm-held-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let out = dir.join("film.mp4");
-        make_work_dir(&out).unwrap();
-        let part = part_path_for(&out);
-        std::fs::write(&part, b"all the bytes").unwrap();
-        let mut player = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE).open(&part).unwrap();
-        finish_part(&out).unwrap();
-        assert_eq!(std::fs::read(&out).unwrap(), b"all the bytes");
-        let mut seen = String::new();
-        player.read_to_string(&mut seen).unwrap();
-        assert_eq!(seen, "all the bytes");
-        drop(player);
-        for _ in 0..30 {
-            if !part.exists() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 
     // FEEDBACK #6: the 500 ms checkpoint and the final save on Pause wrote the same
     // `.tmp` file; the loser's rename failed ("cannot find the file") and the

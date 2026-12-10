@@ -1,11 +1,9 @@
-//! Windows notifications (Settings › Notifications & sounds, owner 2026-11-29): only while WinDM isn't on screen (in
-//! the tray or minimized), only for the events the owner left on. Tauri's notification plugin
-//! (https://v2.tauri.app/plugin/notification/) shows them as Windows toasts.
+//! System notifications (Settings › Notifications & sounds, owner 2026-11-29): only while WinDM isn't on screen,
+//! only for the events left on. Tauri's notification plugin
+//! (https://v2.tauri.app/plugin/notification/) shows them as Android notifications.
 
 use crate::engine::Settings;
 use tauri::AppHandle;
-#[cfg(not(target_os = "android"))]
-use tauri::Manager;
 use tauri_plugin_notification::NotificationExt;
 
 #[derive(Clone, Copy)]
@@ -14,7 +12,6 @@ pub enum Event {
     Failed,
     TorrentFinished,
     QueueFinished,
-    NeedsYou,
 }
 
 /// Title for each event (the body says which file, torrent or queue).
@@ -24,7 +21,6 @@ fn title(e: Event) -> &'static str {
         Event::Failed => "Download failed",
         Event::TorrentFinished => "Torrent finished",
         Event::QueueFinished => "Queue finished",
-        Event::NeedsYou => "WinDM needs you",
     }
 }
 
@@ -35,20 +31,17 @@ fn wanted(s: &Settings, e: Event) -> bool {
             Event::Failed => s.notify_failed,
             Event::TorrentFinished => s.notify_torrent,
             Event::QueueFinished => s.notify_queue,
-            Event::NeedsYou => s.notify_needs_you,
         }
 }
 
 /// The main window is showing (not hidden in the tray, not minimized): WinDM's own toasts cover it then.
 fn on_screen(app: &AppHandle) -> bool {
-    // Android: the window always counts as visible; ask the activity whether it is in front.
+    let _ = app;
     #[cfg(target_os = "android")]
-    {
-        let _ = app;
-        return crate::android::is_foreground();
-    }
+    return crate::android::is_foreground();
+    // Tests on a PC: always "on screen" (no system notifications).
     #[cfg(not(target_os = "android"))]
-    app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+    true
 }
 
 pub fn send(app: &AppHandle, settings: &Settings, e: Event, body: &str) {

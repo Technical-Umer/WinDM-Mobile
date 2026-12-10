@@ -7,6 +7,8 @@
 //!
 //! The summary and text helpers are plain Rust so they are tested on every platform; only the JNI calls are
 //! Android-only.
+// The plain helpers below are used by the Android-only calls further down (and by the tests on a PC).
+#![cfg_attr(not(target_os = "android"), allow(dead_code))]
 
 use crate::engine::{Status, Task};
 #[cfg(target_os = "android")]

@@ -124,125 +124,39 @@ impl Engine {
         self.finish(&id, result.map(|o| o == DownloadOutcome::Completed));
     }
 
+    /// A YouTube video: looked up (InnerTube, `media::info_json`), its video and sound streams downloaded by WinDM's
+    /// own engine (resumable, several connections), then joined on the phone (`fetch_and_join`).
     pub(super) async fn run_media(self: Arc<Self>, task: Task, cancel: CancellationToken) {
-        use crate::media::{self, Event};
-        use crate::tools::Tool;
+        use crate::media;
         let id = task.id.clone();
-        #[cfg(not(target_os = "android"))]
-        let needed_tools = Self::video_tools(&task.url, true);
-        #[cfg(not(target_os = "android"))]
-        let needed: &[Tool] = &needed_tools;
-        let cookie_text = self.yt_cookies_for(&task.url);
+        let cookie_text: Option<String> = None; // the browser add-on's YouTube cookies: no add-on on Android
         let quality = task.quality.clone().unwrap_or_else(|| "best".into());
         let result = async {
-            // Pause while the video tools come in stops the wait (the run counts as paused below); the tools'
-            // half download is kept and continues on the next try.
-            #[cfg(not(target_os = "android"))]
-            tokio::select! {
-                r = self.ensure_tools(needed, Some(&id)) => r?,
-                _ = cancel.cancelled() => return Ok(()),
-            }
             std::fs::create_dir_all(&task.path).map_err(|e| format!("Couldn't create the folder: {e}"))?;
             if task.kind != Kind::Video {
                 return Err("Photo posts aren't supported any more. Paste the link again to save its video.".to_string());
             }
-            // Keep the last progress on screen while yt-dlp starts again (it
-            // continues its .part files and then reports real progress).
             self.update(&id, |t| t.stage = Some("Connecting".into()));
-            let emit = |ev: Event| {
-                self.update(&id, |t| match ev {
-                    Event::Progress { downloaded, total, speed } => {
-                        t.downloaded = downloaded;
-                        t.total = total;
-                        t.speed = speed;
-                    }
-                    Event::Stage(s) => t.stage = Some(s),
-                    Event::File(p) => {
-                        t.file_name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                        t.path = p;
-                    }
-                })
-            };
-            if let Some(streams) = task.streams.as_ref().filter(|s| !s.is_empty()) {
-                let total = task.total;
-                let ext = if quality.starts_with("audio") { "m4a" } else { "mp4" };
-                // WinDM's own engine first (resumable, Round M3); FFmpeg reading the links itself is the fallback.
-                match self.run_streams_direct(&task, streams, ext, &cancel).await {
-                    // Failed before any data arrived (a server that refuses WinDM's requests): FFmpeg tries, as before.
-                    Some(Err(_)) if !cancel.is_cancelled() && self.task(&id).is_none_or(|t| t.downloaded == 0) => {
-                        remove_video_work(&task.path, &task.id);
-                    }
-                    Some(r) => return r,
-                    None => {}
-                }
-                return media::run_streams(streams, &task.path, &task.file_name, ext, total, cancel.clone(), emit).await;
-            }
             let info_cache = data_dir().join("cache").join(format!("{id}.info.json"));
             let cookies = cookie_text.as_deref().and_then(|t| media::CookieFile::new(t, &task.url));
             // FEEDBACK #17: start from the lookup the window already made.
             media::prime_info_cache(&task.url, &info_cache);
-            // One name for both ways of downloading (owner, 2026-11-28): the one File already exists settled, or on
-            // the first run "Title [id]" (+ " (1)" when that's already in the folder). Kept for Resume.
+            // One name for the whole run (owner, 2026-11-28): the one File already exists settled, or on the first
+            // run "Title [id]" (+ " (1)" when that's already in the folder). Kept for Resume.
             let mut task = task;
             if task.video_name.is_none() {
                 if let Some(ext) = media::video_ext(&quality, task.format.as_deref()) {
-                    let info = if task.song.is_some() { None } else { media::info_json(&task.url, &info_cache, cookies.as_ref().map(|c| c.path())).await.ok() };
-                    if let Some(base) = media::video_base(info.as_ref(), task.number, task.song.as_ref()) {
+                    let info = media::info_json(&task.url, &info_cache, cookies.as_ref().map(|c| c.path())).await.ok();
+                    if let Some(base) = media::video_base(info.as_ref(), task.number, None) {
                         let name = media::free_stem(&task.path, &base, ext);
                         self.update(&id, |t| t.video_name = Some(name.clone()));
                         task.video_name = Some(name);
                     }
                 }
             }
-            let extras = media::VideoExtras { clip: task.clip.clone(), subs: task.subs.clone(), format: task.format.clone(), streams: None, size: task.total.filter(|_| task.clip.is_none()), number: task.number, song: task.song.clone(), name: task.video_name.clone(), overwrite: false, tags: self.settings().cover_tags };
-            // FEEDBACK #18: plain video + audio streams with WinDM's own engine (several connections each).
-            let plain = cfg!(target_os = "android") || (task.clip.is_none() && task.subs.is_none() && matches!(task.format.as_deref(), None | Some("mp4")));
-            if plain {
-                if let Some(r) = self.run_video_direct(&task, &quality, &info_cache, cookies.as_ref().map(|c| c.path()), &cancel).await {
-                    return r;
-                }
-            }
-            #[cfg(target_os = "android")]
-            return Err("Only direct links and YouTube videos are supported on Android".into());
-            #[cfg(not(target_os = "android"))]
-            {
-            // Only yt-dlp gets its own part of the limit; WinDM's own engine above shares the file limiter. Reserving it
-            // for every video left files and direct videos 512 B/s (v1.8 test #61).
-            let limit = self.video_share(&id, task.speed_limit_kbps * 1024);
-            let work = video_work_dir(&task.path, &id).map_err(|e| format!("Couldn't create the folder: {e}"))?;
-            let run = || media::run_video(&task.url, &quality, &extras, &task.path, &work, limit, &info_cache, cookies.as_ref().map(|c| c.path()), cancel.clone(), &emit);
-            let mut result = run().await;
-            // YouTube changed and the error says a newer yt-dlp may fix it: update yt-dlp (at most once a day) and try
-            // once more (owner, 2026-11-30).
-            if let Err(e) = &result {
-                if !cancel.is_cancelled() && media::is_youtube(&task.url) && media::newer_ytdlp_may_fix(e) {
-                    emit(media::Event::Stage("Updating yt-dlp".into()));
-                    if self.update_ytdlp_after_failure(&id).await && !cancel.is_cancelled() {
-                        emit(media::Event::Stage("Connecting".into()));
-                        result = run().await;
-                    }
-                }
-            }
-            result?;
-            if !cancel.is_cancelled() {
-                remove_video_work(&task.path, &id); // yt-dlp's piece files (FEEDBACK #41)
-            }
-            // A Spotify song: Spotify's title, artist, album, track number and cover go into the file.
-            if let (Some(tags), false, true) = (task.song.clone(), cancel.is_cancelled(), self.settings().cover_tags) {
-                let mut tags = tags;
-                if tags.album.is_none() || tags.track.is_none() {
-                    let (album, track) = crate::spotify::song_details(&tags.id).await;
-                    tags.album = tags.album.or(album);
-                    tags.track = tags.track.or(track);
-                }
-                if let Some(path) = self.task(&id).map(|t| t.path).filter(|p| p.is_file()) {
-                    self.update(&id, |t| t.stage = Some("Adding song details".into()));
-                    if let Err(e) = media::tag_audio(&path, &tags).await {
-                        crate::errors::report(&self.app_handle(), "Music", &task.url, &e, false);
-                    }
-                }
-            }
-            Ok(())
+            match self.run_video_direct(&task, &quality, &info_cache, cookies.as_ref().map(|c| c.path()), &cancel).await {
+                Some(r) => r,
+                None => Err("This video is live, protected or in several parts, which WinDM can't download.".into()),
             }
         }
         .await;
@@ -259,26 +173,16 @@ impl Engine {
     }
 
     /// FEEDBACK #18 / #16: a video whose video and sound are plain https files (YouTube) is downloaded by WinDM's
-    /// own engine, each file with several connections and resumable, then joined by FFmpeg; one progress with the
-    /// real total. Since Round M1 also HLS streams (pieces, AES-128, resumable; `windm_core::hls`), since Round M2
-    /// DASH streams (`windm_core::dash`). None = not possible here (live, DRM, no FFmpeg, lookup failed): yt-dlp
-    /// downloads it as before.
+    /// own engine, each file with several connections and resumable, then joined; one progress with the real total.
+    /// Also HLS streams (pieces, AES-128, resumable; `windm_core::hls`) and DASH streams (`windm_core::dash`).
+    /// None = not possible (live, DRM, several parts, no stream to pick).
     pub(super) async fn run_video_direct(self: &Arc<Self>, task: &Task, quality: &str, info_cache: &Path, cookies: Option<&Path>, cancel: &CancellationToken) -> Option<Result<(), String>> {
         use crate::media;
         let info = match media::info_json(&task.url, info_cache, cookies).await {
             Ok(i) => i,
-            Err(e) => {
-                if cfg!(target_os = "android") {
-                    return Some(Err(e));
-                }
-                return None;
-            }
+            Err(e) => return Some(Err(e)),
         };
         let (video, audio) = media::pick_streams(info["formats"].as_array()?, quality)?;
-        #[cfg(not(target_os = "android"))]
-        if audio.is_some() {
-            crate::tools::exe(crate::tools::Tool::Ffmpeg)?;
-        }
         let work = video_work_dir(&task.path, &task.id).ok()?;
         let out_ext = if audio.is_none() {
             video["ext"].as_str().unwrap_or("mp4").to_string()
@@ -301,37 +205,8 @@ impl Engine {
         self.fetch_and_join(task, files, out, Some(info_cache), cancel).await
     }
 
-    /// A reel the browser was playing (Instagram: its video and sound tracks as plain MP4 files): downloaded by
-    /// WinDM's own engine like any file (several connections, limits, Pause / Resume continue), then joined by FFmpeg
-    /// (Round M3; before, FFmpeg read the links itself and started over after a pause). None = FFmpeg is missing:
-    /// the caller lets FFmpeg read them as before.
-    pub(super) async fn run_streams_direct(self: &Arc<Self>, task: &Task, streams: &[String], ext: &str, cancel: &CancellationToken) -> Option<Result<(), String>> {
-        crate::tools::exe(crate::tools::Tool::Ffmpeg)?;
-        let work = video_work_dir(&task.path, &task.id).ok()?;
-        let mut files = Vec::new();
-        let names: &[&str] = if ext == "m4a" { &["audio"] } else { &["video", "audio"] }; // "Sound only": one track
-        for (name, s) in names.iter().zip(streams.iter()) {
-            let url = crate::media::web_url(s).ok()?;
-            files.push((serde_json::json!({ "url": url, "protocol": "https" }), work.join(format!("{name}.mp4"))));
-        }
-        if files.is_empty() {
-            return None;
-        }
-        // One name for the whole run (Resume finds the same one): set on the first run.
-        let out = match task.video_name.as_deref() {
-            Some(name) => task.path.join(format!("{name}.{ext}")),
-            None => {
-                let out = crate::media::free_name(&task.path, &task.file_name, ext);
-                let stem = out.file_stem().map(|s| s.to_string_lossy().to_string());
-                self.update(&task.id, |t| t.video_name = stem.clone());
-                out
-            }
-        };
-        self.fetch_and_join(task, files, out, None, cancel).await
-    }
-
-    /// Downloads `files` (yt-dlp formats or plain links, each to its path) with WinDM's own engine, one progress for
-    /// all, then FFmpeg joins them into `out`. None = a stream only yt-dlp can do (checked before anything starts).
+    /// Downloads `files` (formats, each to its path) with WinDM's own engine, one progress for all, then joins them
+    /// into `out` (Android's MediaMuxer). None = a stream WinDM can't do (checked before anything starts).
     async fn fetch_and_join(self: &Arc<Self>, task: &Task, files: Vec<(serde_json::Value, PathBuf)>, out: PathBuf, info_cache: Option<&Path>, cancel: &CancellationToken) -> Option<Result<(), String>> {
         use crate::media;
         let size_of = |f: &serde_json::Value| f["filesize"].as_u64().or_else(|| f["filesize_approx"].as_u64());
@@ -447,29 +322,33 @@ impl Engine {
             t.stage = Some("Joining".into());
             t.speed = 0.0;
         });
-        let r = if files.len() == 1 && crate::tools::exe(crate::tools::Tool::Ffmpeg).is_none() {
-            if let Some(parent) = out.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            std::fs::rename(&files[0].1, &out).or_else(|_| {
-                std::fs::copy(&files[0].1, &out)?;
-                std::fs::remove_file(&files[0].1)
-            }).map_err(|e| e.to_string())
-        } else {
-            #[cfg(target_os = "android")]
-            {
-                if let Some((_, audio_path)) = files.get(1) {
-                    if let Some(parent) = out.parent() {
-                        let _ = std::fs::create_dir_all(parent);
-                    }
-                    media::android_mux_mp4(&files[0].1, audio_path, &out).await
-                } else {
-                    media::join_streams(&files[0].1, None, &out, cancel.clone()).await
+        let r = match files.get(1) {
+            // One file (a plain video with its sound, or sound only): it is the result.
+            None => {
+                if let Some(parent) = out.parent() {
+                    let _ = std::fs::create_dir_all(parent);
                 }
+                std::fs::rename(&files[0].1, &out)
+                    .or_else(|_| {
+                        std::fs::copy(&files[0].1, &out)?;
+                        std::fs::remove_file(&files[0].1)
+                    })
+                    .map_err(|e| e.to_string())
             }
-            #[cfg(not(target_os = "android"))]
-            {
-                media::join_streams(&files[0].1, files.get(1).map(|(_, p)| p.as_path()), &out, cancel.clone()).await
+            // Video and sound: joined on the phone without re-encoding.
+            Some((_, audio_path)) => {
+                if let Some(parent) = out.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                #[cfg(target_os = "android")]
+                {
+                    media::android_mux_mp4(&files[0].1, audio_path, &out).await
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    let _ = audio_path;
+                    Err("Joining video and sound works in the Android app".to_string())
+                }
             }
         };
         if cancel.is_cancelled() {
@@ -496,10 +375,6 @@ impl Engine {
     pub(super) fn finish(self: &Arc<Self>, id: &str, result: Result<bool, String>) {
         self.active.locked().remove(id);
         self.task_limiters.locked().remove(id);
-        self.video_shares.locked().remove(id);
-        if let Some(url) = self.task(id).map(|t| t.url) {
-            self.yt_cookies.locked().remove(&url);
-        }
         // A "finished" file that is empty, or a web page where a file was expected, is not a
         // download (owner: Drive "Download complete · 0 B"). The site usually wanted a sign-in
         // or a confirmation that only the browser has.
@@ -688,10 +563,7 @@ pub(crate) fn plain_error(e: &windm_core::WindmError, retry_for: Duration) -> St
             format!("Couldn't reach the site ({why}).")
         }
         // Round I: the site limits connections and kept saying so even to one.
-        E::TooManyRequests(_) => format!(
-            "The site says too many downloads are coming from this {} (429). What's downloaded so far is kept: use Retry in a few minutes.",
-            if cfg!(target_os = "android") { "device" } else { "PC" }
-        ),
+        E::TooManyRequests(_) => "The site says too many downloads are coming from this device (429). What's downloaded so far is kept: use Retry in a few minutes.".to_string(),
         E::ConnectionLost => format!("No connection for {} minutes, so it paused. Resume continues it.", retry_for.as_secs().div_ceil(60)),
         other => return other.to_string(),
     };

@@ -1,6 +1,5 @@
 //! What the browser handed over with a download (cookies, referrer), YouTube's bot-check cookies, video tools.
 
-use crate::lock::Lock;
 use super::*;
 
 impl Engine {
@@ -53,39 +52,8 @@ impl Engine {
         self.task(&task.id).unwrap_or(task)
     }
 
-    /// Keep youtube.com cookies for one video (see `yt_cookies`).
-    pub fn remember_yt_cookies(&self, url: &str, text: String) {
-        let mut map = self.yt_cookies.locked();
-        map.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(2 * 3600));
-        map.insert(url.to_string(), (text, Instant::now()));
-    }
-
-    pub fn yt_cookies_for(&self, url: &str) -> Option<String> {
-        let map = self.yt_cookies.locked();
-        map.get(url).filter(|(_, at)| at.elapsed() < Duration::from_secs(2 * 3600)).map(|(t, _)| t.clone())
-    }
-
-    /// Tools a video link needs: Deno too for YouTube.
-    pub fn video_tools(url: &str, ffmpeg: bool) -> Vec<crate::tools::Tool> {
-        use crate::tools::Tool;
-        let mut v = vec![Tool::YtDlp];
-        if ffmpeg {
-            v.push(Tool::Ffmpeg);
-        }
-        if crate::media::is_youtube(url) {
-            v.push(Tool::Deno);
-        }
-        v
-    }
-
     /// YouTube's bot check in WinDM's words.
-    pub fn bot_check_text(&self, used_cookies: bool, from_app: bool) -> String {
-        if used_cookies {
-            "YouTube is still blocking this network, even with your browser's YouTube session. Try again later or on another network.".into()
-        } else if from_app && self.settings().youtube_cookies_on_block {
-            "YouTube wants to check this network. Open the video in your browser and use WinDM's Download video button there, or try again later.".into()
-        } else {
-            "YouTube wants to check this network. Try again later or on another network.".into()
-        }
+    pub fn bot_check_text(&self, _used_cookies: bool, _from_app: bool) -> String {
+        "YouTube wants to check this network. Try again later or on another network.".into()
     }
 }

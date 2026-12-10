@@ -1,6 +1,5 @@
 //! Commands for downloads, queues and settings.
 
-use crate::lock::Lock;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -14,8 +13,6 @@ use crate::*;
 pub struct Snapshot {
     tasks: Vec<Task>,
     settings: Settings,
-    accent: Option<Vec<String>>,
-    tools: tools::ToolsStatus,
     queues: Vec<engine::Queue>,
     platform: &'static str,
 }
@@ -25,8 +22,6 @@ pub fn get_state(engine: State<Shared>) -> Snapshot {
     Snapshot {
         tasks: engine.visible_tasks(),
         settings: engine.settings(),
-        accent: accent::palette(),
-        tools: tools::status(),
         queues: engine.queues(),
         platform: std::env::consts::OS,
     }
@@ -41,14 +36,6 @@ pub fn rename_task(engine: State<Shared>, id: String, name: String) -> Result<()
 #[tauri::command]
 pub fn speed_stats(engine: State<Shared>) -> stats::SpeedStats {
     engine.speed_stats()
-}
-
-/// Answer from the "Download file info" window for a browser download.
-#[tauri::command]
-pub fn confirm_download(engine: State<Shared>, id: String, task_id: Option<String>, started: bool) {
-    if let Some(tx) = engine.confirms.locked().remove(&id) {
-        let _ = tx.send(task_id.map(|t| (t, started)));
-    }
 }
 
 #[tauri::command]
@@ -68,11 +55,8 @@ pub fn add_task(
     let url = links::unwrap_or_same(&url);
     // File already exists → "Overwrite the old file" (pop-ups plan part 4): replaced when the new one is done.
     let old = (overwrite == Some(true)).then(|| engine.existing_file(file_name.clone(), &url, directory.clone())).flatten().map(|(old, _)| old);
-    // From a "Download file" window: keep the browser's session with the download.
-    let task = match confirm_id.and_then(|c| engine.pending_sessions.locked().remove(&c)) {
-        Some(session) => engine.add_with_session(url, file_name, directory, start, queue, Some(session)),
-        None => engine.add(url, file_name, directory, connections, start, queue, checksum),
-    };
+    let _ = confirm_id; // a browser download's id (the add-on): none on Android
+    let task = engine.add(url, file_name, directory, connections, start, queue, checksum);
     engine.replace_when_done(&task.id, old);
     engine.task(&task.id).unwrap_or(task)
 }
@@ -128,20 +112,6 @@ pub async fn video_target(engine: State<'_, Shared>, url: String, quality: Strin
     });
     let existing = (file.is_file() && !busy).then(|| Existing { name: format!("{base}.{ext}"), folder: dir.display().to_string(), renamed: format!("{renamed}.{ext}") });
     Ok(Some(VideoTarget { base, renamed, existing }))
-}
-
-/// The answer of the File already exists window a browser download opened (no start window).
-#[tauri::command]
-pub fn answer_exists(engine: State<Shared>, id: String, choice: String) {
-    if let Some(tx) = engine.exists_asks.locked().remove(&id) {
-        let _ = tx.send(choice);
-    }
-}
-
-/// The Download file window's answer for a download already started in the background (FEEDBACK #2).
-#[tauri::command]
-pub fn answer_prestarted(engine: State<Shared>, id: String, action: String, file_name: Option<String>, directory: Option<String>, queue: Option<String>) -> Result<Task, String> {
-    engine.answer_prestarted(&id, &action, file_name, directory.filter(|d| !d.trim().is_empty()).map(PathBuf::from), queue)
 }
 
 #[tauri::command]
@@ -219,8 +189,7 @@ pub fn check_folder(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn set_settings(engine: State<Shared>, mut settings: Settings) {
     // Browser › Only these file types: plain extensions, the same rule as the add-on's (control.rs).
-    settings.browser_types = crate::control::clean_types(settings.browser_types);
-    settings.clipboard_ignore = crate::control::clean_sites(settings.clipboard_ignore);
+    settings.clipboard_ignore = clean_sites(settings.clipboard_ignore);
     // aria2: a secret code the first time it's switched on (other apps must send it).
     if settings.rpc_enabled && settings.rpc_secret.trim().is_empty() {
         settings.rpc_secret = uuid::Uuid::new_v4().simple().to_string();
@@ -251,14 +220,6 @@ pub fn set_proxy_login(engine: State<Shared>, user: String, password: String) ->
     crate::credentials::save_proxy_login(&user, &password)?;
     engine.reapply_settings();
     Ok(())
-}
-
-/// The file-type icon Windows shows for a download (see icon.rs).
-#[tauri::command]
-pub async fn file_icon(path: String) -> Option<String> {
-    // A fresh thread each time: Windows' shell needs COM in single-threaded mode, and a shared worker thread may
-    // already have COM in the other mode, which made some icons fail after a restart (FEEDBACK #44).
-    tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || icon::data_url(&path)).join().ok().flatten()).await.ok().flatten()
 }
 
 /// The Sign in window's answer (Round G): see `engine::login`.
@@ -310,11 +271,7 @@ fn on_disk(task: &engine::Task) -> Option<std::path::PathBuf> {
     std::fs::read_dir(folder).ok()?.flatten().next().map(|_| folder.to_path_buf())
 }
 
-pub const MISSING_FILE: &str = if cfg!(target_os = "android") {
-    "This file isn't on your device any more. It was moved or deleted."
-} else {
-    "This file isn't on your PC any more. It was moved or deleted."
-};
+pub const MISSING_FILE: &str = "This file isn't on your device any more. It was moved or deleted.";
 
 /// Finished downloads whose file is gone (moved or deleted outside WinDM).
 #[tauri::command]
@@ -330,12 +287,6 @@ pub fn task_segments(engine: State<Shared>, id: String) -> Option<engine::Segmen
 #[tauri::command]
 pub fn set_task_options(engine: State<Shared>, id: String, options: engine::TaskOptions) {
     engine.set_task_options(&id, options)
-}
-
-/// Settings › Browser: the browser the add-on last asked from, and how many seconds ago (None = never since start).
-#[tauri::command]
-pub fn addon_status() -> Option<(String, u64)> {
-    crate::control::ADDON_SEEN.locked().clone().map(|(b, at)| (b, crate::engine::now_ms_pub().saturating_sub(at) / 1000))
 }
 
 /// Settings › Advanced › Log file › Open folder.
@@ -374,7 +325,7 @@ pub fn import_settings(engine: State<Shared>, app: tauri::AppHandle, path: Strin
 #[tauri::command]
 pub fn reset_settings(engine: State<Shared>, app: tauri::AppHandle) -> Settings {
     let old = engine.settings();
-    let fresh = Settings { download_dir: old.download_dir, ytdlp_updated: old.ytdlp_updated, ytdlp_fix_updated: old.ytdlp_fix_updated, deno_updated: old.deno_updated, connections_version: old.connections_version, ..Settings::default() };
+    let fresh = Settings { download_dir: old.download_dir, connections_version: old.connections_version, ..Settings::default() };
     engine.set_settings(fresh.clone());
     use tauri::Emitter;
     let _ = app.emit("settings-changed", &fresh);
@@ -413,4 +364,28 @@ pub fn create_dir(path: String) -> Result<(), String> {
         return Err("Folder path is empty".into());
     }
     std::fs::create_dir_all(p).map_err(|e| format!("Couldn't create {p}: {e}"))
+}
+
+/// General › Copied links to ignore: plain host names ("https://www.x.com/a" → "www.x.com", "*.x.com" → "x.com").
+pub fn clean_sites(list: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in list {
+        let mut h = raw.trim().to_lowercase();
+        if let Some(i) = h.find("://") {
+            h = h[i + 3..].to_string();
+        }
+        let h = h.split(['/', '?', '#']).next().unwrap_or("").trim_start_matches("*.").trim_start_matches('.').to_string();
+        if !h.is_empty() && !h.contains(char::is_whitespace) && !out.contains(&h) {
+            out.push(h);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod clean_tests {
+    #[test]
+    fn copied_link_sites_are_plain_host_names() {
+        assert_eq!(super::clean_sites(vec!["https://www.X.com/a?b".into(), "*.y.org".into(), " ".into(), "www.x.com".into()]), vec!["www.x.com", "y.org"]);
+    }
 }
