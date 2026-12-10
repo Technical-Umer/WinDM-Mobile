@@ -4,13 +4,24 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Removed (night of 2026-12-10): the repo is Android-only
+- **Everything that only served the Windows app is gone.** The installer (`windm-setup`), the browser add-on and its native helper (`extension-chrome`, `windm-nmhost`), the Windows release workflow, the Windows build config and the desktop docs and screenshots.
+- From the app: the tray icon, app updates, start with Windows, keep the PC awake, Edge page capture (page pictures and PDFs), the yt-dlp / FFmpeg / Deno tools, Spotify and playlist downloads, the GIFs page, font and keyboard-shortcut settings, the window caption buttons, and the separate pop-up windows. Their settings, commands and dependencies (`windows`, updater, single-instance, tray) went with them.
+- Prompts from the engine (a site asks to sign in, the download limit is reached) now open over the page as in-app windows (`open-window` event) instead of their own windows.
+- CI is one "Tests" workflow on Linux: the UI build, `cargo test` for `windm-core` and the app, and the layout test. The "Android build" workflow is unchanged.
+- The layout test's wide size is now an Android tablet (1280 × 800 landscape) instead of a Windows desktop. Tablets keep the wide layout with the sidebar.
+
+### Fixed (night of 2026-12-10)
+- Android picked a 360p YouTube stream when a higher one was there. Without FFmpeg, the stream picker preferred one file with sound and video over a better video joined with sound. It now prefers MP4, then H.264 (which `muxMp4` can join), then the highest resolution.
+- YouTube refusals are explained in plain words: protected (DRM) videos, bot checks, age-restricted, private or sign-in videos, and videos not available in your country.
+
 ### Changed (evening of 2026-12-10)
 - **Android 14+: downloads run as user-initiated data transfer jobs** (`DownloadJobService`, `RUN_USER_INITIATED_JOBS`) when WinDM is on screen as they start. Unlike the foreground service, whose dataSync type gets about 6 hours a day on Android 15+, these jobs have no daily limit. They show the same "Downloading…" notification. The foreground service is still used on older Android, and when a download starts while WinDM is in the background. Pause all now also stops the service that only took the tap.
 - **Phones in landscape** use the phone layout everywhere. Components that didn't pass a platform checked only the width and fell back to the desktop layout at 823 px wide (30 px settings rows, 16 px checkboxes). `isMobileViewport` now detects Android from the WebView itself.
 - The speed panel sits under dialogs and sheets (stacking order 45, was 1000). In landscape, its button covered a sheet's Close button.
 - In a saved site's view on phones, the header, filter bar and files scroll together. In landscape the bar was pushed off-screen.
 - In-app windows on phones (Add download, Download video, playlist, Spotify) no longer mark their content as a second dialog inside the sheet.
-- `tests/verify-responsive.mjs` uses the Android WebView's browser name for phone sizes, turns motion off, and waits for windows to stop moving before measuring. **All five sizes pass** (360, 384, 412, 823 landscape, 1280 desktop). It was 333 failures once the suite first ran to the end.
+- `tests/verify-responsive.mjs` uses the Android WebView's browser name for phone sizes, turns motion off, and waits for windows to stop moving before measuring. **All five sizes pass** (360, 384, 412, 823 landscape, 1280 wide). It was 333 failures once the suite first ran to the end.
 - Docs: README has a "WinDM on Android" section (what works, what doesn't, permissions) and an Android privacy note. CONTRIBUTING covers Android changes; SECURITY asks for the Android version.
 
 ### Changed (storage, later on 2026-12-10)
