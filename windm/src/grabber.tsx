@@ -273,7 +273,7 @@ const useGrabStyles = makeStyles({
   drag: { flex: 1, alignSelf: "stretch", minWidth: "8px" },
   depthMenu: { width: "min(250px, calc(100vw - 16px))" },
   menuHead: { fontSize: "12px", lineHeight: "16px", color: c.text3, padding: "6px 10px 4px", height: "auto", fontWeight: tokens.fontWeightRegular },
-  note: { flexShrink: 0, margin: "10px 12px 0" },
+  note: { flexShrink: 0, margin: "10px 12px 0", borderRadius: "12px" },
   // empty state
   empty: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "10px", textAlign: "center", padding: "24px" },
   emptyTile: { width: "48px", height: "48px", borderRadius: "12px", backgroundColor: "#127A73", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center" },

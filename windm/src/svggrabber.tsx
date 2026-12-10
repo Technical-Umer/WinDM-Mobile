@@ -6,7 +6,7 @@
 // Built only from Fluent UI React v9 components.
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Body1, Body1Strong, Caption1, Divider, Field, makeStyles, mergeClasses, MessageBar, MessageBarBody, SpinButton, ToggleButton, tokens } from "@fluentui/react-components";
+import { Body1, Body1Strong, Caption1, Divider, Field, makeStyles, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, SpinButton, ToggleButton, tokens } from "@fluentui/react-components";
 import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { Checkbox } from "./ui/Toggles";
 import { writeText } from "./clipboard";
@@ -366,7 +366,7 @@ const useGalleryStyles = makeStyles({
   text: { flex: 1, display: "flex", flexDirection: "column", gap: "1px", minWidth: 0, fontSize: "12px", lineHeight: "16px" },
   name: { color: c.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   info: { color: c.text3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  note: { flexShrink: 0, margin: "0 16px 6px" },
+  note: { flexShrink: 0, margin: "0 16px 6px", borderRadius: "12px" },
   empty: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "8px", padding: "48px 24px", textAlign: "center" },
   emptyTitle: { fontSize: "14px", lineHeight: "20px", fontWeight: tokens.fontWeightSemibold, color: c.text },
   emptyText: { fontSize: "13px", lineHeight: "18px", color: c.text2, maxWidth: "420px" },
@@ -469,13 +469,17 @@ export function SvgGrabberPage({ grab, titleSlot, isMobile: propMobile, onBack, 
         </V2Button>
       </div>
       {saved && (
-        <MessageBar intent="success" className={g.note}>
-          <MessageBarBody>
-            {saved.msg} <Caption1 className={s.secondary}>{saved.folder}</Caption1>
+        // Rounded, the text wraps and the buttons sit under it on phones; the folder from WinDM's own folder on
+        // (the full path ran over the clipped "Open folder" button, device test 2026-12-11).
+        <MessageBar intent="success" layout={isMobile ? "multiline" : "auto"} className={g.note}>
+          <MessageBarBody style={{ wordBreak: "break-word", minWidth: 0 }}>
+            {saved.msg} <Caption1 className={s.secondary}>{saved.folder.replace(/^.*?[\\/](?=WinDM[\\/])/, "")}</Caption1>
           </MessageBarBody>
-          <V2Button icon={<I.Folder size={14} />} onClick={() => api.openFolder(saved.folder)}>
-            Open folder
-          </V2Button>
+          <MessageBarActions containerAction={<V2Button look="icon" label="Dismiss" icon={<I.Close size={16} />} onClick={() => setSaved(null)} />}>
+            <V2Button icon={<I.Folder size={14} />} onClick={() => api.openFolder(saved.folder)}>
+              Open folder
+            </V2Button>
+          </MessageBarActions>
         </MessageBar>
       )}
       <div className={g.scroll}>

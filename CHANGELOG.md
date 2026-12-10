@@ -4,6 +4,11 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (device test of build 100495210)
+- **Downloads toolbar on phones:** the actions fill one row across the width, with the overflow menu as a vertical ⋮ at its end. The ⋯ button had wrapped to a row of its own.
+- **Saved messages (SVGs, Site grabber):** rounded corners. On phones the text wraps, the folder is shown from `WinDM/…`, and Open folder and a close button sit under it. The full path had run over a clipped "Open folder" button.
+- `tests/verify-responsive.mjs`: `SHOTS_DIR=<folder>` saves a picture at every check.
+
 ### Fixed (full adb test of build 100495102, 2026-12-11: 29 of 37 steps passed)
 - **Magnet links and .torrent links hung on "Reading…" for good.** librqbit's HTTPS client (reqwest 0.13) checks certificates with rustls-platform-verifier, which panics on Android unless it is set up with a Kotlin component WinDM doesn't ship yet. The panic happened inside the request Add torrent waited on, so neither an error nor the 90 s "add without the file list" offer ever came. Now:
   - WinDM downloads a `.torrent` link itself, with its own HTTP client (at most 20 MB, and it must be a torrent file).

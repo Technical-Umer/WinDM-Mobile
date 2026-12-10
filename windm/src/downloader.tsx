@@ -152,6 +152,7 @@ const useStyles = makeStyles({
   mBadges: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
   mMeta: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "12px", lineHeight: "16px", color: c.text2 },
   mActions: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
+  mToolbarRow: { display: "flex", alignItems: "center", justifyContent: "space-between", flex: "1 1 100%", minWidth: 0, gap: 0 },
   mSwitcherWrap: { width: "100%", maxWidth: "100%", minWidth: 0, display: "flex" },
 });
 
@@ -469,6 +470,9 @@ export function DownloaderHome({
           }
         }}
       >
+        {/* Phones: the actions in one row across the width, the overflow menu (⋮) at its end. It wrapped to a row of
+            its own (device test 2026-12-11). Wider screens: as before (display: contents). */}
+        <div className={isMobile ? s.mToolbarRow : undefined} style={isMobile ? undefined : { display: "contents" }}>
         <Button look="icon" label="Add download" icon={<I.Add />} onClick={onAdd} />
         <ToolbarSep />
         <Button look="icon" label="Resume" icon={<I.Play />} onClick={() => resumable.forEach((t) => api.resume(t.id))} disabled={resumable.length === 0} />
@@ -508,7 +512,7 @@ export function DownloaderHome({
         )}
         <Menu>
           <MenuTrigger disableButtonEnhancement>
-            <Button look="icon" label="More" icon={<I.More size={18} />} />
+            <Button look="icon" label="More" icon={isMobile ? <I.MoreVertical size={20} /> : <I.More size={18} />} />
           </MenuTrigger>
           <MenuSurface>
             <MenuList>
@@ -554,6 +558,7 @@ export function DownloaderHome({
             </MenuList>
           </MenuSurface>
         </Menu>
+        </div>
         {!isMobile && <Grow />}
         <div className={isMobile ? s.mSwitcherWrap : undefined}>
           <Switcher label="File types" items={types} value={type} onChange={setType} />

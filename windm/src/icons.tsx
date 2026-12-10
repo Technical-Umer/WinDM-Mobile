@@ -198,6 +198,8 @@ export const I = {
   Alarm: anim(AAlarmClock, 14),
   Close: anim(ACancel01, 18),
   More: anim(AMoreHorizontal),
+  // The phone toolbar's overflow menu: vertical, like Android's own (device test 2026-12-11).
+  MoreVertical: make(H.MoreVerticalIcon),
   // actions
   Add: anim(AAdd01),
   Play: anim(APlay),

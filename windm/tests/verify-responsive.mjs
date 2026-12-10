@@ -1101,6 +1101,12 @@ function installTauriMock({ platform }) {
  * Checks layout invariants at the current page state.
  */
 async function assertLayout(page, failures, contextLabel, vpOrOpts, extraOpts = {}) {
+  // SHOTS_DIR=folder saves a picture at every check, named after it (to look at a layout without a phone).
+  if (process.env.SHOTS_DIR) {
+    fs.mkdirSync(process.env.SHOTS_DIR, { recursive: true });
+    const name = contextLabel.replace(/[^\w.-]+/g, "_").slice(0, 120);
+    await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `${name}.png`) }).catch(() => {});
+  }
   const isMobile = typeof vpOrOpts === "boolean" ? vpOrOpts : !!vpOrOpts?.isMobile;
   const opts = typeof vpOrOpts === "object" && vpOrOpts !== null && "expectBottomNav" in vpOrOpts ? vpOrOpts : extraOpts;
   const expectBottomNav = opts.expectBottomNav ?? isMobile;
