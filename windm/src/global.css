@@ -143,13 +143,14 @@ input, textarea, [contenteditable="true"], .selectable { -webkit-user-select: te
 }
 
 /* Tabs, segmented buttons and radio-style toggles: 40 px on phones like every other control (they were 36 px, under
-   the touch minimum the responsive check asks for, 2026-12-10). */
+   the touch minimum the responsive check asks for, 2026-12-10). Not a radio button's circle: its row is the touch
+   area (ui/Toggles Radio), and the circle grew to 40 px (device test 2026-12-10, Download video's quality list). */
 :root[data-mobile="true"] button.fui-Button[role="tab"] {
   min-height: 40px;
   height: 40px;
 }
 
-:root[data-mobile="true"] :is([role="tab"], [role="radio"]):not([data-compact]) {
+:root[data-mobile="true"] :is([role="tab"], [role="radio"]):not([data-compact], [data-slot="radio-group-item"]) {
   min-height: 40px;
   min-width: 40px;
 }
@@ -200,7 +201,7 @@ input, textarea, [contenteditable="true"], .selectable { -webkit-user-select: te
     height: 40px;
   }
 
-  :is([role="tab"], [role="radio"]):not([data-compact]) {
+  :is([role="tab"], [role="radio"]):not([data-compact], [data-slot="radio-group-item"]) {
     min-height: 40px;
     min-width: 40px;
   }

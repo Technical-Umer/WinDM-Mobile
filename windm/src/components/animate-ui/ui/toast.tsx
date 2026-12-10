@@ -91,7 +91,8 @@ function ToastDescription({
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      // One line, cut with "…": a long file name took three lines (device test 2026-12-10, Download complete).
+      className={cn("text-sm text-muted-foreground truncate", className)}
       {...props}
     />
   )
