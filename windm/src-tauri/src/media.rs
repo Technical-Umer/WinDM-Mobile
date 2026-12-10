@@ -500,18 +500,54 @@ const YT_CLIENTS: [(&str, &str, &str, &str); 3] = [
 static YT_FIRST: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// YouTube refused (403) a stream from the app named in the format's `innertube_client`: the next lookup starts with
-/// the app after it. True when the format came from YouTube (worth one more try with a fresh lookup).
+/// the app after it, even when an app before it was passed over (device test 2026-12-10: the Quest app was
+/// bot-checked, the Android app's stream refused, and the retry asked the Android app again). True when the format
+/// came from YouTube (worth one more try with a fresh lookup).
 pub fn youtube_stream_refused(format: &serde_json::Value) -> bool {
     let Some(name) = format["innertube_client"].as_str() else { return false };
     if let Some(i) = YT_CLIENTS.iter().position(|c| c.0 == name) {
-        let _ = YT_FIRST.compare_exchange(i, (i + 1) % YT_CLIENTS.len(), std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
+        YT_FIRST.store((i + 1) % YT_CLIENTS.len(), std::sync::atomic::Ordering::Relaxed);
     }
     true
 }
 
+/// YouTube's visitor ID (`VISITOR_DATA`), sent with every lookup like YouTube's own apps and yt-dlp do: without one
+/// the Quest app got "Sign in to confirm you're not a bot" (device test 2026-12-10). Kept for as long as WinDM runs.
+static YT_VISITOR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The visitor ID in a YouTube page (`"VISITOR_DATA":"…"` in its ytcfg).
+fn visitor_in_page(html: &str) -> Option<String> {
+    let rest = html.split("\"VISITOR_DATA\":\"").nth(1)?;
+    let id = rest.split('"').next()?;
+    (!id.is_empty() && id.len() < 200 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"%-_=".contains(&b))).then(|| id.to_string())
+}
+
+/// The visitor ID: the one already known, else read from the video's page (what a browser gets on its first visit).
+async fn yt_visitor(client: &reqwest::Client, video_id: &str) -> Option<String> {
+    if let Some(v) = YT_VISITOR.lock().ok()?.clone() {
+        return Some(v);
+    }
+    let page = client
+        .get(format!("https://www.youtube.com/watch?v={video_id}&bpctr=9999999999&has_verified=1"))
+        .header(reqwest::header::USER_AGENT, "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36")
+        .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+        .send()
+        .await
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+    let v = visitor_in_page(&page)?;
+    *YT_VISITOR.lock().ok()? = Some(v.clone());
+    Some(v)
+}
+
 /// The context YouTube's `/player` wants from each app (with its User-Agent, as yt-dlp sends it).
-fn yt_context(name: &str, version: &str, ua: &str) -> serde_json::Value {
+fn yt_context(name: &str, version: &str, ua: &str, visitor: Option<&str>) -> serde_json::Value {
     let mut c = serde_json::json!({ "clientName": name, "clientVersion": version, "userAgent": ua, "hl": "en", "gl": "US" });
+    if let Some(v) = visitor {
+        c["visitorData"] = v.into();
+    }
     match name {
         "ANDROID_VR" => {
             c["deviceMake"] = "Oculus".into();
@@ -538,31 +574,51 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
     // Why each app was passed over, for the log (device test 2026-12-10: which app gave the streams that 403'd).
     let mut skipped: Vec<String> = Vec::new();
     let mut last_err = "Couldn't read this YouTube video".to_string();
+    let mut visitor = yt_visitor(&client, &video_id).await;
     for (name, client_id, ver, ua) in clients {
-        let body = serde_json::json!({
-            "videoId": video_id,
-            "context": { "client": yt_context(name, ver, ua) },
-            "contentCheckOk": true,
-            "racyCheckOk": true
-        });
-        let answer: Result<serde_json::Value, String> = async {
-            let resp = client
-                .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-                .header(reqwest::header::USER_AGENT, ua)
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .header("X-YouTube-Client-Name", client_id)
-                .header("X-YouTube-Client-Version", ver)
-                .body(body.to_string())
-                .send()
-                .await
-                .map_err(|e| e.to_string())?;
-            if !resp.status().is_success() {
-                return Err(format!("YouTube returned HTTP {}", resp.status()));
+        let ask = |visitor: Option<String>| {
+            let client = client.clone();
+            let body = serde_json::json!({
+                "videoId": video_id,
+                "context": { "client": yt_context(name, ver, ua, visitor.as_deref()) },
+                "contentCheckOk": true,
+                "racyCheckOk": true
+            });
+            async move {
+                let mut req = client
+                    .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+                    .header(reqwest::header::USER_AGENT, ua)
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .header("X-YouTube-Client-Name", client_id)
+                    .header("X-YouTube-Client-Version", ver);
+                if let Some(v) = &visitor {
+                    req = req.header("X-Goog-Visitor-Id", v.as_str());
+                }
+                let resp = req.body(body.to_string()).send().await.map_err(|e| e.to_string())?;
+                if !resp.status().is_success() {
+                    return Err(format!("YouTube returned HTTP {}", resp.status()));
+                }
+                let bytes = resp.bytes().await.map_err(|_| "Failed reading response from YouTube".to_string())?;
+                serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| "Invalid response from YouTube".to_string())
             }
-            let bytes = resp.bytes().await.map_err(|_| "Failed reading response from YouTube".to_string())?;
-            serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| "Invalid response from YouTube".to_string())
+        };
+        let mut answer = ask(visitor.clone()).await;
+        // A bot check: YouTube's answer carries a visitor ID; ask this app once more with it (when it's new).
+        if let Ok(v) = &answer {
+            let given = v["responseContext"]["visitorData"].as_str().filter(|g| !g.is_empty()).map(str::to_string);
+            let bot_checked = innertube_doc(v, &video_id, ua).err().is_some_and(|e| e.starts_with(BOT_CHECK));
+            if let Some(g) = given.filter(|g| visitor.as_deref() != Some(g.as_str())) {
+                if let Ok(mut known) = YT_VISITOR.lock() {
+                    known.get_or_insert_with(|| g.clone());
+                }
+                if bot_checked {
+                    visitor = Some(g);
+                    answer = ask(visitor.clone()).await;
+                } else if visitor.is_none() {
+                    visitor = Some(g);
+                }
+            }
         }
-        .await;
         match answer.and_then(|v| innertube_doc(&v, &video_id, ua)) {
             Ok(mut doc) => {
                 if let Some(formats) = doc["formats"].as_array_mut() {
@@ -883,9 +939,12 @@ mod tests {
         // The VR app refused: the next lookup starts with the Android app, then iOS, then back to VR.
         assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID_VR" })));
         assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID");
-        // A late refusal from an app that is no longer first doesn't move it again.
-        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID_VR" })));
-        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID");
+        // The Quest app passed over and the Android app's stream refused: the next lookup starts with iOS, not
+        // Android again (device test 2026-12-10).
+        YT_FIRST.store(0, Ordering::Relaxed);
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID" })));
+        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "IOS");
+        YT_FIRST.store(1, Ordering::Relaxed);
         assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID" })));
         assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "IOS" })));
         assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID_VR");
@@ -893,14 +952,25 @@ mod tests {
     }
 
     #[test]
+    fn the_visitor_id_is_read_from_the_page() {
+        let page = r#"<script>ytcfg.set({"INNERTUBE_API_KEY":"x","VISITOR_DATA":"CgtWSVMxMjM0NTY3OCiAgICABg%3D%3D","GL":"PK"});</script>"#;
+        assert_eq!(visitor_in_page(page).as_deref(), Some("CgtWSVMxMjM0NTY3OCiAgICABg%3D%3D"));
+        assert_eq!(visitor_in_page("<html>no config</html>"), None);
+        assert_eq!(visitor_in_page(r#""VISITOR_DATA":"""#), None);
+        assert_eq!(visitor_in_page(r#""VISITOR_DATA":"bad<script>""#), None);
+    }
+
+    #[test]
     fn each_youtube_app_sends_its_own_context() {
-        let vr = yt_context("ANDROID_VR", "1.65.10", "UA");
+        let vr = yt_context("ANDROID_VR", "1.65.10", "UA", Some("CgtWSVM"));
+        assert_eq!(vr["visitorData"], "CgtWSVM");
+        assert!(yt_context("IOS", "1", "UA", None).get("visitorData").is_none());
         assert_eq!(vr["userAgent"], "UA");
         assert_eq!(vr["clientName"], "ANDROID_VR");
         assert_eq!(vr["deviceModel"], "Quest 3");
         assert_eq!(vr["androidSdkVersion"], 32);
-        assert_eq!(yt_context("ANDROID", "20.10.38", "UA")["androidSdkVersion"], 34);
-        assert_eq!(yt_context("IOS", "20.10.4", "UA")["deviceModel"], "iPhone16,2");
+        assert_eq!(yt_context("ANDROID", "20.10.38", "UA", None)["androidSdkVersion"], 34);
+        assert_eq!(yt_context("IOS", "20.10.4", "UA", None)["deviceModel"], "iPhone16,2");
         assert_eq!(YT_CLIENTS[0].0, "ANDROID_VR", "the app whose links need no PO token goes first");
     }
 

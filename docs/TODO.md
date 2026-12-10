@@ -5,8 +5,9 @@ Open items for WinDM-Mobile, newest first.
 ## Bugs
 - **Test APKs won't install over the previous build** (reported 2026-12-10, build 100494990). The old app has to be
   uninstalled first, which also loses its downloads list and settings. *Parked: not being worked on yet.*
-- **YouTube videos fail with 403** partway through (Shorts work). Build 100494990 records which YouTube app the
-  streams came from (Error log › Activity). Waiting for that line from a failed download to choose the fix.
+- **YouTube videos fail with 403** (Shorts work). The Quest app was bot-checked, and the Android app's links are
+  refused for normal videos. Build 100495018 sends YouTube's visitor ID to get past the bot check; to be tested. If
+  the Quest app is still bot-checked, next try: the iPhone app's HLS streams.
 
 ## Not yet tested on a phone
 - Show in folder (new order: Files app, then Samsung My Files)

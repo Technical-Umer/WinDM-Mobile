@@ -4,6 +4,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (device test of build 100494990)
+- **YouTube's bot check on the Quest app.** The log showed the Quest app (`ANDROID_VR`) answered "Sign in to confirm you're not a bot", so WinDM fell back to the Android app. That app's links are refused at once for normal videos (Shorts still download). WinDM now sends YouTube's visitor ID with every lookup, like YouTube's own apps and yt-dlp: it reads it from the video's page, or takes the one YouTube gives in its first answer. After a bot check it asks the Quest app once more with that visitor ID.
+- After a refused stream, the retry now moves on to the next YouTube app. It used to ask the Android app again when the app before it had been passed over.
+
 ### Fixed (device test of build 100494973)
 - **The download window showed no progress** while the download's row in the list moved. Progress goes to the task store and the app's state only changes when a download starts, stops or fails, but the in-app download window read the app's state. It now reads the task store (`useLiveTask`), like the list.
 - YouTube videos: Activity now says which YouTube app the streams came from, which streams were picked, and why other apps were passed over. A refused stream's error (Error log) names the app. The request also sends the app's User-Agent in its context, as yt-dlp does. This is to find the cause of the 403s that remain.
