@@ -174,14 +174,18 @@ fn source(src: &str) -> Result<AddTorrent<'static>, String> {
     if s.starts_with("magnet:") || s.starts_with("http://") || s.starts_with("https://") {
         Ok(AddTorrent::from_url(s.to_string()))
     } else {
-        #[cfg(target_os = "android")]
-        if s.starts_with("content://") {
-            let bytes = read_content_uri(s)?;
-            return Ok(AddTorrent::from_bytes(bytes));
-        }
-        let bytes = std::fs::read(s).map_err(|e| format!("Couldn't read {s}: {e}"))?;
-        Ok(AddTorrent::from_bytes(bytes))
+        Ok(AddTorrent::from_bytes(read_file(s)?))
     }
+}
+
+/// A local .torrent file's bytes: a path, or on Android the `content://` link the file picker or another app gives
+/// (no file path to read or copy there; device test 2026-12-10: "No such file or directory" on Download).
+pub fn read_file(src: &str) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "android")]
+    if src.starts_with("content://") {
+        return read_content_uri(src);
+    }
+    std::fs::read(src).map_err(|e| format!("Couldn't read {src}: {e}"))
 }
 
 impl Torrents {

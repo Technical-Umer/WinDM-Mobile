@@ -11,6 +11,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 - Link fields no longer get autocorrected or auto-capitalised by Android keyboards ("Https", ". Hetzner. Com"): `linkFieldProps` (URL keyboard, no autocorrect, no auto-capitals, no spellcheck) on every link field.
 - A link that isn't a valid web address now says so, instead of "Couldn't reach the site (network error)".
 - Android Back with a text field focused now only leaves the field. It no longer closes or acts on the sheet.
+- Fixed "No such file or directory (os error 2)" when adding a `.torrent` file picked on Android: WinDM's own copy of the file was made with a plain file copy from the picker's `content://` link. It is now read through the content resolver (`torrent::read_file`).
 
 ## [Unreleased] - 2026-12-09
 

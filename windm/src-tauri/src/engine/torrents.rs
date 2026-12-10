@@ -236,7 +236,8 @@ impl Engine {
         } else {
             let saved = Self::torrents_dir().join(format!("{hash}.torrent"));
             let _ = std::fs::create_dir_all(Self::torrents_dir());
-            std::fs::copy(&src, &saved).map_err(|e| e.to_string())?;
+            let bytes = crate::torrent::read_file(&src)?;
+            std::fs::write(&saved, bytes).map_err(|e| e.to_string())?;
             saved.display().to_string()
         };
         let file_name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| hash.clone());
