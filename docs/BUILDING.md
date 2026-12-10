@@ -1,69 +1,30 @@
-# Building WinDM from source
+# Building WinDM-Mobile from source
 
-WinDM builds on Windows 10 / 11 (x64).
+Builds on Linux, macOS or Windows.
 
 ## What you need
 
-- [Rust](https://www.rust-lang.org/tools/install) (stable, MSVC toolchain)
+- [Rust](https://www.rust-lang.org/tools/install) (stable) and the Android target:
+  `rustup target add aarch64-linux-android`
 - [Node.js](https://nodejs.org) 20 or newer
-- [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) and WebView2 (already on
-  Windows 11) — see [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/)
+- JDK 17 or newer
+- The Android SDK with `platforms;android-37.0`, `build-tools;37.0.0` and the NDK (`ndk;30.0.16248370`), through
+  Android Studio or `sdkmanager`
+- `ANDROID_HOME` pointing at the SDK, and `NDK_HOME` at the NDK
 
-## First: the browser helper
+See also [Tauri's Android prerequisites](https://v2.tauri.app/start/prerequisites/#android).
 
-The app bundles the small browser helper (`windm-nmhost.exe`) and expects it in
-`target\x86_64-pc-windows-gnu\release\`. Build it once (and again when `windm-nmhost/` changes), from the repository
-root in PowerShell:
+## Run it on your phone while developing
 
-```powershell
-cargo build --release -p windm-nmhost; New-Item -ItemType Directory -Force target\x86_64-pc-windows-gnu\release | Out-Null; Copy-Item target\release\windm-nmhost.exe target\x86_64-pc-windows-gnu\release\
-```
+Turn on USB debugging on the phone, plug it in, then:
 
-## Run it while developing
-
-```powershell
+```bash
 cd windm
 npm install
-npx tauri dev
+npx tauri android dev
 ```
 
-## Run the tests
-
-```powershell
-cargo test -p windm-core
-cargo test -p windm --lib
-```
-
-## Build the installer
-
-After the browser helper (above), from the repository root, in PowerShell:
-
-```powershell
-cd windm; npm install; npm run build; npx tauri build; cd ..
-```
-
-That makes the plain installer `target\release\bundle\nsis\WinDM_<version>_x64-setup.exe`. To wrap it in the small
-setup window (`WinDM-Setup.exe`):
-
-```powershell
-$env:WINDM_INSTALLER = "$PWD\target\release\bundle\nsis\WinDM_<version>_x64-setup.exe"; cargo build --release -p windm-setup
-```
-
-The result is `target\release\WinDM-Setup.exe`.
-
-## The browser add-on
-
-`extension-chrome/` is the add-on as it ships; the installer copies it next to WinDM. To try changes, load the folder
-with **Load unpacked** in `edge://extensions` or `chrome://extensions` (Developer mode on).
-
-## The Android app
-
-Builds on Linux, macOS or Windows. You need, besides Rust and Node.js:
-
-- JDK 17 or newer, and the Android SDK with `platforms;android-37.0`, `build-tools;37.0.0` and the NDK
-  (`ndk;30.0.16248370`), e.g. through Android Studio or `sdkmanager`
-- the Rust target: `rustup target add aarch64-linux-android`
-- `ANDROID_HOME` pointing at the SDK and `NDK_HOME` at the NDK
+## Build an APK
 
 ```bash
 cd windm
@@ -72,11 +33,42 @@ npx tauri android build --target aarch64 --apk
 ```
 
 That makes `windm/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk`.
-Sign it before installing (`zipalign`, then `apksigner sign` with your key), or build a debug APK with `--debug`
-(much larger: it keeps the debug symbols). `npx tauri android dev` runs it on a connected phone while you develop.
-For test builds to install over each other, use `windm/tools/android-test-apk.sh` (signs with your test key and
-raises the versionCode on every build): `KEYSTORE=… KEY_PASS=… windm/tools/android-test-apk.sh`.
+Sign it before installing: run `zipalign`, then `apksigner sign` with your key. Or build a debug APK with `--debug`,
+which is much larger because it keeps the debug symbols.
 
-The layout check for phone and desktop sizes: `cd windm && npm run build && npm run test:responsive` (set
-`CHROME_PATH` if it doesn't find Chrome or Chromium).
-The [Android build](../.github/workflows/android.yml) workflow does the same on GitHub and keeps the unsigned APK.
+**Test builds that install over each other:** `windm/tools/android-test-apk.sh` signs with your test key and raises
+the versionCode on every build:
+
+```bash
+KEYSTORE=path/to/test.keystore KEY_PASS=… windm/tools/android-test-apk.sh
+```
+
+Make a test key once with
+`keytool -genkeypair -keystore test.keystore -alias test -keyalg RSA -keysize 2048 -validity 3650`. Keep it: a build
+signed with a different key won't install over the old one.
+
+## Run the tests
+
+```bash
+cargo test -p windm-core
+cargo test -p windm --lib
+```
+
+On Linux the second one needs the WebKitGTK development packages that Tauri uses (Ubuntu:
+`libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev`).
+
+Code that only runs on Android (`#[cfg(target_os = "android")]`) is compiled by the APK build, not by these tests, so
+keep its logic in plain functions that are tested on every platform (see `windm/src-tauri/src/android.rs`).
+
+**The layout check** at phone, landscape and tablet sizes, in a headless Chromium:
+
+```bash
+cd windm
+npm run build
+npm run test:responsive
+```
+
+Set `CHROME_PATH` if it doesn't find Chrome or Chromium.
+
+The [Android build](../.github/workflows/android.yml) and [Tests](../.github/workflows/ci.yml) workflows do the same on
+GitHub for every pull request.

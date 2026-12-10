@@ -1,13 +1,16 @@
-name: Build check
+# Tests on every push to main and every pull request: the frontend's types, the engine's and the app's Rust tests,
+# and the layout check at phone, landscape and tablet sizes. The APK itself is built by android.yml.
+name: Tests
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: windows-latest
+  test:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,17 +20,18 @@ jobs:
           cache-dependency-path: windm/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Frontend
+      - name: System packages Tauri needs on Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev
+      - name: Frontend (type check and build)
         working-directory: windm
         run: npm ci && npm run build
-      - name: Browser helper (the app bundles it)
-        shell: pwsh
-        run: |
-          cargo build --release -p windm-nmhost
-          New-Item -ItemType Directory -Force target\x86_64-pc-windows-gnu\release | Out-Null
-          Copy-Item target\release\windm-nmhost.exe target\x86_64-pc-windows-gnu\release\
       - name: Engine tests
         run: cargo test -p windm-core
       - name: App tests
-        # The app's code (and its tests) live in the windm_lib library since the Android port; --bin ran none.
         run: cargo test -p windm --lib
+      - name: Layout check (phone, landscape, tablet sizes)
+        working-directory: windm
+        # ubuntu-latest has Google Chrome at /usr/bin/google-chrome, which the check finds by itself.
+        run: npm run test:responsive

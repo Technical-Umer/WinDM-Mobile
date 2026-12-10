@@ -1666,7 +1666,7 @@ dependencies = [
  "rustc_version",
  "toml 1.2.2+spec-1.1.0",
  "vswhom",
- "winreg 0.56.0",
+ "winreg",
 ]
 
 [[package]]
@@ -8018,34 +8018,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "windm-nmhost"
-version = "0.1.0"
-dependencies = [
- "byteorder",
- "dirs 5.0.1",
- "futures-util",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "static_vcruntime",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "windm-core",
- "winreg 0.52.0",
-]
-
-[[package]]
-name = "windm-setup"
-version = "1.9.41"
-dependencies = [
- "embed-resource",
- "static_vcruntime",
- "windows",
-]
-
-[[package]]
 name = "window-vibrancy"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8421,16 +8393,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "winreg"
-version = "0.52.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a277a57398d4bfa075df44f501a17cfdf8542d224f0d36095a2adc7aee4ef0a5"
-dependencies = [
- "cfg-if",
- "windows-sys 0.48.0",
 ]
 
 [[package]]

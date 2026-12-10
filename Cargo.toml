@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["windm-core", "windm-nmhost", "windm/src-tauri", "windm-setup"]
+members = ["windm-core", "windm/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

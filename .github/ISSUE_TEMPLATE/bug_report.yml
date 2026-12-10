@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in WinDM doesn't work as it should
+description: Something in WinDM-Mobile doesn't work as it should
 labels: [bug]
 body:
   - type: input
@@ -21,10 +21,10 @@ body:
     id: error
     attributes:
       label: Error message
-      description: From WinDM's Error log (bottom left), if there is one.
+      description: From WinDM's Error log (More › Error log), if there is one.
       render: text
   - type: input
-    id: windows
+    id: android
     attributes:
-      label: Windows version
-      placeholder: Windows 11 24H2
+      label: Android version and phone
+      placeholder: Android 14, Samsung Galaxy S23
