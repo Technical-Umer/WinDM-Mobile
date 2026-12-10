@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
+import { api, formatBytes, hostOf, MAIN_QUEUE, shortError, Queue, Task, timeLeft, canPlay } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -229,7 +229,7 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
     ["Speed", t.status === "downloading" ? `${formatBytes(t.speed)}/s` : "—"],
     ["Time left", timeLeft(t).replace(" left", "") || "—"],
   ];
-  if (t.status === "failed") progress.push(["Error", t.error ?? "unknown error"]);
+  if (t.status === "failed") progress.push(["Error", shortError(t.error)]);
   else if (t.stage) progress.push(["Now", t.stage]);
   const file: [string, React.ReactNode][] = [
     ["Save to", t.path || "—"],

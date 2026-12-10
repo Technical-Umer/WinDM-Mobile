@@ -484,42 +484,62 @@ fn youtube_video_id(url: &str) -> Option<String> {
     (!id.is_empty()).then(|| id.to_string())
 }
 
-/// Pure-Rust YouTube InnerTube `/youtubei/v1/player` extractor for Android (progressive MP4 + audio-only streams, no `yt-dlp`/`ffmpeg`).
+/// The YouTube apps WinDM asks for a video's streams, in order. ANDROID_VR (YouTube on Meta Quest) first: its stream
+/// links don't need a "PO token". The ANDROID and IOS apps' links do now, and without one YouTube sends about the
+/// first part of a stream and then 403 (device test 2026-12-10: a Short downloaded, an 86 s trailer failed at 403
+/// with `c=ANDROID`). ANDROID_VR can't read age-restricted videos, so the others stay as fallbacks.
+/// (name, X-YouTube-Client-Name, version, User-Agent; the rest of the context is in `yt_context`)
+const YT_CLIENTS: [(&str, &str, &str, &str); 3] = [
+    ("ANDROID_VR", "28", "1.65.10", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"),
+    ("ANDROID", "3", "20.10.38", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"),
+    ("IOS", "5", "20.10.4", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)"),
+];
+
+/// The first YouTube app to ask (an index into YT_CLIENTS): moves on when YouTube refuses an app's stream
+/// (`youtube_stream_refused`), so the next lookup asks another app. For as long as WinDM runs.
+static YT_FIRST: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// YouTube refused (403) a stream from the app named in the format's `innertube_client`: the next lookup starts with
+/// the app after it. True when the format came from YouTube (worth one more try with a fresh lookup).
+pub fn youtube_stream_refused(format: &serde_json::Value) -> bool {
+    let Some(name) = format["innertube_client"].as_str() else { return false };
+    if let Some(i) = YT_CLIENTS.iter().position(|c| c.0 == name) {
+        let _ = YT_FIRST.compare_exchange(i, (i + 1) % YT_CLIENTS.len(), std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
+    }
+    true
+}
+
+/// The context YouTube's `/player` wants from each app.
+fn yt_context(name: &str, version: &str) -> serde_json::Value {
+    let mut c = serde_json::json!({ "clientName": name, "clientVersion": version, "hl": "en", "gl": "US" });
+    match name {
+        "ANDROID_VR" => {
+            c["deviceMake"] = "Oculus".into();
+            c["deviceModel"] = "Quest 3".into();
+            c["androidSdkVersion"] = 32.into();
+            c["osName"] = "Android".into();
+            c["osVersion"] = "12L".into();
+        }
+        "ANDROID" => c["androidSdkVersion"] = 34.into(),
+        "IOS" => c["deviceModel"] = "iPhone16,2".into(),
+        _ => {}
+    }
+    c
+}
+
+/// Pure-Rust YouTube InnerTube `/youtubei/v1/player` extractor for Android: plain MP4 files and separate video and
+/// sound streams, no `yt-dlp`/`ffmpeg`. Each format says which app's link it is (`innertube_client`).
 async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
     let video_id = youtube_video_id(url).ok_or_else(|| "Only direct links and YouTube videos are supported on Android".to_string())?;
     let client = crate::engine::client();
-    let clients = [
-        (
-            "ANDROID",
-            "20.10.38",
-            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-            serde_json::json!({
-                "clientName": "ANDROID",
-                "clientVersion": "20.10.38",
-                "androidSdkVersion": 34,
-                "hl": "en",
-                "gl": "US"
-            }),
-        ),
-        (
-            "IOS",
-            "20.10.4",
-            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X)",
-            serde_json::json!({
-                "clientName": "IOS",
-                "clientVersion": "20.10.4",
-                "deviceModel": "iPhone16,2",
-                "hl": "en",
-                "gl": "US"
-            }),
-        ),
-    ];
+    let first = YT_FIRST.load(std::sync::atomic::Ordering::Relaxed) % YT_CLIENTS.len();
+    let clients = (0..YT_CLIENTS.len()).map(|k| YT_CLIENTS[(first + k) % YT_CLIENTS.len()]);
 
     let mut last_err = "Couldn't read this YouTube video".to_string();
-    for (_name, _ver, ua, ctx) in clients {
+    for (name, client_id, ver, ua) in clients {
         let body = serde_json::json!({
             "videoId": video_id,
-            "context": { "client": ctx },
+            "context": { "client": yt_context(name, ver) },
             "contentCheckOk": true,
             "racyCheckOk": true
         });
@@ -527,8 +547,8 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
             .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
             .header(reqwest::header::USER_AGENT, ua)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .header("X-YouTube-Client-Name", if _name == "ANDROID" { "3" } else { "5" })
-            .header("X-YouTube-Client-Version", _ver)
+            .header("X-YouTube-Client-Name", client_id)
+            .header("X-YouTube-Client-Version", ver)
             .body(body.to_string())
             .send()
             .await
@@ -552,7 +572,14 @@ async fn youtube_innertube_json(url: &str) -> Result<Vec<u8>, String> {
             continue;
         };
         match innertube_doc(&v, &video_id, ua) {
-            Ok(doc) => return serde_json::to_vec(&doc).map_err(|e| e.to_string()),
+            Ok(mut doc) => {
+                if let Some(formats) = doc["formats"].as_array_mut() {
+                    for f in formats {
+                        f["innertube_client"] = name.into();
+                    }
+                }
+                return serde_json::to_vec(&doc).map_err(|e| e.to_string());
+            }
             Err(e) => {
                 last_err = e;
                 continue;
@@ -849,6 +876,36 @@ mod tests {
         let (video, audio) = pick_streams(f, "best").unwrap();
         assert_eq!(video["format_id"], "137");
         assert_eq!(audio.unwrap()["format_id"], "140");
+    }
+
+    #[test]
+    fn a_refused_youtube_app_is_skipped_next_time() {
+        use std::sync::atomic::Ordering;
+        YT_FIRST.store(0, Ordering::Relaxed);
+        // Not from YouTube: nothing to try again.
+        assert!(!youtube_stream_refused(&serde_json::json!({ "url": "https://example.com/a.mp4" })));
+        assert_eq!(YT_FIRST.load(Ordering::Relaxed), 0);
+        // The VR app refused: the next lookup starts with the Android app, then iOS, then back to VR.
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID_VR" })));
+        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID");
+        // A late refusal from an app that is no longer first doesn't move it again.
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID_VR" })));
+        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID");
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "ANDROID" })));
+        assert!(youtube_stream_refused(&serde_json::json!({ "innertube_client": "IOS" })));
+        assert_eq!(YT_CLIENTS[YT_FIRST.load(Ordering::Relaxed)].0, "ANDROID_VR");
+        YT_FIRST.store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn each_youtube_app_sends_its_own_context() {
+        let vr = yt_context("ANDROID_VR", "1.65.10");
+        assert_eq!(vr["clientName"], "ANDROID_VR");
+        assert_eq!(vr["deviceModel"], "Quest 3");
+        assert_eq!(vr["androidSdkVersion"], 32);
+        assert_eq!(yt_context("ANDROID", "20.10.38")["androidSdkVersion"], 34);
+        assert_eq!(yt_context("IOS", "20.10.4")["deviceModel"], "iPhone16,2");
+        assert_eq!(YT_CLIENTS[0].0, "ANDROID_VR", "the app whose links need no PO token goes first");
     }
 
     #[test]

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Checkbox, Switch } from "./ui/Toggles";
-import { api, canPlay, formatBytes, hostOf, normalizeUrl, Segments, Settings, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
+import { api, canPlay, formatBytes, hostOf, normalizeUrl, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { Field, NumberField } from "./ui/Field";
@@ -237,7 +237,7 @@ function stateText(t: Task, connections: number) {
     case "paused":
       return `Paused${conn}`;
     case "failed":
-      return `Failed: ${t.error ?? "unknown error"}`;
+      return `Failed: ${shortError(t.error)}`;
     default:
       return t.status;
   }
@@ -374,7 +374,7 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
       </div>
       {!collapsed && (
         <DetailsCard>
-          <DetailRow label="Status" value={failed ? `Failed: ${task.error ?? "unknown error"}` : stateText(task, 0)} color={failed ? c.critical : undefined} />
+          <DetailRow label="Status" value={failed ? `Failed: ${shortError(task.error)}` : stateText(task, 0)} color={failed ? c.critical : undefined} />
           <DetailRow label="Peers" value={peers} />
           <DetailRow label="Save to" value={task.path}>
             <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />

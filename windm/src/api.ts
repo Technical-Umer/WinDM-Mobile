@@ -479,6 +479,15 @@ export function listenMainTasks(set: (f: (st: AppState | null) => AppState | nul
   return () => subs.forEach((p) => p.then((f) => f()));
 }
 
+/** A download's error as the download screens show it (device test 2026-12-10: a 403 filled the screen with a
+ *  1,500-character video link). The first line only (the engine puts its technical text on the second line, for the
+ *  Error log), web addresses cut to their site, and at most `max` characters. */
+export function shortError(error: string | null | undefined, max = 160): string {
+  const first = (error ?? "").split("\n")[0].trim() || "Unknown error";
+  const noLinks = first.replace(/https?:\/\/([^\s/?#]+)[^\s]*/gi, (_, host: string) => host.replace(/^rr\d+---[^.]+\./i, ""));
+  return noLinks.length > max ? `${noLinks.slice(0, max - 1).trimEnd()}…` : noLinks;
+}
+
 export function formatBytes(n: number | null | undefined): string {
   if (n == null) return "Unknown";
   const units = ["B", "KB", "MB", "GB", "TB"];

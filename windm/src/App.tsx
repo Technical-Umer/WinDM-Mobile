@@ -193,7 +193,7 @@ export interface Prefill {
 type Popup = "settings" | "scheduler" | null;
 
 /** An error toast's line: the file (a link becomes its site), then the message's first sentence, without links. */
-function shortError(place: string, message: string) {
+function toastText(place: string, message: string) {
   const where = /^https?:\/\//i.test(place) ? hostOf(place) : place;
   const text = message.replace(/\s*\(?https?:\/\/\S+\)?/g, "").trim();
   const first = text.match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? text;
@@ -239,7 +239,7 @@ export function App() {
     const title = e.area === "Downloader" || e.area === "Video" || e.area === "Music" ? "Download failed" : `${e.area} error`;
     // Animate UI toast (ui/Toast), with the error icon; the Error log keeps the details and Copy.
     // One short line, no links (owner, FEEDBACK #162 / #163): the full message stays in the Error log.
-    notify.error(title, shortError(e.place, e.message), { label: "Error log", onClick: () => setShowErrors(true) });
+    notify.error(title, toastText(e.place, e.message), { label: "Error log", onClick: () => setShowErrors(true) });
   });
   // Where we are: section (switcher) and, in the Site grabber, the view or saved site. Kept in a history so the
   // back / forward arrows work.

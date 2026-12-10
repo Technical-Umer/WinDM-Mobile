@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Checkbox } from "./ui/Toggles";
-import { api, formatBytes, Task, timeLeft, TorrentDetails, TorrentFile } from "./api";
+import { api, formatBytes, shortError, Task, timeLeft, TorrentDetails, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { useMobile } from "./ui/Card";
@@ -268,7 +268,7 @@ export function TorrentPanel({ task: given, sheet }: { task: Task | undefined; s
           </span>
           <span>{done.toFixed(1)}%</span>
         </div>
-        {d.error && <span style={{ color: c.critical }}>{d.error}</span>}
+        {d.error && <span style={{ color: c.critical }}>{shortError(d.error)}</span>}
       </>
     );
     groups = [

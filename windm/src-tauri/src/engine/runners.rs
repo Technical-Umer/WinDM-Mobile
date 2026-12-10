@@ -154,9 +154,22 @@ impl Engine {
                     }
                 }
             }
-            match self.run_video_direct(&task, &quality, &info_cache, cookies.as_ref().map(|c| c.path()), &cancel).await {
-                Some(r) => r,
-                None => Err("This video is live, protected or in several parts, which WinDM can't download.".into()),
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                let r = match self.run_video_direct(&task, &quality, &info_cache, cookies.as_ref().map(|c| c.path()), &cancel).await {
+                    Some(r) => r,
+                    None => Err("This video is live, protected or in several parts, which WinDM can't download.".into()),
+                };
+                // YouTube refused a stream: look the video up again (another YouTube app, fresh links) and go on
+                // from what's downloaded, once.
+                match r {
+                    Err(e) if e.starts_with(YOUTUBE_REFUSED) && tries < 2 && !cancel.is_cancelled() => {
+                        crate::logfile::line("Video", "youtube.com", "YouTube refused a stream (403): looking the video up again with another YouTube app");
+                        self.update(&id, |t| t.stage = Some("Connecting".into()));
+                    }
+                    other => break other,
+                }
             }
         }
         .await;
@@ -314,7 +327,13 @@ impl Engine {
                         let _ = std::fs::remove_file(&state);
                         let _ = std::fs::remove_file(path);
                     }
-                    return Some(Err(e.to_string()));
+                    // YouTube refused this app's stream: the next lookup asks another YouTube app (media.rs
+                    // YT_CLIENTS), and run_media tries once more by itself.
+                    let refused = matches!(&e, windm_core::WindmError::BadStatus(s, _) if s.as_u16() == 403);
+                    if refused && media::youtube_stream_refused(f) {
+                        return Some(Err(format!("{YOUTUBE_REFUSED}\n{e}")));
+                    }
+                    return Some(Err(plain_error(&e, opts.retry_for)));
                 }
             }
         }
@@ -531,6 +550,9 @@ impl Engine {
         }
     }
 }
+
+/// A YouTube stream refused with 403 (first line of the error; the technical text follows for the Error log).
+const YOUTUBE_REFUSED: &str = "YouTube refused the video stream (403). Retry looks the video up again and continues.";
 
 /// A failed download that Retry can't continue: the server gives no byte ranges, or the link is gone (404 / 410).
 fn cannot_continue(e: &windm_core::WindmError, path: &Path) -> bool {

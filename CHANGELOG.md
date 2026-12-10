@@ -4,6 +4,10 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (device test of build 100494821)
+- **YouTube videos failing with "403 Forbidden"** partway through while Shorts worked. WinDM asked YouTube for the streams as its Android app, whose stream links now need a "PO token": without one, YouTube sends about the first part and then refuses. WinDM now asks as YouTube's Meta Quest app (`ANDROID_VR`) first, whose links don't need one, with the Android and iOS apps as fallbacks (age-restricted videos). When YouTube still refuses a stream, WinDM looks the video up again with the next app and continues from what's downloaded, once by itself, and Retry does the same.
+- **Errors in the download screens are short.** The details sheet, download window and torrent panel show the first line only, with web addresses cut to the site name and at most 160 characters. A YouTube 403 used to fill the screen with a 1,500-character link. The Error log keeps the full text. Video errors now use the same plain words as file downloads.
+
 ### Removed (night of 2026-12-10): the repo is Android-only
 - **Everything that only served the Windows app is gone.** The installer (`windm-setup`), the browser add-on and its native helper (`extension-chrome`, `windm-nmhost`), the Windows release workflow, the Windows build config and the desktop docs and screenshots.
 - From the app: the tray icon, app updates, start with Windows, keep the PC awake, Edge page capture (page pictures and PDFs), the yt-dlp / FFmpeg / Deno tools, Spotify and playlist downloads, the GIFs page, font and keyboard-shortcut settings, the window caption buttons, and the separate pop-up windows. Their settings, commands and dependencies (`windows`, updater, single-instance, tray) went with them.
