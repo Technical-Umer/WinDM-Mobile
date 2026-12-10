@@ -712,7 +712,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             {st.proxyMode === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />}
             {select(isAndroid ? { ...proxyLabels, system: "Use system setting" } : proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
           </R>
-          {!isAndroid && st.proxyMode === "custom" && (
+          {st.proxyMode === "custom" && (
             <>
               <R id="proxyUser">
                 <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxyUser} autoComplete="off" onChange={(_, d) => setProxyUser(d.value)} />

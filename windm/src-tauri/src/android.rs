@@ -223,6 +223,26 @@ pub fn downloads_tick(summary: Summary) {
     }
 }
 
+/// `MainActivity.protect` / `unprotect` (Android Keystore, AES-256-GCM): `None` when the Keystore refused.
+#[cfg(target_os = "android")]
+pub fn keystore(method: &str, data: &[u8]) -> Option<Vec<u8>> {
+    let r = jvm::with_class(|env, cls| {
+        let input = env.byte_array_from_slice(data)?;
+        let out = env.call_static_method(cls, method, "([B)[B", &[JValue::Object(&input)])?.l()?;
+        if out.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(env.convert_byte_array(&jni::objects::JByteArray::from(out))?))
+    });
+    match r {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!("keystore {method}: {e}");
+            None
+        }
+    }
+}
+
 /// Whether WinDM is on screen right now.
 #[cfg(target_os = "android")]
 pub fn is_foreground() -> bool {

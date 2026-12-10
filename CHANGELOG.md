@@ -4,6 +4,11 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added
+- Encrypted secrets on Android: a download's browser cookies and referrer (`secure.rs`) and the proxy login (`credentials.rs`) are now encrypted with AES-256-GCM using a key held in the Android Keystore (`SecureStore.kt`, `android::keystore`). Nothing is written in the clear if the Keystore refuses. Files from earlier Android builds, which carry no `WDMK1` mark, are still read.
+- The proxy user name and password can now be set on Android (Settings › Advanced, with your own proxy chosen). Before, they were hidden because there was nowhere safe to keep them.
+- Add torrent: a magnet whose file list doesn't arrive within 90 s now says so, and can be added anyway without choosing files. It starts once peers are found. It used to sit on "Reading…" forever.
+
 ### Fixed
 - Fixed every Rust → Kotlin call on Android failing with `NoSuchMethodError` (found in device testing on a Galaxy S23 Ultra): `ndk_context` gives the Application context, whose class is the framework's `android.app.Application`, so the static methods were looked up on the wrong class. `android::jvm` now loads `app.windm.desktop.MainActivity` once through the context's ClassLoader and caches it. This fixes the download service, Share › WinDM, magnet and `.torrent` intents, Open / Show in folder, foreground detection, and the older `.torrent` `content://` reading and on-device MP4 muxing, which went through the same broken lookup.
 - Fixed Android downloads landing in `Download/WinDM/WinDM/…`: the default download folder is now `Download`, and a download folder already named `WinDM` counts as the WinDM folder itself (`engine::windm_root_in`, `windmPath` in `api.ts`).
@@ -14,6 +19,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 - Fixed "No such file or directory (os error 2)" when adding a `.torrent` file picked on Android: WinDM's own copy of the file was made with a plain file copy from the picker's `content://` link. It is now read through the content resolver (`torrent::read_file`).
 - A new torrent whose default folder already has files in it (an earlier failed attempt, or another torrent with the same name) now goes into the next free `Name (2)` folder instead of failing with "error creating a new file … File exists (os error 17)". A folder you choose yourself still never gets its files overwritten, and the error now says so in plain words.
 - Opening a `.torrent` file through a `file://` link (older file managers) now hands the engine a plain path instead of a link it couldn't read.
+- Show in folder (and Open on a multi-file torrent) now opens that folder itself on Samsung (My Files' own start-path launch) and in Google's or Android's Files app, instead of the Download folder or the files app's start page.
 
 ## [Unreleased] - 2026-12-09
 

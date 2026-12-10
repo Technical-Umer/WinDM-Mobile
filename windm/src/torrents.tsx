@@ -456,6 +456,22 @@ export function TorrentsPage({
   );
 }
 
+/** The name a magnet link gives itself (`dn=`), if any. */
+function magnetName(link: string): string | null {
+  const q = link.trim().replace(/^magnet:\?/i, "");
+  for (const part of q.split("&")) {
+    const [k, v] = part.split("=");
+    if (k === "dn" && v) {
+      try {
+        return decodeURIComponent(v.replace(/\+/g, " "));
+      } catch {
+        return v;
+      }
+    }
+  }
+  return null;
+}
+
 /** Add torrent (Figma 175016-8545): link + Next, the file list, Save to; Cancel · Add stopped · Download. */
 function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppState; initial: string; openWindow: (id: string) => void; onClose: () => void }) {
   const s = useStyles();
@@ -485,9 +501,12 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
   }, []);
   // Download later puts it in a queue like a file (owner, 2026-11-28, pop-ups plan part 2).
   const add = async (start: boolean, queue?: string) => {
-    if (!info) return;
+    if (!info && !bare) return;
     try {
-      const t = await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start });
+      const t = info
+        ? await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start })
+        : // No file list (no peer answered in time): add the magnet as it is; it gets its files once peers are found.
+          await api.addTorrent({ src: src.trim(), name: magnetName(src) ?? undefined, directory: dir || undefined, start });
       if (!start && queue) await api.setTaskQueue([t.id], queue);
       // Like files: its download window opens when "Show the download window" is on (owner, v1.9.2 #89).
       if (start && state.settings.showDownloadWindow) openWindow(t.id);
@@ -496,7 +515,10 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
       setError(String(e));
     }
   };
-  const ready = !!info && sel.size > 0;
+  const isMagnet = src.trim().toLowerCase().startsWith("magnet:");
+  // A magnet whose file list didn't come: it can still be added without choosing files.
+  const bare = isMagnet && !info && !busy && error.startsWith("Couldn't get the file list.");
+  const ready = (!!info && sel.size > 0) || bare;
   return (
     <Dialog
       open
@@ -536,7 +558,7 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
         </Button>
       </div>
       {error && <span className={s.error}>{error}</span>}
-      {busy && src.trim().toLowerCase().startsWith("magnet:") && <span className={s.note}>Getting the file list from other peers. This can take a minute.</span>}
+      {busy && isMagnet && <span className={s.note}>Getting the file list from other peers. This can take a minute.</span>}
       {info && <FileList files={info.files} selected={sel} setSelected={setSel} />}
       <DialogRow label="Save to">
         <div className={s.row}>

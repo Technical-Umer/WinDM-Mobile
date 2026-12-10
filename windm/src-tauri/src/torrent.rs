@@ -150,6 +150,11 @@ pub async fn refresh_trackers(force: bool) -> Vec<String> {
     }
 }
 
+/// How long Add torrent waits for a magnet's file list.
+const INSPECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+/// Starts the error when a magnet's file list didn't come in time (the page then offers adding it without the list).
+pub const NO_FILE_LIST: &str = "Couldn't get the file list.";
+
 fn id(hash: &str) -> Result<TorrentIdOrHash, String> {
     TorrentIdOrHash::parse(hash).map_err(|e| e.to_string())
 }
@@ -311,7 +316,12 @@ impl Torrents {
     pub async fn inspect(&self, src: &str) -> Result<TorrentInfo, String> {
         let api = self.need()?;
         let opts = AddTorrentOptions { list_only: true, ..Default::default() };
-        let r = api.api_add_torrent(source(src)?, Some(opts)).await.map_err(|e| format!("{e:#}"))?;
+        // A magnet's file list comes from peers. When none answers (mobile networks, magnets whose peers are only
+        // WebTorrent browsers) librqbit waits forever and Add torrent sat on "Reading…" (device test 2026-12-10).
+        let r = match tokio::time::timeout(INSPECT_TIMEOUT, api.api_add_torrent(source(src)?, Some(opts))).await {
+            Ok(r) => r.map_err(|e| format!("{e:#}"))?,
+            Err(_) => return Err(format!("{NO_FILE_LIST} No peer sent the file list within {} seconds. You can add it anyway: it starts once peers are found.", INSPECT_TIMEOUT.as_secs())),
+        };
         let files: Vec<TorrentFile> = r
             .details
             .files

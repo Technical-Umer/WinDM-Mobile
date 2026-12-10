@@ -221,6 +221,14 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Encrypts a small secret with the Keystore key (`secure.rs`); null when the Keystore refused. */
+    @JvmStatic
+    fun protect(data: ByteArray): ByteArray? = SecureStore.encrypt(data)
+
+    /** Decrypts what [protect] made; null when it can't (other key, damaged file). */
+    @JvmStatic
+    fun unprotect(data: ByteArray): ByteArray? = SecureStore.decrypt(data)
+
     /** Opens a web link in the browser. */
     @JvmStatic
     fun openUrl(url: String): Boolean = launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -251,19 +259,32 @@ class MainActivity : TauriActivity() {
       }
     }
 
-    /** The folder in the system Files app (shared storage only); Downloads as the fallback. */
+    /**
+     * The folder itself in a files app; the Downloads screen only as the last resort. Most files apps ignore the
+     * folder in a generic "view this folder" request and open their own start page (device test 2026-12-10, Samsung
+     * My Files: Show in folder opened Download instead of the torrent's folder), so ask the known apps by name first.
+     */
     private fun openFolder(dir: File): Boolean {
+      val abs = dir.absolutePath
+      // Samsung My Files: its own launch action takes a start path.
+      val samsung = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES").apply {
+        putExtra("samsung.myfiles.intent.extra.START_PATH", abs)
+      }
+      if (launch(samsung)) return true
       @Suppress("DEPRECATION")
       val root = Environment.getExternalStorageDirectory().absolutePath
-      val abs = dir.absolutePath
       if (abs == root || abs.startsWith("$root/")) {
         val rel = abs.removePrefix(root).trimStart('/')
         val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
-        val intent = Intent(Intent.ACTION_VIEW).apply {
+        fun view(pkg: String?) = Intent(Intent.ACTION_VIEW).apply {
           setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          if (pkg != null) setPackage(pkg)
         }
-        if (launch(intent)) return true
+        // Google's and Android's own Files (DocumentsUI) open a folder given this way.
+        for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui", null)) {
+          if (launch(view(pkg))) return true
+        }
       }
       return launch(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))
     }
