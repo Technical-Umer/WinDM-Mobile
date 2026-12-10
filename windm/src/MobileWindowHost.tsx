@@ -1,21 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { makeStyles, tokens } from "@fluentui/react-components";
-import { AppState, isPlaylist, isSpotify, Task, typeFolder } from "./api";
+import { api, AppState, Task } from "./api";
 import { AddWindow, VideoConfirmDialog } from "./fileinfo";
-import { PlaylistWindow } from "./playlist";
-import { SpotifyWindow } from "./spotify";
 import { DownloadWindow } from "./downloadwindow";
+import { LoginWindow, type PendingLogin } from "./login";
+import { LimitWindow } from "./limit";
 import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { Button } from "./ui/Button";
 import { I } from "./icons";
 import { c } from "./theme";
 
+/** The app's windows, shown over the page: Add download, Download video, a download's window, and the prompts the
+ * engine raises ("open-window": `login` when a site asks to sign in, `limit` when the download limit is reached; their
+ * details come from `window_payload`). */
 export type MobileModal =
   | { kind: "add"; url: string }
   | { kind: "video"; url: string }
-  | { kind: "playlist"; url: string }
-  | { kind: "spotify"; url: string }
-  | { kind: "dl"; taskId: string; task?: Task };
+  | { kind: "dl"; taskId: string; task?: Task }
+  | { kind: "login"; id: string; nonce?: number }
+  | { kind: "limit"; id: string; nonce?: number };
 
 const useStyles = makeStyles({
   header: {
@@ -54,9 +57,9 @@ const useStyles = makeStyles({
 const TITLES: Record<MobileModal["kind"], string> = {
   add: "Add download",
   video: "Download video",
-  playlist: "Download playlist",
-  spotify: "Download audio",
   dl: "Download",
+  login: "Sign in",
+  limit: "Download limit reached",
 };
 
 export function MobileWindowHost({
@@ -65,14 +68,25 @@ export function MobileWindowHost({
   tasks,
   onClose,
   onChange,
+  onOpenSettings,
 }: {
   modal: MobileModal | null;
   state: AppState | null;
   tasks: Task[];
   onClose: () => void;
   onChange: (next: MobileModal | null) => void;
+  onOpenSettings?: (page: string) => void;
 }) {
   const s = useStyles();
+  // A prompt's details (login, limit), read again each time the engine raises it.
+  const promptId = modal?.kind === "login" || modal?.kind === "limit" ? modal.id : null;
+  const promptNonce = modal?.kind === "login" || modal?.kind === "limit" ? modal.nonce : undefined;
+  const [payload, setPayload] = useState<unknown>(null);
+  useEffect(() => {
+    setPayload(null);
+    if (!promptId) return;
+    api.windowPayload(promptId).then(setPayload, () => setPayload(null));
+  }, [promptId, promptNonce]);
   const dlTaskId = modal?.kind === "dl" ? modal.taskId : null;
   const liveTask = dlTaskId ? tasks.find((t) => t.id === dlTaskId) : undefined;
   const sawLiveTask = useRef(false);
@@ -100,15 +114,7 @@ export function MobileWindowHost({
     }
   };
 
-  const openVideo = (u: string) => {
-    onChange(
-      isSpotify(u)
-        ? { kind: "spotify", url: u }
-        : isPlaylist(u)
-          ? { kind: "playlist", url: u }
-          : { kind: "video", url: u },
-    );
-  };
+  const openVideo = (u: string) => onChange({ kind: "video", url: u });
 
   const dlTask = modal.kind === "dl" ? (liveTask ?? modal.task) : undefined;
 
@@ -146,7 +152,6 @@ export function MobileWindowHost({
           {modal.kind === "video" && (
             <VideoConfirmDialog
               inApp
-              isAndroid={state.platform === "android"}
               pending={{
                 id: "mobile-video",
                 url: modal.url,
@@ -159,44 +164,18 @@ export function MobileWindowHost({
               }}
               settings={state.settings}
               queues={state.queues}
-              tools={state.tools}
               tasks={tasks}
               onClose={onClose}
               onDone={afterStart}
             />
           )}
-          {modal.kind === "playlist" && (
-            <PlaylistWindow
-              inApp
-              pending={{
-                id: "mobile-playlist",
-                url: modal.url,
-                folder: typeFolder(state.settings.downloadDir, "video"),
-                musicFolder: typeFolder(state.settings.downloadDir, "music"),
-              }}
-              settings={state.settings}
-              queues={state.queues}
-              onClose={onClose}
-              onDone={onClose}
-            />
-          )}
-          {modal.kind === "spotify" && (
-            <SpotifyWindow
-              inApp
-              pending={{
-                id: "mobile-spotify",
-                url: modal.url,
-                folder: typeFolder(state.settings.downloadDir, "music"),
-              }}
-              settings={state.settings}
-              queues={state.queues}
-              onClose={onClose}
-              onDone={afterStart}
-            />
+          {modal.kind === "login" && payload !== null && <LoginWindow inApp pending={payload as PendingLogin} onClose={onClose} />}
+          {modal.kind === "limit" && payload !== null && (
+            <LimitWindow inApp taskId={(payload as { taskId: string }).taskId} state={state} onClose={onClose} onOpenSettings={onOpenSettings} />
           )}
           {modal.kind === "dl" &&
             (dlTask ? (
-              <DownloadWindow inApp isAndroid={state.platform === "android"} task={dlTask} settings={state.settings} onClose={onClose} />
+              <DownloadWindow inApp task={dlTask} settings={state.settings} onClose={onClose} />
             ) : (
               <div className={s.missing}>
                 <span>This download is no longer in your list.</span>

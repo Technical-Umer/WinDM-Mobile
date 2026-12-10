@@ -5,7 +5,6 @@
 //   saved from it, grouped as Pages, SVGs, Images, Videos and files. Files stay in their separate folders
 //   (owner: WinDM\Link Grabber, WinDM\SVG Grabber, WinDM\GIFs) and are only shown together here.
 // - "SVGs": the SVG page of a grab, with Back (the grab page keeps everything).
-// - GIFs & stickers at the bottom of the sidebar (gifs.tsx).
 // Fluent UI React v9 components; small icons Hugeicons.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Body1, Button, Caption1, Input, makeStyles, mergeClasses, Text, tokens, Tooltip } from "@fluentui/react-components";
@@ -16,12 +15,10 @@ import type { SvgGrab } from "./svggrabber";
 // The SVG editor (with SVGO, the biggest library) loads only when it's opened (phase 8: smaller start).
 const Editor = lazy(() => import("./svggrabber").then((m) => ({ default: m.Editor })));
 const SvgGrabberPage = lazy(() => import("./svggrabber").then((m) => ({ default: m.SvgGrabberPage })));
-import { GifsPage } from "./gifs";
 import { NameIcon } from "./fileicon";
 import { ExplorerMenu } from "./menu";
 import { MenuItem } from "./ui/Menu";
 import { Checkbox } from "./ui/Toggles";
-import { copiedFiles } from "./clipboard";
 import { I } from "./icons";
 import { Chips, usePageStyles } from "./page";
 import { SideGroup, SideItem, SideNav } from "./sidebar";
@@ -135,24 +132,15 @@ const useStyles = makeStyles({
 
 // ------------------------------------------------------------------ sidebar
 
-/** Sidebar (Figma 175019-6428): group "Grabber" with Grab a new page and GIFs & stickers (owner: at the top),
- * then group "Saved sites". */
+/** Sidebar (Figma 175019-6428): group "Grabber" with Grab a new page, then group "Saved sites". */
 export function SiteGrabberLists({ value, query, onSelect }: { value: string; query: string; onSelect: (v: string) => void }) {
   const sites = useSavedSites();
-  const [gifs, setGifs] = useState(0);
-  useEffect(() => {
-    const load = () => api.listGifs().then((l) => setGifs(l?.length ?? 0)).catch(() => {});
-    load();
-    const timer = setInterval(load, 10_000);
-    return () => clearInterval(timer);
-  }, []);
   const q = query.trim().toLowerCase();
   const shown = sites.filter((x) => !q || x.site.toLowerCase().includes(q));
   return (
     <SideNav label="Site grabber" value={value} onSelect={onSelect}>
       <SideGroup id="grabber" label="Grabber">
         <SideItem value="links" icon={<I.Add />} label="Grab a new page" />
-        <SideItem value="gifs" icon={<I.Gif />} label="GIFs & stickers" count={gifs || undefined} />
       </SideGroup>
       <SideGroup id="saved-sites" label="Saved sites">
         {shown.map((x) => (
@@ -304,7 +292,7 @@ const writeHidden = (paths: string[]) => {
   }
 };
 
-function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propMobile, isAndroid }: { site: string; query: string; onGrab: (url: string) => void; onSvgs: (g: SvgGrab) => void; onRemoved: () => void; isMobile?: boolean; isAndroid?: boolean }) {
+function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propMobile }: { site: string; query: string; onGrab: (url: string) => void; onSvgs: (g: SvgGrab) => void; onRemoved: () => void; isMobile?: boolean }) {
   const s = useStyles();
   const p = usePageStyles();
   const viewportMobile = useIsMobile();
@@ -520,16 +508,10 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
           <MenuItem icon={<I.Folder />} onClick={() => { api.openFolder(menu.file.path); setMenu(null); }}>
             Show in folder
           </MenuItem>
-          {isAndroid ? (
-            // Android: no file clipboard; the system share sheet sends the file to another app instead.
-            <MenuItem icon={<I.Copy />} onClick={() => { api.shareFiles([menu.file.path]).catch(() => {}); setMenu(null); }}>
-              Share
-            </MenuItem>
-          ) : (
-            <MenuItem icon={<I.Copy />} onClick={() => { api.copyFiles([menu.file.path]).then(() => copiedFiles(1)).catch(() => {}); setMenu(null); }}>
-              Copy
-            </MenuItem>
-          )}
+          {/* No file clipboard on Android: the system share sheet sends the file to another app instead. */}
+          <MenuItem icon={<I.Copy />} onClick={() => { api.shareFiles([menu.file.path]).catch(() => {}); setMenu(null); }}>
+            Share
+          </MenuItem>
         </ExplorerMenu>
       )}
     </>
@@ -576,7 +558,7 @@ export function SiteGrabber({
   const sites = useSavedSites();
   const [sitesOpen, setSitesOpen] = useState(false);
   const [grabAgain, setGrabAgain] = useState<{ url: string; nonce: number } | null>(null);
-  const isSavedSiteView = view !== "links" && view !== "svgs" && view !== "gifs";
+  const isSavedSiteView = view !== "links" && view !== "svgs";
   // The grab page stays mounted while the SVG page or a saved site is open, so Back finds everything as it was.
   const grabPage = (
     <div className={mergeClasses(s.page, isMobile && s.pageMobile, view !== "links" && s.hidden)}>
@@ -588,21 +570,14 @@ export function SiteGrabber({
     other = (
       <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
         <Suspense fallback={null}>
-          <SvgGrabberPage grab={svgGrab} titleSlot={titleSlot} isMobile={isMobile} isAndroid={state.platform === "android"} onBack={onBack} onClear={onClearSvgs} />
+          <SvgGrabberPage grab={svgGrab} titleSlot={titleSlot} isMobile={isMobile} onBack={onBack} onClear={onClearSvgs} />
         </Suspense>
-      </div>
-    );
-  else if (view === "gifs")
-    other = (
-      <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
-        <GifsPage tasks={state.tasks} downloadDir={state.settings.downloadDir} isMobile={isMobile} />
       </div>
     );
   else if (view !== "links")
     other = (
       <div className={mergeClasses(s.page, isMobile && s.pageMobile)}>
         <SavedSiteView
-          isAndroid={state.platform === "android"}
           site={view}
           query={query}
           isMobile={isMobile}
@@ -625,12 +600,6 @@ export function SiteGrabber({
           <V2Button className={s.subBtn} look={view === "svgs" ? "primary" : "secondary"} icon={<I.Code size={14} />} onClick={() => onOpenSite("svgs")}>
             SVGs
           </V2Button>
-          {/* GIFs & stickers come from the browser add-on's Save button: there's no add-on on Android. */}
-          {state.platform !== "android" && (
-            <V2Button className={s.subBtn} look={view === "gifs" ? "primary" : "secondary"} icon={<I.Gif size={14} />} onClick={() => onOpenSite("gifs")}>
-              GIFs
-            </V2Button>
-          )}
           <V2Button className={s.subBtn} look={isSavedSiteView ? "primary" : "secondary"} icon={<I.Site size={14} />} onClick={() => setSitesOpen(true)}>
             Saved sites ({sites.length})
           </V2Button>

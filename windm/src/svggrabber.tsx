@@ -379,7 +379,7 @@ const PREVIEW_BG: Record<Bg, React.CSSProperties> = {
   checker: { backgroundColor: "#FFFFFF", backgroundImage: "conic-gradient(#E6E6E6 25%, #FFFFFF 0 50%, #E6E6E6 0 75%, #FFFFFF 0)", backgroundSize: "16px 16px" },
 };
 
-export function SvgGrabberPage({ grab, titleSlot, isMobile: propMobile, isAndroid, onBack, onClear }: { grab: SvgGrab | null; titleSlot?: HTMLElement | null; isMobile?: boolean; isAndroid?: boolean; onBack?: () => void; onClear?: () => void }) {
+export function SvgGrabberPage({ grab, titleSlot, isMobile: propMobile, onBack, onClear }: { grab: SvgGrab | null; titleSlot?: HTMLElement | null; isMobile?: boolean; onBack?: () => void; onClear?: () => void }) {
   const s = useStyles();
   const g = useGalleryStyles();
   const viewportMobile = useIsMobile();
@@ -421,7 +421,7 @@ export function SvgGrabberPage({ grab, titleSlot, isMobile: propMobile, isAndroi
         <div className={g.empty}>
           <span className={g.emptyTitle}>No SVGs yet</span>
           <span className={g.emptyText}>
-            {isAndroid ? 'Grab a page and click "Grab SVGs".' : 'Grab a page and click "Grab SVGs", or in Edge or Chrome open the WinDM extension on any page and click "Grab SVGs".'}
+            {'Grab a page and click "Grab SVGs".'}
           </span>
         </div>
       </div>

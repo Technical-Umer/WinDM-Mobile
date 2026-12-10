@@ -67,11 +67,10 @@ const DAY_LOOK =
 const DAY_LOOK_MOBILE =
   "min-h-10 min-w-10 h-10 w-auto px-2.5 rounded-lg text-[13px] font-medium shadow-none border-(--windm-control-stroke2) data-[state=on]:border-(--windm-accent) data-[state=on]:bg-(--windm-accent) data-[state=on]:text-(--windm-accent-text) data-[state=on]:hover:bg-(--windm-accent)/90";
 
-const onDoneLabels: Record<Queue["onDone"], string> = {
+// A phone can't be put to sleep or shut down by an app: Do nothing or Close WinDM.
+const onDoneLabels: Record<"nothing" | "exit", string> = {
   nothing: "Do nothing",
   exit: "Close WinDM",
-  sleep: "Put the PC to sleep",
-  shutdown: "Shut down the PC",
 };
 
 // Monday-first short day names in the user's language (1 Jan 2024 was a Monday).
@@ -95,7 +94,6 @@ function statusOf(q: Queue, done: number, total: number) {
 
 export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { state: AppState; refresh: () => void; onClose: () => void; initialQueue?: string }) {
   const s = useStyles();
-  const isAndroid = state.platform === "android";
   const isMobile = useIsMobile(state.platform);
   const narrow = useNarrower(640);
   const compact = isMobile || narrow;
@@ -303,12 +301,11 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
             <Row title="When the queue finishes" desc={q.repeatEnabled ? "Not used while Repeat is on" : "You get 60 seconds to cancel"}>
               <Select
                 style={{ width: compact ? "100%" : 160, maxWidth: "100%" }}
-                value={onDoneLabels[isAndroid && (q.onDone === "sleep" || q.onDone === "shutdown") ? "nothing" : q.onDone]}
-                selectedOptions={[isAndroid && (q.onDone === "sleep" || q.onDone === "shutdown") ? "nothing" : q.onDone]}
+                value={onDoneLabels[q.onDone === "exit" ? "exit" : "nothing"]}
+                selectedOptions={[q.onDone === "exit" ? "exit" : "nothing"]}
                 onOptionSelect={(_, d) => save({ onDone: (d.optionValue as Queue["onDone"]) ?? "nothing" })}
               >
                 {Object.entries(onDoneLabels)
-                  .filter(([id]) => !isAndroid || (id !== "sleep" && id !== "shutdown"))
                   .map(([id, label]) => (
                     <Option key={id} value={id}>
                       {label}

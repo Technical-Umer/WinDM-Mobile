@@ -199,7 +199,7 @@ export function TorrentsPage({
 }) {
   const s = useStyles();
   const isMobile = useMobile(state.platform);
-  const openWindow = openWindowProp ?? ((id: string) => void api.openDownloadWindow(id).catch(() => {}));
+  const openWindow = openWindowProp ?? (() => {});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);

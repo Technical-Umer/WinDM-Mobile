@@ -362,24 +362,6 @@ const useGrabStyles = makeStyles({
   overlayImg: { display: "block", width: "100%" },
 });
 
-/** The grabbed page's picture: made with Edge without a window (nothing is saved). */
-function usePageShot(page: string | null) {
-  const [shot, setShot] = useState<{ page: string; src?: string; error?: string } | null>(null);
-  useEffect(() => {
-    if (!page) return setShot(null);
-    let live = true;
-    setShot({ page });
-    api
-      .pageShot(page)
-      .then((src) => live && setShot({ page, src }))
-      .catch((e) => live && setShot({ page, error: String(e) }));
-    return () => {
-      live = false;
-    };
-  }, [page]);
-  return shot;
-}
-
 export function GrabberPage({
   titleSlot,
   state,
@@ -402,7 +384,6 @@ export function GrabberPage({
   const s = useStyles();
   const g = useGrabStyles();
   const p = usePageStyles();
-  const isAndroid = state.platform === "android";
   const isMobile = useIsMobile(state.platform);
   const [url, setUrl] = useState("");
   const [page, setPage] = useState<string | null>(null);
@@ -417,8 +398,6 @@ export function GrabberPage({
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [directory, setDirectory] = useState("");
   const [preview, setPreview] = useState<number | null>(null);
-  const [bigPage, setBigPage] = useState(false);
-  const shot = usePageShot(isAndroid ? null : page);
 
   const show = (found: GrabbedLink[]) => {
     setLinks(found);
@@ -470,7 +449,7 @@ export function GrabberPage({
     }
   };
 
-  const savePage = async (fmt: "html" | "pdf" | "png") => {
+  const savePage = async (fmt: "html") => {
     if (!page) return;
     setBusy(fmt);
     setNote(null);
@@ -579,7 +558,7 @@ export function GrabberPage({
     { id: "site", title: "Site", width: 150, dim: true, cell: (l) => <span className={g.ell}>{hostOf(l.url)}</span> },
   ];
 
-  const saveBtn = (fmt: "png" | "pdf" | "html", label: string, icon: JSX.Element) => (
+  const saveBtn = (fmt: "html", label: string, icon: JSX.Element) => (
     <V2Button icon={busy === fmt ? <Spinner size="extra-tiny" /> : icon} disabled={!!busy} onClick={() => savePage(fmt)}>
       {label}
     </V2Button>
@@ -593,7 +572,6 @@ export function GrabberPage({
     setPicked(new Set());
     setNote(null);
     setText("");
-    setBigPage(false);
   };
   // Narrow window (owner, FEEDBACK #105): like the Downloader's link field, the page link field and Grab fold into a
   // globe icon; the icon opens them across the title bar; Enter, Esc or clicking away folds them again.
@@ -721,9 +699,7 @@ export function GrabberPage({
           </span>
           <span className={g.emptyTitle}>Grab files from a page</span>
           <span className={g.emptyText}>
-            {isAndroid
-              ? "Paste a page link and press Grab to list its files, save the page as HTML, or grab its SVGs."
-              : "Paste a page link and press Grab to list its files, save the page as a picture, PDF or HTML, or grab its SVGs."}
+            {"Paste a page link and press Grab to list its files, save the page as HTML, or grab its SVGs."}
           </span>
           <span className={g.emptyNote}>Pages that need a login aren't supported.</span>
         </div>
@@ -731,25 +707,12 @@ export function GrabberPage({
         <>
           <div className={isMobile ? g.mobileScroll : g.together}>
           <div className={mergeClasses(g.site, isMobile && g.siteMobile)}>
-            {/* No page picture on Android (it needs Edge): no box with a spinner that never ends either. */}
-            {!isAndroid && (
-              <div className={mergeClasses(g.shot, isMobile && g.shotMobile)}>
-                {shot?.src ? <img className={g.shotImg} src={shot.src} alt="" /> : shot?.error ? <I.Site size={28} /> : <Spinner size="tiny" />}
-                {shot?.src && (
-                  <button type="button" className={mergeClasses(g.full, isMobile && g.fullMobile)} aria-label="Open the page picture" title="Open the page picture" onClick={() => setBigPage(true)}>
-                    <I.Maximize size={14} />
-                  </button>
-                )}
-              </div>
-            )}
             <div className={g.siteInfo}>
               <span className={g.siteName}>{site.replace(/^www\./, "")}</span>
               <span className={mergeClasses(g.siteLine, isMobile && g.siteLineMobile)}>
                 {[page, busy === "grab" ? "finding files…" : `${links.length} ${links.length === 1 ? "file" : "files"} found${pages > 1 ? ` on ${pages} pages` : ""}`].join(" · ")}
               </span>
               <div className={mergeClasses(g.siteActions, isMobile && g.siteActionsMobile)}>
-                {!isAndroid && saveBtn("png", "Save as PNG", <I.Image size={14} />)}
-                {!isAndroid && saveBtn("pdf", "Save as PDF", <I.Pdf size={14} />)}
                 {saveBtn("html", "Save as HTML", <I.Html size={14} />)}
                 {/* Android too: without Edge the SVGs come from the page's HTML (site.rs grab_svgs). */}
                 <V2Button look="primary" icon={busy === "svgs" ? <Spinner size="extra-tiny" /> : <I.Code size={14} />} disabled={!!busy} onClick={grabSvgs}>
@@ -870,39 +833,6 @@ export function GrabberPage({
         </>
       )}
 
-      {bigPage && shot?.src && (
-        // Figma 175023-7143: page picture viewer, a centered dialog.
-        <DialogRoot open onOpenChange={(o) => !o && setBigPage(false)}>
-          <DialogShell className={mergeClasses(g.viewer, isMobile && g.viewerMobile, "sm:max-w-none")} aria-label="Page picture" showCloseButton={false}>
-            <div className={g.overlayHead}>
-              <span className={g.overlayTitle}>Page picture · {site.replace(/^www\./, "")}</span>
-              {!isMobile && <span className={g.siteLine}>Scroll to see the whole page</span>}
-              <Grow />
-              <V2Button look="icon" label="Close" icon={<I.Close size={16} />} onClick={() => setBigPage(false)} />
-            </div>
-            <div className={mergeClasses(g.overlayBody, isMobile && g.overlayBodyMobile)}>
-              <img className={g.overlayImg} src={shot.src} alt={`Picture of ${site}`} />
-            </div>
-            {/* Owner's decision 7 (2026-11-28, Figma 92:20704): the saves in the grey footer band like every dialog,
-                Close on the left; Save as HTML too (v1.8 test #72). */}
-            <div className={mergeClasses(g.viewerFoot, isMobile && g.viewerFootMobile)}>
-              <V2Button look="subtle" onClick={() => setBigPage(false)}>
-                Close
-              </V2Button>
-              <Grow />
-              <V2Button icon={<I.Html size={14} />} disabled={!!busy} onClick={() => savePage("html")}>
-                Save as HTML
-              </V2Button>
-              <V2Button icon={<I.Pdf size={14} />} disabled={!!busy} onClick={() => savePage("pdf")}>
-                Save as PDF
-              </V2Button>
-              <V2Button look="primary" icon={<I.Image size={14} />} disabled={!!busy} onClick={() => savePage("png")}>
-                Save as PNG
-              </V2Button>
-            </div>
-          </DialogShell>
-        </DialogRoot>
-      )}
       {preview !== null && shown[preview] && (
         <PreviewDialog
           items={shown.map((l) => ({ ...l, where: hostOf(l.url) }))}

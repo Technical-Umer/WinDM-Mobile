@@ -12,8 +12,7 @@ import { useIsMobile } from "../responsive";
 
 function useMobileToggle(): boolean {
   const isMobile = useIsMobile();
-  const isSmallWin = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
-  return isMobile && !isSmallWin;
+  return isMobile;
 }
 
 type Checked = boolean | "mixed";

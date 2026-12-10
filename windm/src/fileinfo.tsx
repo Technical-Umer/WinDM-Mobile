@@ -8,8 +8,7 @@ import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Radio, RadioGroup } from "./ui/Toggles";
 import { emit, listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, AppState, formatBytes, hostOf, mp3Size, typeFolder, isPlaylist, isSpotify, isUrl, linkKind, LinkInfo, normalizeUrl, Queue, Quality, Settings, statusLabel, Task, VideoInfo } from "./api";
+import { api, formatBytes, hostOf, typeFolder, isUrl, linkKind, LinkInfo, normalizeUrl, Queue, Quality, Settings, statusLabel, Task, VideoInfo } from "./api";
 import { I } from "./icons";
 import { NameIcon } from "./fileicon";
 import { pickFolder } from "./pages";
@@ -22,7 +21,6 @@ import { useExistsCheck } from "./exists";
 import { c } from "./theme";
 import { useIsMobile } from "./responsive";
 
-const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export interface PendingDownload {
   id: string;
@@ -94,118 +92,12 @@ function SaveTo({ directory, setDirectory, placeholder }: { directory: string; s
   );
 }
 
-export function FileInfoDialog({ pending, settings, onDone, queues, inApp, onClose }: { pending: PendingDownload; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; inApp?: boolean; onClose?: () => void }) {
-  const s = useStyles();
-  const [info, setInfo] = useState<LinkInfo | null>(null);
-  const [fileName, setFileName] = useState(pending.fileName ?? "");
-  const [nameEdited, setNameEdited] = useState(false);
-  const [directory, setDirectory] = useState(pending.folder ?? "");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .analyzeUrl(pending.url, pending.id, pending.fileName ?? undefined)
-      .then((i) => {
-        if (!alive) return;
-        // The browser's own name and size win over what the link alone says (owner §20).
-        setInfo({ ...i, size: pending.size ?? i.size });
-        setFileName((n) => n || i.fileName);
-      })
-      .catch(() => alive && setInfo({ url: pending.url, fileName: pending.fileName ?? "", size: pending.size ?? null, resumable: false, category: "other" }));
-    return () => {
-      alive = false;
-    };
-  }, [pending.id]);
-
-  const exists = useExistsCheck(settings);
-  const finish = async (mode: "start" | "later" | "cancel", queue?: string) => {
-    setBusy(true);
-    try {
-      // File already exists (pop-ups plan part 4): asked here when you press Start download / Download later.
-      const choice = mode === "cancel" ? "rename" : await exists.check({ url: pending.url, fileName: fileName.trim() || pending.fileName || undefined, directory: directory || pending.folder || undefined, except: pending.taskId ?? undefined });
-      if (choice === null) return setBusy(false); // Cancel: back to the window
-      if (choice === "skip") mode = "cancel";
-      if (mode === "cancel") {
-        await applyPreSpeed(pending.id, []);
-        if (pending.taskId) await api.answerPrestarted(pending.taskId, "cancel");
-        await api.confirmDownload(pending.id, null, false);
-        onDone(null);
-        onClose?.();
-        return;
-      }
-      const start = mode === "start";
-      const name = nameEdited ? fileName.trim() || undefined : undefined;
-      const dir = directory && directory !== pending.folder ? directory : undefined;
-      // Overwrite: the early start (already saving under a free name) is thrown away; a new one takes the old name.
-      if (choice === "overwrite" && pending.taskId) await api.answerPrestarted(pending.taskId, "cancel");
-      const task =
-        pending.taskId && choice !== "overwrite"
-          ? await api.answerPrestarted(pending.taskId, mode, { fileName: name, directory: dir, queue: start ? undefined : queue })
-          : await api.addTask({ url: pending.url, fileName: fileName.trim() || undefined, directory: directory || pending.folder || undefined, start, queue: start ? undefined : queue, confirmId: pending.id, overwrite: choice === "overwrite" });
-      await applyPreSpeed(pending.id, [task.id]);
-      await api.confirmDownload(pending.id, task.id, start);
-      onDone(start ? task : null);
-    } catch {
-      setBusy(false);
-    }
-  };
-
-  const name = fileName || info?.fileName || "";
-  const category = info?.category ?? "other";
-  const host = hostOf(pending.url);
-  if (exists.view) return exists.view;
-  return (
-    <WindowBody role={inApp ? "group" : "dialog"} aria-label="Download file">
-      <div className={s.head}>
-        <NameIcon name={name} category={category} size={32} />
-        <div className={s.headText} style={{ gap: 0 }}>
-          <span className={s.name} title={name}>
-            {name || "…"}
-          </span>
-          <span className={s.line} style={{ color: c.text3 }} title={pending.url}>
-            {!info ? (
-              <Spinner size="extra-tiny" label="Reading the file size…" labelPosition="after" style={{ justifyContent: "flex-start" }} />
-            ) : (
-              [typeLabels[category] ?? "File", info.size ? formatBytes(info.size) : "size unknown", info.resumable ? "can resume" : null, host ? `from ${host}` : null].filter(Boolean).join(" · ")
-            )}
-          </span>
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <FormRow label="File name">
-          <Field
-            className={s.grow}
-            value={fileName}
-            onChange={(_, d) => {
-              setFileName(d.value);
-              setNameEdited(true);
-            }}
-          />
-        </FormRow>
-        <SaveTo directory={directory} setDirectory={setDirectory} placeholder={typeFolder(settings.downloadDir, category)} />
-      </div>
-      <StartFooter
-        id={pending.id}
-        url={pending.url}
-        queues={queues}
-        busy={busy}
-        inApp={inApp}
-        appLimitKbps={settings.speedLimitKbps}
-        onCancel={() => finish("cancel")}
-        onLater={(q) => finish("later", q)}
-        onStart={() => finish("start")}
-      />
-    </WindowBody>
-  );
-}
-
+/** Download video: the picked video with its quality picker (Video / Audio only), then the download window opens. */
 const size = (q: { size: number | null; approx?: boolean }) => (q.size ? `${q.approx ? "about " : ""}${formatBytes(q.size)}` : "");
 
-/** Download video: the picked video with its quality picker (Video / Audio only), then the download window opens. */
-export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, tasks, onSettled, inApp, onClose, isAndroid }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tools?: AppState["tools"]; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void; isAndroid?: boolean }) {
+export function VideoConfirmDialog({ pending, settings, onDone, queues, tasks, onSettled, inApp, onClose }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void }) {
   const s = useStyles();
-  const mobile = useIsMobile() && !isSmallWin();
+  const mobile = useIsMobile();
   const [directory, setDirectory] = useState(pending.folder ?? "");
   const [busy, setBusy] = useState(false);
   const streams = !!pending.streams?.length; // Instagram: the browser's own tracks, no choice
@@ -241,10 +133,9 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
   }, [pending.url]);
 
   const videos = (info?.qualities ?? []).filter((q) => q.id !== "best" && q.id !== "audio");
-  // Audio from this window is saved in Settings › Music format (MP3 by default). An MP3's size comes from the length,
-  // not the source stream (Edge test 2026-11-29); M4A / Opus keep about the stream's size.
-  const musicFormat = (settings.musicFormat ?? "mp3").toUpperCase();
-  const audios: Quality[] = (info?.audios ?? []).map((a) => ({ ...a, size: musicFormat === "MP3" ? mp3Size(info?.duration) ?? a.size : a.size }));
+  // Audio only is the video's own M4A sound, kept as it is.
+  const musicFormat = "M4A";
+  const audios: Quality[] = info?.audios ?? [];
   const rows: Quality[] = tab === "video" ? videos : audios;
   // "best" picked on the page = the top row.
   const pickedRow = chosen === "best" ? videos[0]?.id ?? "best" : chosen;
@@ -268,11 +159,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
       if (choice === null) return setBusy(false);
       if (choice === "skip") return cancel();
       const named = target ? { name: choice === "overwrite" ? target.base : target.existing ? target.renamed : target.base, overwrite: choice === "overwrite" } : {};
-      if (pending.taskId && unchanged(chosen) && !newFolder && choice !== "overwrite") {
-        task = await api.answerPrestarted(pending.taskId, later ? "later" : "start", { queue: later ? queue : undefined });
-      } else {
-        // Another quality or folder: the early start is thrown away and the new one starts now.
-        if (pending.taskId) await api.answerPrestarted(pending.taskId, "cancel");
+      {
         task = await api.addMedia({
           kind: "video",
           url: pending.url,
@@ -295,7 +182,6 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
   const cancel = async () => {
     setBusy(true);
     await applyPreSpeed(pending.id, []);
-    if (pending.taskId) await api.answerPrestarted(pending.taskId, "cancel").catch(() => {});
     onDone(null);
     onClose?.();
   };
@@ -325,7 +211,6 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tools, t
           )}
         </div>
       </div>
-      {!isAndroid && <ToolsNote tools={tools} />}
       {!pending.taskId && tasks?.some((t) => t.url === pending.url) && (
         <Note tone="warning">This video is already in your list. Downloading it again saves a second copy.</Note>
       )}
@@ -392,11 +277,6 @@ export interface PendingAdd {
   url: string;
 }
 
-/** A video link opens its own window (Download video / playlist / audio); this one closes (owner, 2026-11-28). */
-function openVideoWindow(url: string) {
-  return isSpotify(url) ? api.openSpotifyWindow(url) : isPlaylist(url) ? api.openPlaylistWindow(url) : api.openVideoWindow(url);
-}
-
 /** Add download (Figma pop-ups frame 25:12339 / 100:20809): a file link pasted in WinDM or + Add, in the same small
  *  window as a browser download (owner, 2026-11-28, pop-ups plan part 1). The heading appears once the link is read. */
 export function AddWindow({
@@ -433,16 +313,9 @@ export function AddWindow({
     if (!u) return;
     // A video page typed here: its own window opens instead (owner's pick, 2026-11-28).
     if (linkKind(u) === "video") {
-      if (onOpenVideo) {
-        onOpenVideo(u);
-        return;
-      }
-      if (inApp) {
-        onClose?.();
-        return;
-      }
-      await openVideoWindow(u).catch(() => {});
-      return onClose ? onClose() : getCurrentWindow().destroy();
+      if (onOpenVideo) onOpenVideo(u);
+      else onClose?.();
+      return;
     }
     if (linkKind(u) !== "file") return;
     setChecking(true);
@@ -583,57 +456,5 @@ export function AddWindow({
         onStart={() => submit(true)}
       />
     </WindowBody>
-  );
-}
-
-/** The tool being fetched right now ("tools-progress" from the engine, whichever window started it): its progress,
- * "done" once every tool is in, or null (none being fetched, or the fetch failed). */
-function useToolsProgress() {
-  const [p, setP] = useState<{ name: string; done: number; total: number | null } | "done" | null>(null);
-  useEffect(() => {
-    const un = listen<[string, number, number | null]>("tools-progress", (e) => {
-      const [name, done, total] = e.payload;
-      setP(name === "" ? "done" : name === "failed" ? null : { name, done, total });
-    });
-    return () => void un.then((f) => f(), () => {});
-  }, []);
-  return p;
-}
-
-const TOOL_NAMES: Record<string, string> = { "yt-dlp": "yt-dlp", ffmpeg: "FFmpeg", deno: "Deno" };
-
-/** yt-dlp / FFmpeg not there yet (Figma 100:20856): say so and offer to get them now. */
-function ToolsNote({ tools }: { tools?: AppState["tools"] }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const progress = useToolsProgress();
-  if (!tools || (tools.ytDlp && tools.ffmpeg) || progress === "done") return null;
-  const getting =
-    progress &&
-    `Getting ${TOOL_NAMES[progress.name] ?? progress.name} (first time only): ${formatBytes(progress.done)}${progress.total ? ` of ${formatBytes(progress.total)}` : ""}`;
-  return (
-    <Note
-      tone="info"
-      action={
-        <Button
-          disabled={busy}
-          icon={busy ? <Spinner size="extra-tiny" /> : <I.Download size={16} />}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await api.installTools(false);
-              location.reload();
-            } catch (e) {
-              setErr(String(e));
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? "Getting tools…" : "Get them now"}
-        </Button>
-      }
-    >
-      {err || getting || "The first time you download a video, WinDM gets yt-dlp (about 23 MB) and FFmpeg (about 200 MB) from their official GitHub pages."}
-    </Note>
   );
 }

@@ -3,7 +3,6 @@ import { openOrSay } from "./opener";
 import { QueueConfirm } from "./queuemove";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   Button,
@@ -22,7 +21,7 @@ import {
 } from "@fluentui/react-components";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
-import { androidVideoLink, api, AppState, ON_ANDROID, formatBytes, hostOf, listenMainTasks, isPlaylist, isSpotify, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedGif, SavedSite, Settings, Task, type AppUpdateState } from "./api";
+import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedSite, Settings, Task } from "./api";
 import { accentVars, applyRootTheme, applyText, buildTheme, captionCloseHover, Mode as ThemeMode, resolveTheme, themeVars, winui } from "./theme";
 import { SettingsPopup as SettingsPopupInner } from "./settings";
 // Settings shows no download progress: it renders again only when its own props change (launch review M6).
@@ -44,9 +43,9 @@ import { revealRow, SearchBox, type SearchGroup } from "./search";
 import { DownloaderHome } from "./downloader";
 import { Brand, Section, Sidebar, SidebarButton, SoundButton } from "./sidebar";
 import { BottomNav } from "./BottomNav";
-import { FolderPickerHost, setFolderPickerAndroid } from "./FolderPicker";
+import { FolderPickerHost } from "./FolderPicker";
 import { MobileWindowHost, type MobileModal } from "./MobileWindowHost";
-import { useIsMobile, useKeyboardOpen, useUseInAppWindows } from "./responsive";
+import { useIsMobile, useKeyboardOpen } from "./responsive";
 import { cue, startSound } from "./sound";
 import { useTitleButtons } from "./titlebar";
 import { keysOf, pressed, useShortcuts } from "./shortcuts";
@@ -206,13 +205,6 @@ export function App() {
   const [state, setState] = useState<AppState | null>(null);
   const isMobile = useIsMobile(state?.platform);
   const keyboardOpen = useKeyboardOpen();
-  const useInAppWindows = useUseInAppWindows(state?.platform);
-  const useInAppWindowsRef = useRef(useInAppWindows);
-  useInAppWindowsRef.current = useInAppWindows;
-
-  useEffect(() => {
-    setFolderPickerAndroid(state?.platform === "android");
-  }, [state?.platform]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -344,15 +336,12 @@ export function App() {
   const [query, setQuery] = useState("");
   const [shownCount, setShownCount] = useState<number | null>(null);
   const [savedSites, setSavedSites] = useState<SavedSite[]>([]);
-  const [savedGifs, setSavedGifs] = useState<SavedGif[]>([]);
   const searching = query.trim() !== "";
   useEffect(() => {
     if (!searching) return;
     api.savedSites().then(setSavedSites).catch(() => {});
-    api.listGifs().then(setSavedGifs).catch(() => {});
   }, [searching]);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
-  const [maximized, setMaximized] = useState(false);
   const [clip, setClip] = useState<string | null>(null);
   const [seenClips, setSeenClips] = useState<string[]>(() => {
     try {
@@ -372,48 +361,26 @@ export function App() {
       return next;
     });
   const [prefill, setPrefill] = useState<Prefill | null>(null);
-  // Every way in opens a small window of its own, like the browser's (owner, 2026-11-28, pop-ups plan part 1):
-  // a file link → Add download, a playlist → Download playlist, a Spotify link → Download audio, a video → Download video.
-  const openAdd = (u: string) => {
-    if (useInAppWindowsRef.current) {
-      setMobileModal({ kind: "add", url: u });
-      return;
-    }
-    api.openAddWindow(u).catch((e) => notify.error("Couldn't open the Add download window", String(e)));
-  };
+  // Every way in opens its window over the page (owner, 2026-11-28, pop-ups plan part 1): a file link → Add download,
+  // a YouTube video → Download video.
+  const openAdd = (u: string) => setMobileModal({ kind: "add", url: u });
   const openVideo = (raw: string) => {
-    let u = raw;
-    // Android reads YouTube videos and Shorts only (no yt-dlp): say so at once instead of a window that fails.
-    if (ON_ANDROID) {
-      const a = androidVideoLink(raw);
-      if (!a.ok) {
-        notify.error("Not supported on Android yet", "WinDM on Android downloads YouTube videos and Shorts, and direct file links. Videos from other sites, playlists and Spotify links need WinDM on a PC.");
-        return;
-      }
-      u = a.url;
-    }
-    if (useInAppWindowsRef.current) {
-      setMobileModal(isSpotify(u) ? { kind: "spotify", url: u } : isPlaylist(u) ? { kind: "playlist", url: u } : { kind: "video", url: u });
+    // WinDM reads YouTube videos and Shorts itself: say so at once for other sites instead of a window that fails.
+    const a = androidVideoLink(raw);
+    if (!a.ok) {
+      notify.error("Not supported yet", "WinDM downloads YouTube videos and Shorts, and direct file links. Videos from other sites, playlists and Spotify links aren't supported yet.");
       return;
     }
-    (isSpotify(u) ? api.openSpotifyWindow(u) : isPlaylist(u) ? api.openPlaylistWindow(u) : api.openVideoWindow(u)).catch((e) => notify.error("Couldn't open the download window", String(e)));
+    setMobileModal({ kind: "video", url: a.url });
   };
   const [pending, setPending] = useState<{ title: string; action: string; until: number } | null>(null);
-  // The download window is a window of its own (owner, v1.4).
+  // A download's window (owner, v1.4), over the page.
   const setWindowId = (id: string | null) => {
-    if (!id) return;
-    if (useInAppWindowsRef.current) {
-      setMobileModal({ kind: "dl", taskId: id });
-      return;
-    }
-    api.openDownloadWindow(id).catch(() => {});
+    if (id) setMobileModal({ kind: "dl", taskId: id });
   };
   const [handed, setHanded] = useState<HandedLinks | null>(null);
   const [grabAuto, setGrabAuto] = useState<{ url: string; nonce: number } | null>(null);
   const [svgGrab, setSvgGrab] = useState<SvgGrab | null>(null);
-  useEffect(() => {
-    api.lastSvgs().then((g) => g && setSvgGrab(g)).catch(() => {});
-  }, []);
   // Browser downloads waiting in the "Download file" window, oldest first.
   const [now, setNow] = useState(Date.now());
   // Torrent speed history for the Speed graph lives in its own store (speedstore.ts): only the graph re-renders each
@@ -449,19 +416,11 @@ export function App() {
         setPopup(null);
         setPage("svgs");
       }),
-      // The extension pop-up (phase 8): Settings › Browser, and Grab page in the Site grabber.
-      // The browser add-on changed a setting it shares with WinDM (Settings › Browser): take it, so the next save
-      // from this window doesn't put the old value back.
+      // The engine changed a setting (e.g. a copied link was ignored for good): take it, so the next save doesn't put
+      // the old value back.
       safeListen<Settings>("settings-changed", (e) => setState((old) => (old ? { ...old, settings: e.payload } : old))),
-      // Automatic app updates (owner, 2026-11-30): "Update ready · Restart now" (closing it = Later: it installs when
-      // WinDM quits); with Update automatically off, only "a new version is available".
-      safeListen<AppUpdateState>("app-update", (e) => {
-        const u = e.payload;
-        if (u.state === "ready")
-          ask({ id: "app-update", title: `Update ready · WinDM ${u.version}`, description: "It installs when you quit WinDM, or now:", action: { label: "Restart now", onClick: () => void api.appUpdateInstall() }, timeout: 30000, onClose: () => {} });
-        else if (u.state === "available") notify.info(`WinDM ${u.version} is available`, "A new version is out.", { label: "Download", onClick: () => void api.appUpdateDownload() });
-        else if (u.state === "waiting") notify.info(`WinDM ${u.version} installs when the downloads finish`, "WinDM restarts by itself then.");
-      }),
+      // A prompt the engine raises (a site asks to sign in, the download limit is reached), shown over the page.
+      safeListen<{ kind: "login" | "limit"; id: string }>("open-window", (e) => setMobileModal({ kind: e.payload.kind, id: e.payload.id, nonce: Date.now() })),
       safeListen<string>("open-settings", (e) => {
         setSettingsPage(e.payload);
         setPopup("settings");
@@ -476,7 +435,7 @@ export function App() {
         setPopup(null);
         setPage("grabber");
       }),
-      // Started from a magnet link or .torrent file (Windows "Open with" / protocol handler).
+      // Started from a magnet link or .torrent file (Share › WinDM, or opened with WinDM).
       safeListen<string>("open-torrent", (e) => openTorrent(e.payload)),
       // Add download (its own window) started a download with the download window turned off.
       safeListen<string>("windm-added", (e) => notify.success("Added to Downloads", e.payload)),
@@ -490,32 +449,14 @@ export function App() {
         refresh().catch(() => {});
       }),
     ];
-    // Drop .torrent files on the window to add them.
-    const unDrop = Promise.resolve()
-      .then(() =>
-        getCurrentWebview().onDragDropEvent((e) => {
-          if (e.payload.type !== "drop") return;
-          const file = e.payload.paths.find((p) => p.toLowerCase().endsWith(".torrent"));
-          if (file) openTorrent(file);
-        }),
-      )
-      .catch(() => () => {});
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onMq = () => setSystemDark(mq.matches);
     mq.addEventListener("change", onMq);
-    const unResize = Promise.resolve()
-      .then(() => {
-        const win = getCurrentWindow();
-        return win.onResized(() => win.isMaximized().then(setMaximized).catch(() => {}));
-      })
-      .catch(() => () => {});
     const unTasks = listenMainTasks(setState, () => refresh().catch(() => {}));
     return () => {
       unTasks();
       subs.forEach((p) => p.catch(() => () => {}).then((f) => f()));
       mq.removeEventListener("change", onMq);
-      unResize.catch(() => () => {}).then((f) => f());
-      unDrop.catch(() => () => {}).then((f) => f());
     };
   }, [refresh]);
 
@@ -524,7 +465,7 @@ export function App() {
   const settingsState = useMemo(
     () => (state ? { ...state, tasks: [] } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state?.settings, state?.tools, state?.accent, state?.platform, state?.queues],
+    [state?.settings, state?.platform, state?.queues],
   );
   const closeSettings = useCallback(() => {
     setPopup(null);
@@ -535,12 +476,11 @@ export function App() {
     api.setSettings(st);
   }, []);
   // Built-in themes or the owner's Custom one (Appearance page): one rule for every window (theme.ts resolveTheme).
-  const resolved = resolveTheme(settings, systemDark, state?.accent ?? null);
+  const resolved = resolveTheme(settings, systemDark, null);
   const themeMode: ThemeMode = resolved.mode;
   const customKey = JSON.stringify(resolved.custom?.palette ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const theme = useMemo(() => buildTheme(themeMode, resolved.palette), [themeMode, state?.accent, customKey]);
-  const isWindows = state?.platform === "windows";
+  const theme = useMemo(() => buildTheme(themeMode, resolved.palette), [themeMode, customKey]);
 
   useEffect(() => {
     if (!settings) return;
@@ -753,18 +693,15 @@ export function App() {
     notify.info("Started again", again.length === 1 ? again[0].fileName : `${again.length} downloads`, { label: "Show", onClick: show });
   }, [state?.tasks, go]);
 
-  // Mica shows through a transparent page on Windows 11; elsewhere use WinUI's solid base color.
-  // Solid (default) and Light: WinUI's solid base, like the Figma frames. Only "Frosted" (stored as glass) lets Mica show
-  // (a light theme over dark Mica was unreadable when Windows itself is dark).
-  const background = isWindows && settings?.theme === "glass" ? "transparent" : w.base;
+  // The theme's solid base color (there's no see-through window on a phone).
+  const background = w.base;
   // Dialogs dim the page without a blur in the see-through theme (tailwind.css, "data-see-through").
   useEffect(() => {
     document.documentElement.toggleAttribute("data-see-through", background === "transparent");
   }, [background]);
-  const win = getCurrentWindow();
   const canBack = navStack.i > 0;
   const canForward = navStack.i < navStack.list.length - 1;
-  const siteTitle = nav.site === "links" ? "Site grabber" : nav.site === "svgs" ? "SVGs" : nav.site === "gifs" ? "GIFs & stickers" : nav.site;
+  const siteTitle = nav.site === "links" ? "Site grabber" : nav.site === "svgs" ? "SVGs" : nav.site;
   const title = showErrors ? "Error log" : nav.section === "downloader" ? "Downloader" : nav.section === "torrents" ? "Torrents" : siteTitle;
   const closeSide = () => setPeek(false);
   const errorCount = errors.filter((x) => !x.solvedIn).length;
@@ -793,7 +730,6 @@ export function App() {
         // Torrents get the Torrents page's own row icon (owner, v1.9.5 test #5).
         { id: "torrents", label: "Torrents", items: tasks.filter((t) => t.kind === "torrent" && has(t.fileName)).map((t) => ({ ...taskItem(t), icon: <I.Magnet size={16} /> })) },
         { id: "sites", label: "Saved sites", items: savedSites.filter((x) => has(x.site)).map((x) => ({ key: x.site, name: x.site, sub: `${x.count} ${x.count === 1 ? "file" : "files"}`, icon: <I.Site size={16} /> })) },
-        { id: "gifs", label: "GIFs & stickers", items: savedGifs.filter((g) => has(g.name)).map((g) => ({ key: g.path, name: g.name, sub: g.site, icon: <I.Gif size={16} /> })) },
       ];
   // The page you're on comes first.
   const here = nav.section === "downloader" ? "downloads" : nav.section === "torrents" ? "torrents" : "sites";
@@ -808,8 +744,8 @@ export function App() {
       setTFilter("all");
       revealRow(key);
     } else {
-      setQuery(""); // the site / GIF pages filter by their own files
-      go({ section: "site", site: group === "sites" ? key : "gifs" });
+      setQuery(""); // the site page filters by its own files
+      go({ section: "site", site: key });
     }
     closeSide();
   };
@@ -1202,19 +1138,6 @@ export function App() {
                 <LiveSpeedPanel compact={tiny} platform={state?.platform} limitKbps={settings ? (settings.altEnabled ? settings.altDownKbps : settings.speedLimitKbps) : 0} />
               </div>
             )}
-            {!isMobile && state?.platform !== "android" && (
-            <div className={s.caption}>
-              <button className={s.captionBtn} aria-label="Minimize" onClick={() => win.minimize()}>
-                <I.WinMinimize />
-              </button>
-              <button className={s.captionBtn} aria-label={maximized ? "Restore" : "Maximize"} onClick={() => win.toggleMaximize()}>
-                {maximized ? <I.WinRestore /> : <I.WinMaximize />}
-              </button>
-              <button className={mergeClasses(s.captionBtn, s.close)} aria-label="Close" onClick={() => win.close()}>
-                <I.WinClose />
-              </button>
-            </div>
-            )}
           </div>
           )}
           <main className={mergeClasses(s.main, isMobile && s.mainMobile, showErrors && s.mainPlain)}>
@@ -1222,7 +1145,7 @@ export function App() {
               <MessageBar intent="warning">
                 <MessageBarBody>
                   <MessageBarTitle>{pending.title}</MessageBarTitle>
-                  {({ exit: "WinDM closes", sleep: "The PC goes to sleep", shutdown: "The PC shuts down" } as Record<string, string>)[pending.action] ?? ""} in{" "}
+                  {pending.action === "exit" ? "WinDM closes" : ""} in{" "}
                   {Math.max(0, Math.ceil((pending.until - now) / 1000))} s
                 </MessageBarBody>
                 <MessageBarActions>

@@ -131,36 +131,6 @@ export interface Song {
   duration: number;
 }
 
-export interface SpotifyInfo {
-  kind: "track" | "album" | "playlist";
-  name: string;
-  subtitle: string;
-  album: string | null;
-  trackNumber: number | null;
-  cover: string | null;
-  songs: Song[];
-  /** Spotify showed only the first 100 songs. */
-  limited: boolean;
-}
-
-export interface SongMatch {
-  url: string;
-  title: string;
-  duration: number | null;
-  /** Within 3 seconds of Spotify's length. */
-  same: boolean;
-  size: number | null;
-}
-
-export const isSpotify = (url: string) => /^https?:\/\/open\.spotify\.com\/(intl-[a-z-]+\/)?(embed\/)?(track|album|playlist)\//i.test(url.trim());
-
-export interface PlaylistInfo {
-  title: string;
-  entries: PlaylistEntry[];
-  thumbnail: string | null;
-  site: string | null;
-}
-
 /** A file download's connections (from its resume checkpoint), for the download window. */
 /** A file already in the folder under the new download's name, and the "name (1)" a rename would use. */
 export interface Existing {
@@ -242,7 +212,6 @@ export interface Settings {
   proxyMode: "system" | "none" | "custom";
   proxyUrl: string;
   extractArchives: boolean;
-  confirmBrowserDownloads: boolean;
   /** When a new file's name is already in its folder (pop-ups plan part 4). */
   onFileExists: "ask" | "rename" | "overwrite" | "skip";
   torrentQueueing: boolean;
@@ -253,33 +222,19 @@ export interface Settings {
   seedMinutes: number;
   seedAction: "stop" | "remove";
   seedAfter: "stop" | "seed";
-  youtubeCookiesOnBlock: boolean;
   /** Appearance › Font ("" = Segoe UI) and Size (100 / 112 / 125 %). */
   fontFamily: string;
   uiSize: number;
-  /** Windows notifications while WinDM isn't on screen, and which events send one. */
+  /** Notifications while WinDM isn't on screen, and which events send one. */
   notifyWindows: boolean;
   notifyFinished: boolean;
   notifyFailed: boolean;
   notifyTorrent: boolean;
   notifyQueue: boolean;
-  notifyNeedsYou: boolean;
-  /** General › Start with Windows (hidden in the tray) and what the close button does. */
-  startWithWindows: boolean;
-  closeAction: "tray" | "exit";
-  /** Downloads: seconds without data before trying again, keep the PC awake, when all finish, remove from the list. */
+  /** Downloads: seconds without data before trying again, when all finish, remove from the list. */
   serverWaitSecs: number;
-  keepAwake: boolean;
   allDoneAction: "nothing" | "sleep" | "shutdown" | "exit";
   removeFinished: "never" | "now" | "day" | "week";
-  /** Video & music › Music. */
-  musicFormat: "mp3" | "m4a" | "opus";
-  playlistFolder: boolean;
-  coverTags: boolean;
-  /** Browser (kept in WinDM, copied by the add-on): send browser downloads here, video button, sites to skip. */
-  browserTakeover: boolean;
-  videoButton: boolean;
-  skipSites: string[];
   /** General › Copied links to ignore (Round H). */
   clipboardIgnore?: string[];
   /** Advanced › Browser name WinDM uses: windm, edge, chrome, firefox or custom (Round H). */
@@ -289,10 +244,7 @@ export interface Settings {
   rpcEnabled?: boolean;
   rpcPort?: number;
   rpcSecret?: string;
-  /** Browser › Only these file types (empty = all) and Smallest file to take (KB, 0 = any), synced to the add-on. */
-  browserTypes: string[];
-  browserMinKb: number;
-  /** Torrents › UPnP (after a restart); Video tools › Update automatically; the last day yt-dlp updated. */
+  /** Torrents › UPnP (after a restart). */
   upnp: boolean;
   /** Torrents › Connection (all after a restart): Fixed port + its number, uTP, DHT, Local peers, Connections per torrent. */
   torrentFixedPort: boolean;
@@ -301,31 +253,11 @@ export interface Settings {
   torrentDht: boolean;
   torrentLsd: boolean;
   torrentPeerLimit: number;
-  toolsAutoUpdate: boolean;
-  /** About › Update automatically (default on): new WinDM versions download in the background. */
-  appAutoUpdate: boolean;
-  ytdlpUpdated: string;
-}
-
-export interface ToolsStatus {
-  ytDlp: boolean;
-  ffmpeg: boolean;
-  deno: boolean;
-  folder: string;
-}
-
-/** Settings › Video tools › Check tools: one tool's version, or why it doesn't start. */
-export interface ToolCheck {
-  tool: "yt-dlp" | "ffmpeg" | "deno";
-  version: string | null;
-  error: string | null;
 }
 
 export interface AppState {
   tasks: Task[];
   settings: Settings;
-  accent: string[] | null;
-  tools: ToolsStatus;
   queues: Queue[];
   platform: string;
 }
@@ -386,37 +318,22 @@ export const api = {
     queue?: string;
     extras?: VideoExtras;
   }) => invoke<Task>("add_media", a),
-  analyzePlaylist: (url: string) => invoke<PlaylistInfo>("analyze_playlist", { url }),
-  /** Spotify (phase 4): the song / list, and the same song on YouTube Music. */
-  spotifyRead: (url: string) => invoke<SpotifyInfo>("spotify_read", { url }),
-  spotifyFind: (artists: string, title: string, duration: number) => invoke<SongMatch | null>("spotify_find", { artists, title, duration }),
-  openSpotifyWindow: (url: string) => invoke("open_spotify_window", { url }),
-  /** The Download video window (quality picker) for a pasted video link (FEEDBACK #32). */
-  openVideoWindow: (url: string) => invoke("open_video_window", { url }),
-  /** Add download (a file link pasted in WinDM or + Add): the same small window as a browser download. */
-  openAddWindow: (url: string) => invoke("open_add_window", { url }),
   /** The file a new download would replace (File already exists), or null when the name is free. */
   /** `except`: the download this window already started in the background (its own file doesn't count). */
   fileExists: (url: string, fileName?: string, directory?: string, except?: string) => invoke<Existing | null>("file_exists", { url, fileName, directory, except }),
-  answerExists: (id: string, choice: string) => invoke("answer_exists", { id, choice }),
   videoTarget: (url: string, quality: string, directory?: string, extras?: VideoExtras, except?: string) => invoke<VideoTarget | null>("video_target", { url, quality, directory, extras, except }),
   /** Opens a web link in the default browser (only http / https). */
   openInBrowser: (url: string) => invoke("open_in_browser", { url }),
-  /** The Download playlist window (phase 4). */
-  openPlaylistWindow: (url: string) => invoke("open_playlist_window", { url }),
   speedStats: () => invoke<SpeedStats>("speed_stats"),
-  lastSvgs: () => invoke<{ page: string; title: string; items: { name: string; svg: string; source: string }[]; at: number } | null>("last_svgs"),
   listFolderGrabs: (kind: "Link Grabber" | "SVG Grabber" | "GIFs") => invoke<FolderGrab[]>("list_folder_grabs", { kind }),
   listGrabFiles: (kind: "Link Grabber" | "SVG Grabber" | "GIFs", site: string) => invoke<{ path: string; name: string; size: number; at: number }[]>("list_grab_files", { kind, site }),
   openPath: (path: string) => invoke("open_folder", { path, reveal: false }),
   renameTask: (id: string, name: string) => invoke("rename_task", { id, name }),
   windowPayload: (id: string) => invoke<unknown>("window_payload", { id }),
-  openDownloadWindow: (id: string) => invoke("open_download_window", { id }),
   listSvgGrabs: () => invoke<SvgGrabRow[]>("list_svg_grabs"),
   getSvgGrab: (id: string) => invoke<{ page: string; title: string; items: { name: string; svg: string; source: string }[]; at: number }>("get_svg_grab", { id }),
   deleteSvgGrab: (id: string) => invoke("delete_svg_grab", { id }),
   savePage: (url: string, format: "html" | "pdf" | "png") => invoke<string>("save_page", { url, format }),
-  copyFiles: (paths: string[]) => invoke("copy_files", { paths }),
   copyFilesTo: (paths: string[], dir: string) => invoke<number>("copy_files_to", { paths, dir }),
   /** `onExists`: what to do with a name already in the folder ("rename" = "name (1)", the default). */
   saveFiles: (kind: "SVG Grabber" | "Link Grabber" | "GIFs" | "GIFs & Stickers", site: string, files: { name: string; data: string; base64: boolean }[], onExists?: "rename" | "overwrite" | "skip") =>
@@ -428,19 +345,9 @@ export const api = {
   openFolder: (path: string) => invoke("open_folder", { path, reveal: true }),
   /** Android: send files to another app through the system share sheet. */
   shareFiles: (paths: string[]) => invoke("share_files", { paths }),
-  listGifs: () => invoke<SavedGif[]>("list_gifs"),
   readMedia: (path: string) => invoke<string>("read_media", { path }),
-  confirmDownload: (id: string, taskId: string | null, started: boolean) => invoke("confirm_download", { id, taskId, started }),
-  /** FEEDBACK #2: answer a Download file / video window whose download already started in the background. */
-  answerPrestarted: (id: string, action: "start" | "later" | "cancel", o: { fileName?: string; directory?: string; queue?: string } = {}) => invoke<Task>("answer_prestarted", { id, action, ...o }),
   grabPage: (url: string, depth: number) => invoke<GrabResult>("grab_page", { url, depth }),
   describeLinks: (urls: string[]) => invoke<GrabbedLink[]>("describe_links", { urls }),
-  installTools: (force: boolean) => invoke<ToolsStatus>("install_tools", { force }),
-  checkTools: () => invoke<ToolCheck[]>("check_tools"),
-  appUpdateState: () => invoke<AppUpdateState>("app_update_state"),
-  appUpdateCheck: () => invoke("app_update_check"),
-  appUpdateDownload: () => invoke("app_update_download"),
-  appUpdateInstall: () => invoke("app_update_install"),
   torrentInspect: (src: string) => invoke<TorrentInfo>("torrent_inspect", { src }),
   addTorrent: (a: { src: string; name?: string; onlyFiles?: number[]; directory?: string; start: boolean }) => invoke<Task>("add_torrent", a),
   torrentFiles: (id: string) => invoke<TorrentFile[]>("torrent_files", { id }),
@@ -448,7 +355,6 @@ export const api = {
   torrentSetFiles: (id: string, files: number[]) => invoke("torrent_set_files", { id, files }),
   linkType: (url: string) => invoke<string>("link_type", { url }),
   resolveLink: (url: string) => invoke<{ url: string; fileName: string | null }>("resolve_link", { url }),
-  pageShot: (url: string) => invoke<string>("page_shot", { url }),
   grabSvgs: (url: string) => invoke<unknown>("grab_svgs", { url }),
   savedSites: () => invoke<SavedSite[]>("saved_sites"),
   siteFiles: (site: string) => invoke<SiteFile[]>("site_files", { site }),
@@ -462,23 +368,17 @@ export const api = {
   pauseAll: () => invoke("pause_all"),
   resumeAll: () => invoke("resume_all"),
   setSettings: (settings: Settings) => invoke("set_settings", { settings }),
-  /** Font families installed on this PC (Settings › Font; read when the page opens). */
-  listFonts: () => invoke<string[]>("list_fonts"),
   open: (id: string, reveal: boolean) => invoke("open_task", { id, reveal }),
   /** Play while downloading: start-first order, then the default player opens the file once its start is there. */
   play: (id: string) => invoke("play_task", { id }),
   /** The Sign in window's answer (Round G): kept for that download in memory, then it tries again. */
   signIn: (id: string, user: string, password: string) => invoke("sign_in", { id, user, password }),
-  /** Settings › Proxy login, kept in Windows' password store: [user name, a password is saved] (never the password). */
+  /** Settings › Proxy login, kept encrypted with the Android Keystore: [user name, a password is saved] (never the password). */
   proxyLogin: () => invoke<[string, boolean] | null>("proxy_login"),
   setProxyLogin: (user: string, password: string) => invoke("set_proxy_login", { user, password }),
   /** aria2 RPC: "Ready on port 6800", or why not, or "" (off). */
   rpcState: () => invoke<string>("rpc_state"),
   missingFiles: () => invoke<string[]>("missing_files"),
-  fileIcon: (path: string) => invoke<string | null>("file_icon", { path }),
-  openExtensionFolder: () => invoke<string>("open_extension_folder"),
-  /** Settings › Browser: [browser, seconds since the add-on last asked for its settings], or null. */
-  addonStatus: () => invoke<[string, number] | null>("addon_status"),
   openLogFolder: () => invoke("open_log_folder"),
   listDirs: (path?: string) => invoke<string[]>("list_dirs", { path }),
   /** Whether WinDM can save into this folder (made if missing); rejects with the reason. */
@@ -499,20 +399,8 @@ export const api = {
   cancelQueueAction: () => invoke("cancel_queue_action"),
   taskSegments: (id: string) => invoke<Segments | null>("task_segments", { id }),
   setTaskOptions: (id: string, options: TaskOptions) => invoke("set_task_options", { id, options }),
-  /** A flyout as a window of its own at (x, y) on the screen (logical px), so it can reach past the window (#55). */
-  /** Shows (true) or closes (false) the flyout; one per window, a second click closes it. */
-  /** `top`: the button's top edge on the screen; with it the flyout opens above the button when there's no room under it. */
-  openFlyout: (kind: "speed" | "prespeed" | "when" | "queues", id: string, x: number, y: number, width: number, height: number, show = true, top?: number) =>
-    invoke<boolean>("open_flyout", { kind, id, x, y, width, height, show, top }),
-  /** From a small window's page: drawn and sized, show the window. */
-  windowReady: (size?: { width: number; height: number }) => invoke("window_ready", { width: size?.width ?? null, height: size?.height ?? null }),
-  /** WinDM's main window with Settings open at that page ("speed" for the limit dialog). */
+  /** Settings open at that page ("speed" for the download limit prompt). */
   openSettingsPage: (page: string) => invoke("open_settings_page", { page }),
-  /** From a flyout page: it lost the focus or got Esc. */
-  flyoutDone: () => invoke("flyout_done"),
-  /** Closes the flyouts of the window with this id (a click elsewhere in it). */
-  hideFlyouts: (id: string) => invoke("hide_flyouts", { id }),
-  openDefaultApps: () => invoke("open_default_apps"),
   setTaskUrl: (id: string, url: string) => invoke("set_task_url", { id, url }),
 };
 
@@ -532,28 +420,6 @@ export function patchTasks(list: Task[], changed: Task[]): Task[] | null {
 
 /** Listens to the whole list ("tasks") and to changed rows ("tasks-patch"); calls `refetch` when a patch names a row
  * this window doesn't have. Returns the unlisten function. */
-/** Calls `onHidden` when a flyout of the window with this id closes (event "flyout-hidden" = the flyout's label). */
-export function onFlyoutHidden(id: string, onHidden: () => void): () => void {
-  const safe = id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
-  const un = listen<string>("flyout-hidden", (e) => {
-    if (e.payload.endsWith(`-${safe}`)) onHidden();
-  });
-  return () => {
-    un.then((f) => f());
-  };
-}
-
-/** While a flyout of this window is open, a press anywhere in the window except a flyout button (data-flyout-button)
- *  closes it (owner, 2026-11-28: Speed stayed open when Download later ▾ or the window was clicked). */
-export function closeFlyoutsOnPress(id: string): () => void {
-  const press = (e: PointerEvent) => {
-    if (e.target instanceof Element && e.target.closest("[data-flyout-button]")) return;
-    api.hideFlyouts(id).catch(() => {});
-  };
-  window.addEventListener("pointerdown", press, { capture: true });
-  return () => window.removeEventListener("pointerdown", press, { capture: true });
-}
-
 export function listenTasks(set: (f: (st: AppState | null) => AppState | null) => void, refetch: () => void): () => void {
   // React may run an updater twice (StrictMode) or later than the event: ask for the whole state once, outside it.
   let fetching = false;
@@ -613,10 +479,6 @@ export function listenMainTasks(set: (f: (st: AppState | null) => AppState | nul
   return () => subs.forEach((p) => p.then((f) => f()));
 }
 
-/** About how big an MP3 of this length is: WinDM makes MP3s at yt-dlp's best VBR (`--audio-quality 0`, ~245 kbit/s;
- *  Edge add-on test 2026-11-29: the source stream's size was shown, 447 KB for an 838 KB MP3). */
-export const mp3Size = (seconds: number | null | undefined): number | null => (seconds && seconds > 0 ? Math.round((seconds * 245000) / 8) : null);
-
 export function formatBytes(n: number | null | undefined): string {
   if (n == null) return "Unknown";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -637,15 +499,6 @@ export const statusLabel: Record<Status, string> = {
   failed: "Failed",
   seeding: "Seeding",
 };
-
-/** A saved GIF / sticker (Downloads\GIFs & Stickers\<site>). */
-export interface SavedGif {
-  path: string;
-  name: string;
-  site: string;
-  size: number;
-  modified: number;
-}
 
 /** Numbers for the speed panel (backend stats.rs). */
 export interface SpeedStats {
@@ -728,7 +581,7 @@ export interface TorrentInfo {
   files: TorrentFile[];
 }
 
-/** Which window handles a link: magnet/.torrent → torrents, video sites (incl. X and Instagram, via yt-dlp, no login) → video, else a file. */
+/** Which window handles a link: magnet/.torrent → torrents, video sites → video (the phone reads YouTube itself; androidVideoLink), else a file. */
 export function linkKind(url: string): Kind {
   if (/^magnet:/i.test(url.trim()) || /\.torrent(\?|#|$)/i.test(url.trim())) return "torrent";
   let host = "";
@@ -737,8 +590,8 @@ export function linkKind(url: string): Kind {
   } catch {
     return "file";
   }
-  // A stream's playlist (HLS .m3u8, DASH .mpd), e.g. copied from the browser's Inspect: the video window joins it
-  // with yt-dlp instead of saving the small playlist text (owner, FEEDBACK #12).
+  // A stream's playlist (HLS .m3u8, DASH .mpd), e.g. copied from the browser's Inspect: the video window handles it
+  // instead of saving the small playlist text (owner, FEEDBACK #12).
   try {
     if (/\.(m3u8|mpd)$/i.test(new URL(url).pathname)) return "video";
   } catch {
@@ -848,14 +701,10 @@ export function normalizeUrl(text: string) {
   return t;
 }
 
-/** Playlist or channel pages (yt-dlp reads them as a list of videos). */
-/** Running in the Android app (its WebView says so in the browser name). */
-export const ON_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
-
 /**
- * What the Android app can do with a video link: it reads YouTube videos and Shorts itself (no yt-dlp there), so a
+ * What the Android app can do with a video link: it reads YouTube videos and Shorts itself , so a
  * YouTube video that is part of a playlist opens as that one video, and other sites, playlists and Spotify can't be
- * read. Only used on Android.
+ * read.
  */
 export function androidVideoLink(url: string): { ok: true; url: string } | { ok: false } {
   let u: URL;
@@ -871,10 +720,6 @@ export function androidVideoLink(url: string): { ok: true; url: string } | { ok:
   if (u.pathname === "/watch" && v) return { ok: true, url: `https://www.youtube.com/watch?v=${encodeURIComponent(v)}` };
   if (/^\/(shorts|embed|live)\/[^/]+/.test(u.pathname)) return { ok: true, url };
   return { ok: false };
-}
-
-export function isPlaylist(url: string) {
-  return /[?&]list=|\/playlist\b|\/@[^/]+\/(videos|shorts|streams)\b|\/channel\/|\/c\/[^/]+\/videos/i.test(url);
 }
 
 /** One past SVG grab (Site grabber > SVGs table). */
@@ -914,35 +759,3 @@ export interface FolderGrab {
   at: number;
 }
 
-/** Automatic app updates (`appupdate.rs`), also sent as the "app-update" event. */
-export type AppUpdateState =
-  | { state: "idle" }
-  | { state: "checking" }
-  | { state: "latest" }
-  | { state: "available"; version: string }
-  | { state: "downloading"; version: string; percent: number }
-  | { state: "ready"; version: string }
-  | { state: "waiting"; version: string }
-  | { state: "failed"; message: string };
-
-/** The update's state in a few words (Settings › General, under the version). */
-export function updateText(u: AppUpdateState | null): string | undefined {
-  switch (u?.state) {
-    case "checking":
-      return "Checking for updates…";
-    case "latest":
-      return "You have the latest version";
-    case "available":
-      return `WinDM ${u.version} is available`;
-    case "downloading":
-      return `Downloading WinDM ${u.version}… ${u.percent} %`;
-    case "ready":
-      return `WinDM ${u.version} is ready. It installs when you restart or quit WinDM`;
-    case "waiting":
-      return `WinDM ${u.version} installs when the downloads finish`;
-    case "failed":
-      return u.message;
-    default:
-      return undefined;
-  }
-}

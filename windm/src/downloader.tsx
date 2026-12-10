@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, ON_ANDROID, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
+import { api, formatBytes, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -392,7 +392,7 @@ export function DownloaderHome({
             <Highlight text={t.fileName} q={query} />
           </span>
           {missing.has(t.id) && (
-            <Tooltip content={`Not on your ${ON_ANDROID ? "device" : "PC"} any more (moved or deleted)`} relationship="label" withArrow>
+            <Tooltip content="Not on your device any more (moved or deleted)" relationship="label" withArrow>
               <span className={s.gone}>
                 <I.Failed size={14} />
               </span>

@@ -9,8 +9,7 @@ import { useIsMobile } from "../responsive";
 
 function useMobileWindow(): boolean {
   const isMobile = useIsMobile();
-  const isSmallWin = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
-  return isMobile && !isSmallWin;
+  return isMobile;
 }
 
 /** The grey footer band of every dialog and window (Animate UI dialog footer: muted at 50 %, a line on top; Figma

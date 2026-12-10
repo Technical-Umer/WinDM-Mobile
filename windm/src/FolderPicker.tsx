@@ -22,17 +22,8 @@ type PickerRequest = {
   resolve: (path: string | null) => void;
 };
 
-let androidEnabled = false;
 let activeListener: ((req: PickerRequest | null) => void) | null = null;
 let pendingResolve: ((path: string | null) => void) | null = null;
-
-export function setFolderPickerAndroid(enabled: boolean) {
-  androidEnabled = enabled;
-}
-
-export function isFolderPickerAndroid(): boolean {
-  return androidEnabled;
-}
 
 export function requestAndroidFolder(initialPath: string): Promise<string | null> {
   if (pendingResolve) {

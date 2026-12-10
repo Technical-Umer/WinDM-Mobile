@@ -8,8 +8,7 @@ import { useIsMobile } from "../responsive";
 
 function useMobileButton(): boolean {
   const isMobile = useIsMobile();
-  const isSmallWin = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
-  return isMobile && !isSmallWin;
+  return isMobile;
 }
 
 const useStyles = makeStyles({

@@ -10,7 +10,7 @@ import { Slider } from "@fluentui/react-components";
 import { getVersion } from "@tauri-apps/api/app";
 import { Spinner } from "./ui/Spinner";
 import { Switch } from "./ui/Toggles";
-import { api, AppState, Settings, updateText, type AppUpdateState, type ToolCheck } from "./api";
+import { api, AppState, Settings } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { pickFolder } from "./pages";
 import { ColorField, Field, NumberField, Option, Select, TimeField } from "./ui/Field";
@@ -19,31 +19,24 @@ import { SideDivider, SideItem, SideNav } from "./sidebar";
 import { Button } from "./ui/Button";
 import { Group, PageTitle, Pane, Row, Sub } from "./ui/Pane";
 import { setSound, setSoundGroup, SOUND_GROUPS, soundGroupOn, soundOn, type SoundGroup } from "./sound";
-import { setTitleButtonShown, titleButtonShown } from "./titlebar";
-import { ShortcutsPage } from "./shortcutspage";
-import { FontPage } from "./fontpage";
-import { SiteList, SitesToSkip } from "./sitesskip";
+import { SiteList } from "./sitesskip";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ask, notify } from "./ui/Toast";
-import { keysOf, SHORTCUTS, type ShortcutId } from "./shortcuts";
 import { useNarrower } from "./page";
 import { useIsMobile } from "./responsive";
 
-type PageId = "general" | "appearance" | "notifications" | "shortcuts" | "downloads" | "speed" | "torrents" | "video" | "browser" | "advanced" | "about";
-type SubId = "font" | "notifications" | "sounds" | "tools";
+type PageId = "general" | "appearance" | "notifications" | "downloads" | "speed" | "torrents" | "advanced" | "about";
+type SubId = "notifications" | "sounds";
 const PAGES: { id: PageId; label: string; icon: JSX.Element }[][] = [
   [
     { id: "general", label: "General", icon: <I.PageGeneral size={16} /> },
     { id: "appearance", label: "Appearance", icon: <I.PageAppearance /> },
     { id: "notifications", label: "Notifications & sounds", icon: <I.PageNotifications /> },
-    { id: "shortcuts", label: "Keyboard shortcuts", icon: <I.PageKeyboard /> },
   ],
   [
     { id: "downloads", label: "Downloads", icon: <I.PageDownloads size={16} /> },
     { id: "speed", label: "Speed", icon: <I.PageSpeed /> },
     { id: "torrents", label: "Torrents", icon: <I.PageTorrents /> },
-    { id: "video", label: "Video & music", icon: <I.PageVideo /> },
-    { id: "browser", label: "Browser", icon: <I.PageBrowser /> },
   ],
   [
     { id: "advanced", label: "Advanced", icon: <I.PageAdvanced size={16} /> },
@@ -53,20 +46,18 @@ const PAGES: { id: PageId; label: string; icon: JSX.Element }[][] = [
 const ALL_PAGES = PAGES.flat();
 const pageLabel = (id: PageId) => ALL_PAGES.find((p) => p.id === id)?.label ?? id;
 // Older links into Settings (App.tsx's "open Settings at …") still land somewhere sensible.
-const OLD_PAGES: Record<string, PageId> = { after: "downloads" };
+const OLD_PAGES: Record<string, PageId> = { after: "downloads", video: "general", browser: "general", shortcuts: "general" };
 
 /** Every row's words and where it lives (page, sub-page). The search reads this list. */
 /** `words`: more words the search finds it by. */
 type RowText = { page: PageId; sub?: SubId; title: string; desc?: string; words?: string };
 const ROWS = {
   // General
-  version: { page: "general", title: "WinDM", desc: "Checks for a new version once a day", words: "update upgrade new version" },
+  version: { page: "general", title: "WinDM", desc: "This app's version", words: "update version" },
   help: { page: "general", title: "Help", desc: "Learn how to use WinDM · the help page comes later" },
   folder: { page: "general", title: "Download folder", desc: "Where your downloads are saved" },
   exists: { page: "general", title: "If a file already exists", desc: "A file with the same name is already there" },
   clipboard: { page: "general", title: "Offer to download copied links", desc: "Copy a download link anywhere. WinDM asks if you want it" },
-  autostart: { page: "general", title: "Start with Windows", desc: "Opens in the tray when you turn on your PC", words: "startup boot login" },
-  closeAction: { page: "general", title: "When you close the window", desc: "WinDM can keep downloading in the tray", words: "exit quit tray" },
   // Appearance
   theme: { page: "appearance", title: "Theme", desc: "Dark, Light, Frosted, or your own colors", words: "colour mode custom" },
   accent: { page: "appearance", title: "Accent color", desc: "Buttons, switches and highlights" },
@@ -74,23 +65,17 @@ const ROWS = {
   contrast: { page: "appearance", title: "Contrast", desc: "How much cards stand out" },
   frosted: { page: "appearance", title: "Frosted pop-ups", desc: "Pop-ups look like frosted glass", words: "blur glass transparent" },
   animIcons: { page: "appearance", title: "Animated icons", desc: "Icons move when you point at them" },
-  soundButton: { page: "appearance", title: "Sound button", desc: "A button at the top to turn sounds on or off" },
-  themeButton: { page: "appearance", title: "Theme button", desc: "A button at the top that switches Dark, Light and System" },
-  font: { page: "appearance", title: "Font", desc: "Used in every window", words: "typeface letters" },
   size: { page: "appearance", title: "Size", desc: "Makes text and buttons bigger", words: "zoom scale large" },
   // Notifications & sounds
-  notifyWindows: { page: "notifications", title: "Windows notifications", desc: "Show up in the corner when WinDM is in the tray", words: "toast alert" },
+  notifyWindows: { page: "notifications", title: "Notifications", desc: "For downloads and queues, while WinDM isn't on screen", words: "toast alert" },
   chooseNotify: { page: "notifications", title: "Choose notifications", desc: "Finished, failed and more" },
   notifyFinished: { page: "notifications", sub: "notifications", title: "Download finished" },
   notifyFailed: { page: "notifications", sub: "notifications", title: "Download failed" },
   notifyTorrent: { page: "notifications", sub: "notifications", title: "Torrent finished" },
   notifyQueue: { page: "notifications", sub: "notifications", title: "Queue finished", desc: "Everything in a queue is done" },
-  notifyNeedsYou: { page: "notifications", sub: "notifications", title: "WinDM needs you", desc: "When something needs your choice, like a file with the same name" },
   sounds: { page: "notifications", title: "Sounds", desc: "Short sounds for clicks and finished downloads" },
   chooseSounds: { page: "notifications", title: "Choose sounds", desc: "Clicks, switches, finished and more" },
   ...Object.fromEntries(SOUND_GROUPS.map((g) => [`sound-${g.id}`, { page: "notifications", sub: "sounds", title: g.title, desc: g.desc || undefined }])),
-  // Keyboard shortcuts
-  ...Object.fromEntries(SHORTCUTS.map((x) => [`shortcut-${x.id}`, { page: "shortcuts", title: x.title }])),
   // Downloads
   maxConcurrent: { page: "downloads", title: "Downloads at once", desc: "Others wait their turn", words: "limit same time parallel" },
   connections: { page: "downloads", title: "Connections per file", desc: "More is often faster. Too many can get you blocked", words: "parts segments threads" },
@@ -100,9 +85,8 @@ const ROWS = {
   retry: { page: "downloads", title: "Keep trying for", desc: "Then the download pauses" },
   serverWait: { page: "downloads", title: "Wait for a server", desc: "Then try again", words: "timeout" },
   unzip: { page: "downloads", title: "Unzip archives", desc: "Puts zip, 7z and rar files into a folder", words: "extract" },
-  removeFinished: { page: "downloads", title: "Remove from the list", desc: "The file stays on your PC", words: "clean finished" },
-  allDone: { page: "downloads", title: "When all downloads finish", words: "shut down sleep close" },
-  keepAwake: { page: "downloads", title: "Keep the PC awake", desc: "Your PC won't sleep while downloading", words: "sleep" },
+  removeFinished: { page: "downloads", title: "Remove from the list", desc: "The file stays on your device", words: "clean finished" },
+  allDone: { page: "downloads", title: "When all downloads finish", words: "close" },
   // Speed
   downLimit: { page: "speed", title: "Download limit", desc: "0 = no limit", words: "speed bandwidth kb mb" },
   upLimit: { page: "speed", title: "Upload limit", desc: "For torrents · 0 = no limit" },
@@ -122,45 +106,21 @@ const ROWS = {
   lsd: { page: "torrents", title: "Local peers", desc: "Finds people on your own network · after a restart", words: "lsd local network lan" },
   peerLimit: { page: "torrents", title: "Connections per torrent", desc: "How many people one torrent talks to at once · after a restart", words: "peers connections limit" },
   trackers: { page: "torrents", title: "Public tracker lists", desc: "Finds more people to download from", words: "peers seeds" },
-  magnet: { page: "torrents", title: "Open magnet links with WinDM", desc: "Pick WinDM in Windows settings" },
-  // Video & music
-  botCheck: { page: "video", title: "Pass YouTube's bot check", desc: "Only when YouTube blocks a video. Uses your browser's YouTube cookies once" },
-  howSaved: { page: "video", title: "How videos are saved", desc: "Video and sound download apart, then join into one MP4" },
-  musicFormat: { page: "video", title: "Music format", words: "mp3 m4a opus audio" },
-  playlistFolder: { page: "video", title: "Playlist folder", desc: "Each playlist or album gets its own folder" },
-  coverTags: { page: "video", title: "Cover and tags", desc: "Adds the cover, title and artist", words: "metadata" },
-  // Browser
-  addon: { page: "browser", title: "Browser add-on", desc: "For Edge and Chrome: Load unpacked → this folder", words: "extension edge chrome" },
-  takeover: { page: "browser", title: "Send browser downloads to WinDM", desc: "Files you download in Edge or Chrome open here", words: "take over catch" },
-  askFirst: { page: "browser", title: "Ask before downloading", desc: "Show the download window first" },
-  videoButton: { page: "browser", title: "Video button on web pages", desc: "Download videos right from the page" },
-  browserTypes: { page: "browser", title: "Only these file types", desc: "Other files stay in the browser. Empty = every type", words: "extension filter zip exe" },
-  browserMinKb: { page: "browser", title: "Smallest file to take", desc: "Smaller files stay in the browser. 0 = any size", words: "minimum size kb" },
-  skipSites: { page: "browser", title: "Sites to skip", desc: "Downloads from these sites stay in the browser", words: "exclude block" },
-  altClick: { page: "browser", title: "Let the browser download one file", desc: "Hold Alt when you click the link" },
   // Advanced
   clipboardIgnore: { page: "general", title: "Copied links to ignore", desc: "Links from these sites are never offered", words: "clipboard skip block" },
   proxy: { page: "advanced", title: "Proxy", desc: "Most people don't need one", words: "socks http network" },
   proxyUser: { page: "advanced", title: "Proxy user name", desc: "Only if your proxy asks for a login", words: "proxy login password" },
-  proxyPassword: { page: "advanced", title: "Proxy password", desc: "Kept in Windows' password store, not in WinDM's files", words: "proxy login" },
+  proxyPassword: { page: "advanced", title: "Proxy password", desc: "Kept encrypted on this device, not in WinDM's settings", words: "proxy login" },
   userAgent: { page: "advanced", title: "Browser name", desc: "What WinDM tells servers it is. Downloads from your browser keep its own", words: "user agent ua edge chrome firefox" },
-  rpc: { page: "advanced", title: "Let other apps send downloads", desc: "For apps and add-ons made for aria2. Only apps on this PC can", words: "aria2 rpc api json ariang" },
+  rpc: { page: "advanced", title: "Let other apps send downloads", desc: "For apps made for aria2. Only apps on this device can", words: "aria2 rpc api json ariang" },
   rpcPort: { page: "advanced", title: "Port", desc: "aria2's own port is 6800", words: "aria2 rpc" },
   rpcSecret: { page: "advanced", title: "Secret code", desc: "Other apps must use it (aria2 calls it \"secret token\")", words: "aria2 rpc token" },
-  videoTools: { page: "advanced", title: "Video tools", desc: "yt-dlp, FFmpeg and Deno" },
-  toolYtDlp: { page: "advanced", sub: "tools", title: "yt-dlp", desc: "Downloads videos and music" },
-  toolFfmpeg: { page: "advanced", sub: "tools", title: "FFmpeg", desc: "Joins video and sound" },
-  toolDeno: { page: "advanced", sub: "tools", title: "Deno", desc: "Helps with YouTube" },
-  toolsTest: { page: "advanced", sub: "tools", title: "Check tools", desc: "Starts each tool to see that it works and shows its version", words: "test version" },
-  toolsAuto: { page: "advanced", sub: "tools", title: "Update automatically", desc: "Every day, and when YouTube stops working. The old copy is kept in case a new one fails", words: "yt-dlp deno" },
-  toolsCheck: { page: "advanced", sub: "tools", title: "Check now", desc: "Gets the newest yt-dlp, FFmpeg and Deno" },
   logFile: { page: "advanced", title: "Log file", desc: "Helps find problems. Only site names are saved", words: "debug log" },
   exportSettings: { page: "advanced", title: "Export settings", desc: "Save your settings to a file", words: "backup" },
   importSettings: { page: "advanced", title: "Import settings", desc: "Load settings from a file", words: "backup restore" },
   resetSettings: { page: "advanced", title: "Reset all settings", desc: "Your downloads stay", words: "default" },
   // About & privacy
-  about: { page: "about", title: "WinDM", desc: "A download manager for Windows 11" },
-  appUpdates: { page: "about", title: "Update automatically", desc: "New versions download in the background and install when you restart WinDM. Off: WinDM only tells you", words: "update upgrade new version" },
+  about: { page: "about", title: "WinDM", desc: "A download manager for Android" },
   tour: { page: "about", title: "Welcome tour", desc: "See what WinDM can do · comes in a later version" },
   accounts: { page: "about", title: "No accounts", desc: "WinDM never asks you to sign in" },
   cookies: { page: "about", title: "Browser cookies", desc: "Used only to finish that one download" },
@@ -193,7 +153,7 @@ function R({ id, desc, title, children, onClick, icon, dim }: { id: string; desc
 // Owner (v1.9.9 test): these five names in this order; the stored values stay system / dark / light / glass / custom.
 const themes: Record<Settings["theme"], string> = { system: "System Preference", dark: "Dark", light: "Light", glass: "Frosted", custom: "Custom" };
 const existsLabels: Record<Settings["onFileExists"], string> = { ask: "Ask me", rename: "Rename the new file", overwrite: "Replace the old file", skip: "Skip the download" };
-const proxyLabels: Record<Settings["proxyMode"], string> = { system: "Use Windows setting", none: "No proxy", custom: "My own proxy" };
+const proxyLabels: Record<Settings["proxyMode"], string> = { system: "Use system setting", none: "No proxy", custom: "My own proxy" };
 /** aria2's secret code: made here so the page shows it at once (32 random hex characters). */
 const newCode = () => crypto.randomUUID().replace(/-/g, "");
 const uaLabels = { windm: "WinDM", edge: "Microsoft Edge", chrome: "Google Chrome", firefox: "Firefox", custom: "My own" };
@@ -202,28 +162,22 @@ const dayLabels: Record<Settings["altDays"], string> = { every: "Every day", wee
 const seedLabels: Record<Settings["seedAfter"], string> = { seed: "Keep sharing", stop: "Stop sharing" };
 // Owner, 2026-11-30: Large 112 %, Larger 125 %.
 const sizeLabels: Record<"100" | "112" | "125", string> = { "100": "Normal", "112": "Large", "125": "Larger" };
-const closeLabels: Record<Settings["closeAction"], string> = { tray: "Keep running in the tray", exit: "Exit WinDM" };
-// Owner, 2026-11-30: Do nothing, Sleep, Shut down, Close.
-const allDoneLabels: Record<Settings["allDoneAction"], string> = { nothing: "Do nothing", sleep: "Sleep", shutdown: "Shut down", exit: "Close WinDM" };
+// A phone can't be put to sleep or shut down by an app: Do nothing or Close WinDM.
+const allDoneLabels: Record<"nothing" | "exit", string> = { nothing: "Do nothing", exit: "Close WinDM" };
 // Owner: "do what you think is best"; finished downloads only.
 const removeLabels: Record<Settings["removeFinished"], string> = { never: "Never", now: "Right away", day: "After a day", week: "After a week" };
-const musicLabels: Record<Settings["musicFormat"], string> = { mp3: "MP3", m4a: "M4A", opus: "Opus" };
-const NOTIFY = ["notifyFinished", "notifyFailed", "notifyTorrent", "notifyQueue", "notifyNeedsYou"] as const;
+const NOTIFY = ["notifyFinished", "notifyFailed", "notifyTorrent", "notifyQueue"] as const;
 
 export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { state: AppState; save: (s: Settings) => void; refresh: () => void; onClose: () => void; initialPage?: string }) {
   const st = state.settings;
-  const isAndroid = state.platform === "android";
   const known = (p?: string): PageId | undefined => (p && OLD_PAGES[p]) || (ALL_PAGES.some((x) => x.id === p) ? (p as PageId) : undefined);
-  const visiblePages = isAndroid
-    ? PAGES.map((g) => g.filter((p) => p.id !== "shortcuts" && p.id !== "browser")).filter((g) => g.length > 0)
-    : PAGES;
-  const sanitizePage = (p: PageId): PageId => (isAndroid && (p === "shortcuts" || p === "browser") ? "general" : p);
-  const [page, setPage] = useState<PageId>(() => sanitizePage(known(initialPage) ?? "general"));
+  const visiblePages = PAGES;
+  const [page, setPage] = useState<PageId>(() => known(initialPage) ?? "general");
   const [sub, setSub] = useState<SubId | null>(null);
   useEffect(() => {
     const p = known(initialPage);
-    if (p) (setPage(sanitizePage(p)), setSub(null));
-  }, [initialPage, isAndroid]);
+    if (p) (setPage(p), setSub(null));
+  }, [initialPage]);
   const [query, setQuery] = useState("");
   const [jumpTo, setJumpTo] = useState<string | null>(null);
   const [version, setVersion] = useState("");
@@ -232,7 +186,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   }, []);
   const [dir, setDir] = useState(st.downloadDir);
   const [proxy, setProxy] = useState(st.proxyUrl);
-  // Round H: proxy login (Windows' password store; the password is never read back), browser name, aria2.
+  // Round H: proxy login (kept encrypted; the password is never read back), browser name, aria2.
   const [proxyUser, setProxyUser] = useState("");
   const [proxyPass, setProxyPass] = useState("");
   const [passSaved, setPassSaved] = useState(false);
@@ -260,43 +214,20 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       },
       (e) => setLoginNote(String(e)),
     );
-  // Only these file types: typed freely, kept as plain extensions ("ZIP, .exe" → zip, exe) when the box loses focus.
-  const typesText = (st.browserTypes ?? []).join(", ");
-  const [types, setTypes] = useState(typesText);
-  useEffect(() => setTypes(typesText), [typesText]); // the add-on's pop-up changed them
-  const [busy, setBusy] = useState(false);
-  const [toolNote, setToolNote] = useState("");
-  // Automatic app updates (owner, 2026-11-30): the version row shows where the update is.
-  const [upd, setUpd] = useState<AppUpdateState | null>(null);
-  useEffect(() => {
-    api.appUpdateState().then(setUpd, () => {});
-    const off = listen<AppUpdateState>("app-update", (e) => setUpd(e.payload));
-    return () => void off.then((f) => f(), () => {});
-  }, []);
-  const updBusy = upd?.state === "checking" || upd?.state === "downloading" || upd?.state === "waiting";
-  const [checks, setChecks] = useState<ToolCheck[] | null>(null);
-  const [checking, setChecking] = useState(false);
   const [animIcons, setAnimIcons] = useState(iconsAnimate);
   const [sounds, setSounds] = useState(soundOn);
   const [groups, setGroups] = useState(() => Object.fromEntries(SOUND_GROUPS.map((g) => [g.id, soundGroupOn(g.id)])) as Record<SoundGroup, boolean>);
-  const [titleShown, setTitleShown] = useState(() => ({ sound: titleButtonShown("sound"), theme: titleButtonShown("theme") }));
   const content = useRef<HTMLDivElement>(null);
-  const [addon, setAddon] = useState<[string, number] | null>(null);
-  useEffect(() => {
-    if (page === "browser") api.addonStatus().then(setAddon, () => setAddon(null));
-  }, [page]);
   const [backupNote, setBackupNote] = useState("");
   // Narrow window: the ☰ list covers the page, so the search box sits above the page there (results stay visible).
   const isMobile = useIsMobile(state.platform);
   const narrow = useNarrower(640);
   const compact = isMobile || narrow;
-  const tools = state.tools;
   const set = (change: Partial<Settings>) => save({ ...st, ...change });
   // A typed download folder: on Android checked first (only Download and its folders can be written); a refused
   // one goes back to the current folder with the reason.
   const takeDir = (d: string) => {
     if (d === st.downloadDir) return;
-    if (!isAndroid) return set({ downloadDir: d });
     api
       .checkFolder(d)
       .then(() => set({ downloadDir: d }))
@@ -370,32 +301,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       ))}
     </Select>
   );
-  /** "Working" (green tick) or what's missing. */
-  const status = (ok: boolean) =>
-    ok ? (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: c.success, fontSize: 13 }}>
-        <I.Check /> Working
-      </span>
-    ) : (
-      <span style={{ color: c.text2, fontSize: 13 }}>Not installed yet</span>
-    );
-  /** After Check tools: a green tick and "Working", or a red cross and "Doesn't start" (the reason is in the row's text). */
-  const checked = (name: ToolCheck["tool"], ok: boolean) => {
-    const r = checks?.find((x) => x.tool === name);
-    if (!r || !ok) return status(ok); // not installed: "Not installed yet", not a red cross
-    return r.version ? (
-      status(true)
-    ) : (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: c.critical, fontSize: 13 }}>
-        <I.Close size={14} /> Doesn't start
-      </span>
-    );
-  };
-  /** The row's own text, then the version (or the reason it doesn't start) once Check tools ran. */
-  const checkedDesc = (id: string, name: ToolCheck["tool"]) => {
-    const r = checks?.find((x) => x.tool === name);
-    return r ? `${ROWS[id].desc} · ${r.version ? `version ${r.version}` : r.error}` : undefined;
-  };
   /** Right side of a row that opens a page of its own: a short status, then › (a real button, so Tab + Enter work). */
   const opens = (note: string, to: SubId, label: string) => (
     // Design: the status in small grey text before the ›.
@@ -406,7 +311,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   const custom = st.theme === "custom";
   const contrastValue = st.customContrast ?? 30;
   const soundsOn = SOUND_GROUPS.filter((g) => groups[g.id]).length;
-  const toolsOk = tools.ytDlp && tools.ffmpeg && tools.deno;
   const versionTitle = version ? `WinDM ${version}` : "WinDM";
 
   const pages: Record<PageId, JSX.Element> = {
@@ -415,25 +319,14 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>General</PageTitle>
         <Group>
           {/* Owner, 2026-11-29: the help row is built now, its feature comes later. Updates: 2026-11-30. */}
-          <R id="version" title={versionTitle} desc={isAndroid ? "Android build" : updateText(upd)}>
-            {!isAndroid &&
-              (upd?.state === "available" ? (
-                <Button onClick={() => api.appUpdateDownload()}>Download</Button>
-              ) : upd?.state === "ready" ? (
-                <Button onClick={() => api.appUpdateInstall()}>Restart now</Button>
-              ) : (
-                <Button disabled={updBusy} onClick={() => api.appUpdateCheck()}>
-                  Check for updates
-                </Button>
-              ))}
-          </R>
+          <R id="version" title={versionTitle} />
           <R id="help">
             <Button disabled>Open</Button>
           </R>
         </Group>
         <Sub card>Downloads</Sub>
         <Group>
-          <R id="folder" desc={isAndroid ? "Download or a folder inside it" : undefined}>
+          <R id="folder" desc="Download or a folder inside it">
             <Field
               style={{ width: compact ? "100%" : 240, flex: compact ? "1 1 180px" : undefined, maxWidth: "100%" }}
               value={dir}
@@ -465,15 +358,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             <SiteList id="clipboardIgnore" note="Links from these sites are never offered" label="Copied links to ignore" sites={st.clipboardIgnore ?? []} onChange={(v) => set({ clipboardIgnore: v })} />
           </>
         )}
-        {!isAndroid && (
-          <>
-            <Sub card>Start and close</Sub>
-            <Group>
-              <R id="autostart">{sw(st.startWithWindows ?? false, (v) => ({ startWithWindows: v }))}</R>
-              <R id="closeAction">{select(closeLabels, st.closeAction ?? "tray", (v) => ({ closeAction: v }), 210)}</R>
-            </Group>
-          </>
-        )}
       </>
     ),
     appearance: (
@@ -502,9 +386,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         </Group>
         <Sub card>Text</Sub>
         <Group>
-          <R id="font" onClick={() => setSub("font")}>
-            {opens(st.fontFamily || (isAndroid ? "System" : "Segoe UI"), "font", ROWS.font.title)}
-          </R>
           <R id="size">{select(sizeLabels, String(st.uiSize ?? 100) as keyof typeof sizeLabels, (v) => ({ uiSize: Number(v) }), 140)}</R>
         </Group>
         <Sub card>Motion</Sub>
@@ -514,16 +395,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             {localSw(animIcons, (v) => (setIconsAnimate(v), setAnimIcons(v)))}
           </R>
         </Group>
-        {/* Owner, 2026-11-28 late: the top bar's sound and theme buttons can be hidden. */}
-        {!isAndroid && (
-          <>
-            <Sub card>Top bar</Sub>
-            <Group>
-              <R id="soundButton" icon={<I.Sound size={16} />} dim={!titleShown.sound}>{localSw(titleShown.sound, (v) => (setTitleButtonShown("sound", v), setTitleShown((o) => ({ ...o, sound: v }))))}</R>
-              <R id="themeButton" icon={<I.Moon />} dim={!titleShown.theme}>{localSw(titleShown.theme, (v) => (setTitleButtonShown("theme", v), setTitleShown((o) => ({ ...o, theme: v }))))}</R>
-            </Group>
-          </>
-        )}
       </>
     ),
     notifications: (
@@ -531,7 +402,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>Notifications & sounds</PageTitle>
         <Sub card>Notifications</Sub>
         <Group>
-          <R id="notifyWindows" title={isAndroid ? "Notifications" : undefined} desc={isAndroid ? "Show notifications for downloads and queues" : undefined}>
+          <R id="notifyWindows">
             {sw(st.notifyWindows, (v) => ({ notifyWindows: v }))}
           </R>
           <R id="chooseNotify" onClick={() => setSub("notifications")}>
@@ -547,7 +418,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         </Group>
       </>
     ),
-    shortcuts: <ShortcutsPage />,
     downloads: (
       <>
         <PageTitle>Downloads</PageTitle>
@@ -570,28 +440,11 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Sub card>When downloads finish</Sub>
         <Group>
           <R id="unzip">{sw(st.extractArchives, (v) => ({ extractArchives: v }))}</R>
-          <R id="removeFinished" desc={isAndroid ? "The file stays on your device" : undefined}>
+          <R id="removeFinished">
             {select(removeLabels, st.removeFinished ?? "never", (v) => ({ removeFinished: v }), 150)}
           </R>
-          <R id="allDone">
-            {isAndroid
-              ? select<Extract<Settings["allDoneAction"], "nothing" | "exit">>(
-                  { nothing: "Do nothing", exit: "Close WinDM" },
-                  st.allDoneAction === "exit" ? "exit" : "nothing",
-                  (v) => ({ allDoneAction: v }),
-                  150,
-                )
-              : select(allDoneLabels, st.allDoneAction ?? "nothing", (v) => ({ allDoneAction: v }), 150)}
-          </R>
+          <R id="allDone">{select(allDoneLabels, st.allDoneAction === "exit" ? "exit" : "nothing", (v) => ({ allDoneAction: v }), 150)}</R>
         </Group>
-        {!isAndroid && (
-          <>
-            <Sub card>Your PC</Sub>
-            <Group>
-              <R id="keepAwake">{sw(st.keepAwake ?? true, (v) => ({ keepAwake: v }))}</R>
-            </Group>
-          </>
-        )}
       </>
     ),
     speed: (
@@ -657,64 +510,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           <R id="trackers">{sw(st.publicTrackers, (v) => ({ publicTrackers: v }))}</R>
           <R id="peerLimit">{num(st.torrentPeerLimit ?? 500, 10, 2000, (v) => ({ torrentPeerLimit: Math.round(v) }), 96, 10)}</R>
         </Group>
-        {!isAndroid && (
-          <>
-            <Sub card>Magnet links</Sub>
-            <Group>
-              <R id="magnet">
-                <Button onClick={() => api.openDefaultApps()}>Default apps</Button>
-              </R>
-            </Group>
-          </>
-        )}
-      </>
-    ),
-    video: (
-      <>
-        <PageTitle>Video & music</PageTitle>
-        <Sub card>Video</Sub>
-        <Group>
-          <R id="botCheck">{sw(st.youtubeCookiesOnBlock, (v) => ({ youtubeCookiesOnBlock: v }))}</R>
-          <R id="howSaved" />
-        </Group>
-        <Sub card>Music</Sub>
-        <Group>
-          <R id="musicFormat">{select(musicLabels, st.musicFormat ?? "mp3", (v) => ({ musicFormat: v }), 140)}</R>
-          <R id="playlistFolder">{sw(st.playlistFolder ?? true, (v) => ({ playlistFolder: v }))}</R>
-          <R id="coverTags">{sw(st.coverTags ?? true, (v) => ({ coverTags: v }))}</R>
-        </Group>
-      </>
-    ),
-    browser: (
-      <>
-        <PageTitle>Browser</PageTitle>
-        <Group>
-          {/* "Connected in Edge" once the add-on asked for its settings in the last 10 minutes (it asks when pages load). */}
-          <R id="addon" desc={toolNote || (addon && addon[1] < 600 ? `Connected in ${addon[0]}` : undefined)}>
-            <Button onClick={() => api.openExtensionFolder().catch((e) => setToolNote(String(e)))}>Open folder</Button>
-          </R>
-          <R id="takeover">{sw(st.browserTakeover ?? true, (v) => ({ browserTakeover: v }))}</R>
-          <R id="askFirst">{sw(st.confirmBrowserDownloads, (v) => ({ confirmBrowserDownloads: v }))}</R>
-          <R id="browserTypes">
-            <Field
-              style={{ width: compact ? "100%" : 200, maxWidth: "100%" }}
-              value={types}
-              placeholder="zip, exe, mp4, pdf"
-              onChange={(_, d) => setTypes(d.value)}
-              onBlur={() => {
-                // Same rule as WinDM's clean_types (control.rs), so the box shows what is kept.
-                const list = [...new Set(types.split(/[\s,;]+/).map((t) => t.replace(/^\*?\./, "").toLowerCase()).filter((t) => /^[a-z0-9]{1,8}$/.test(t)))];
-                setTypes(list.join(", "));
-                set({ browserTypes: list });
-              }}
-            />
-          </R>
-          <R id="browserMinKb">{num(st.browserMinKb ?? 0, 0, 10_000_000, (v) => ({ browserMinKb: Math.round(v) }), 110, 100, "KB")}</R>
-          <R id="videoButton">{sw(st.videoButton ?? true, (v) => ({ videoButton: v }))}</R>
-          <R id="altClick" />
-        </Group>
-        <Sub card>Sites to skip</Sub>
-        <SitesToSkip sites={st.skipSites ?? []} onChange={(v) => set({ skipSites: v })} />
       </>
     ),
     advanced: (
@@ -723,7 +518,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <Group>
           <R id="proxy" desc={st.proxyMode === "custom" ? "Like http://127.0.0.1:8080 or socks5://127.0.0.1:1080" : undefined}>
             {st.proxyMode === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />}
-            {select(isAndroid ? { ...proxyLabels, system: "Use system setting" } : proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
+            {select(proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
           </R>
           {st.proxyMode === "custom" && (
             <>
@@ -765,11 +560,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         </Group>
         <Sub card>Tools</Sub>
         <Group>
-          {!isAndroid && (
-            <R id="videoTools" onClick={() => setSub("tools")}>
-              {opens(toolsOk ? "All working" : "Some missing", "tools", ROWS.videoTools.title)}
-            </R>
-          )}
           <R id="logFile">
             <Button onClick={() => api.openLogFolder()}>Open folder</Button>
           </R>
@@ -834,9 +624,8 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       <>
         <PageTitle>About & privacy</PageTitle>
         <Group>
-          <R id="about" title={versionTitle} desc={isAndroid ? "A download manager for Android" : undefined} />
+          <R id="about" title={versionTitle} />
           {/* Owner, 2026-11-29: the tour row is built now, the tour comes with the onboarding. */}
-          {!isAndroid && <R id="appUpdates">{sw(st.appAutoUpdate ?? true, (v) => ({ appAutoUpdate: v }))}</R>}
           <R id="tour">
             <Button disabled>Show</Button>
           </R>
@@ -851,7 +640,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   };
 
   const subPages: Record<SubId, JSX.Element> = {
-    font: <FontPage value={st.fontFamily ?? ""} onPick={(f) => set({ fontFamily: f })} onBack={() => setSub(null)} />,
     notifications: (
       <>
         <PageTitle back={() => setSub(null)}>Choose notifications</PageTitle>
@@ -876,100 +664,19 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         </Group>
       </>
     ),
-    tools: (
-      <>
-        <PageTitle back={() => setSub(null)}>Video tools</PageTitle>
-        <Group>
-          <R id="toolYtDlp" desc={checkedDesc("toolYtDlp", "yt-dlp")}>{checked("yt-dlp", tools.ytDlp)}</R>
-          <R id="toolFfmpeg" desc={checkedDesc("toolFfmpeg", "ffmpeg")}>{checked("ffmpeg", tools.ffmpeg)}</R>
-          <R id="toolDeno" desc={checkedDesc("toolDeno", "deno")}>{checked("deno", tools.deno)}</R>
-          <R id="toolsTest">
-            <Button
-              disabled={checking || busy}
-              icon={checking ? <Spinner size="extra-tiny" /> : undefined}
-              onClick={async () => {
-                setChecking(true);
-                try {
-                  setChecks(await api.checkTools());
-                } finally {
-                  setChecking(false);
-                }
-              }}
-            >
-              {checking ? "Checking…" : "Check tools"}
-            </Button>
-          </R>
-        </Group>
-        <Sub card>Updates</Sub>
-        <Group>
-          <R id="toolsAuto">{sw(st.toolsAutoUpdate ?? true, (v) => ({ toolsAutoUpdate: v }))}</R>
-          <R id="toolsCheck" desc={toolNote || (st.ytdlpUpdated ? `yt-dlp last updated ${st.ytdlpUpdated}` : undefined)}>
-            <Button
-              disabled={busy}
-              icon={busy ? <Spinner size="extra-tiny" /> : undefined}
-              onClick={async () => {
-                setBusy(true);
-                setToolNote("");
-                try {
-                  await api.installTools(tools.ytDlp && tools.ffmpeg);
-                  refresh();
-                  setToolNote("Checked just now");
-                  setChecks(null);
-                } catch (e) {
-                  setToolNote(String(e));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {busy ? "Working…" : tools.ytDlp && tools.ffmpeg ? "Check now" : "Get now"}
-            </Button>
-          </R>
-        </Group>
-      </>
-    ),
   };
 
   // Search (frame 13): every row whose title or description has the words, grouped by page; picking one jumps there.
   const q = query.trim().toLowerCase();
-  // A shortcut row's current keys count as its description (so "ctrl+n" finds it). Rows the page hides right now
-  // (Custom theme colors, schedule times) aren't listed: the jump would find nothing.
-  const keysFor = (id: string) => (id.startsWith("shortcut-") ? keysOf(id.slice(9) as ShortcutId) : "");
+  // Rows the page hides right now (Custom theme colors, schedule times, the proxy login) aren't listed: the jump
+  // would find nothing.
   const hidden = new Set([
     ...(custom ? [] : ["accent", "background", "contrast"]),
     ...(st.altScheduleEnabled ? [] : ["altTimes"]),
-    ...(isAndroid
-      ? [
-          "autostart",
-          "closeAction",
-          "soundButton",
-          "themeButton",
-          "keepAwake",
-          "magnet",
-          "proxyUser",
-          "proxyPassword",
-          "videoTools",
-          "toolYtDlp",
-          "toolFfmpeg",
-          "toolDeno",
-          "toolsTest",
-          "toolsAuto",
-          "toolsCheck",
-          "appUpdates",
-          "addon",
-          "takeover",
-          "askFirst",
-          "videoButton",
-          "browserTypes",
-          "browserMinKb",
-          "skipSites",
-          "altClick",
-          ...SHORTCUTS.map((x) => `shortcut-${x.id}`),
-        ]
-      : []),
+    ...(st.proxyMode === "custom" ? [] : ["proxyUser", "proxyPassword"]),
   ]);
   const results = q
-    ? Object.entries(ROWS).filter(([id, r]) => !hidden.has(id) && `${r.title} ${r.desc ?? ""} ${r.words ?? ""} ${keysFor(id)}`.toLowerCase().includes(q))
+    ? Object.entries(ROWS).filter(([id, r]) => !hidden.has(id) && `${r.title} ${r.desc ?? ""} ${r.words ?? ""}`.toLowerCase().includes(q))
     : [];
   const resultPages = [...new Set(results.map(([, r]) => r.page))];
   const searchPage = (
@@ -983,7 +690,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             {results
               .filter(([, r]) => r.page === p)
               .map(([id, r]) => (
-                <Row key={id} title={r.title === "WinDM" && version ? versionTitle : r.title} desc={r.desc ?? (keysFor(id) || undefined)} onClick={() => go(id)}>
+                <Row key={id} title={r.title === "WinDM" && version ? versionTitle : r.title} desc={r.desc} onClick={() => go(id)}>
                   <Button look="icon" label={`Go to ${r.title}`} icon={<I.ChevronRight size={16} />} onClick={(e) => (e.stopPropagation(), go(id))} />
                 </Row>
               ))}

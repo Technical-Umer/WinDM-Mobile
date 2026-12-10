@@ -5,9 +5,8 @@
 // the picked queue (the one used last until another is picked), its ▾ lists every queue + "New queue" (named right
 // there). Torrents have no Speed (owner's decision 8).
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
-import { api, closeFlyoutsOnPress, hostOf, MAIN_QUEUE, onFlyoutHidden, Queue } from "./api";
+import { api, hostOf, MAIN_QUEUE, Queue } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
@@ -16,9 +15,8 @@ import { Popover, PopoverSurface, PopoverTrigger } from "./ui/Popover";
 import { useQuiet, WindowFooter } from "./ui/Window";
 import { c, uiZoom } from "./theme";
 import { PreSpeedFlyout } from "./downloadwindow";
-import { useIsMobile, useUseInAppWindows } from "./responsive";
+import { useIsMobile } from "./responsive";
 
-const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 const useStyles = makeStyles({
   open: { backgroundColor: c.segmentOn },
@@ -119,60 +117,28 @@ export async function applyPreSpeed(id: string, taskIds: string[]) {
   }
 }
 
-/** Open a flyout window under a button of this window (the Download window's way, owner v1.8 test #55). */
-export async function openFlyoutUnder(btn: HTMLElement, kind: "speed" | "when" | "prespeed" | "queues", id: string, width: number, height: number) {
-  const r = btn.getBoundingClientRect();
-  const win = getCurrentWindow();
-  const [pos, scale] = await Promise.all([win.innerPosition(), win.scaleFactor()]);
-  // Above the button when the screen has no room under it (owner, 2026-11-28 late), decided by the backend.
-  return api.openFlyout(kind, id, pos.x / scale + r.left * uiZoom(), pos.y / scale + (r.bottom + 4) * uiZoom(), width, height, true, pos.y / scale + r.top * uiZoom());
-}
-
 function SpeedButton({ id, url, inApp, appLimitKbps = 0 }: { id: string; url: string; inApp?: boolean; appLimitKbps?: number }) {
   const s = useStyles();
-  const inAppFallback = useUseInAppWindows();
-  const inline = inApp ?? (!isSmallWin() && inAppFallback);
+  void inApp;
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  // The backend says when the flyout closes; while it's open, a press anywhere else here closes it (owner, 2026-11-28).
-  useEffect(() => {
-    if (inline) return;
-    return onFlyoutHidden(id, () => setOpen(false));
-  }, [id, inline]);
-  useEffect(() => (open && !inline ? closeFlyoutsOnPress(id) : undefined), [open, id, inline]);
-  // Built hidden right away, so the click only shows it (2026-11-28). Its choice starts empty until Speed ▾ is used.
-  useEffect(() => {
-    if (!inline) api.openFlyout("prespeed", id, 0, 0, 280, 120, false).catch(() => {});
-  }, [id, inline]);
-  const toggle = async () => {
-    if (!btn.current) return;
-    writePreSpeed(id, { on: false, limit: 512, remember: false, ...readPreSpeed(id), host: hostOf(url) ?? "" });
-    openFlyoutUnder(btn.current, "prespeed", id, 280, 120).then((shown) => setOpen(!!shown), () => setOpen(false));
-  };
-  if (inline) {
-    return (
-      <Popover
-        open={open}
-        onOpenChange={(o) => {
-          if (o) writePreSpeed(id, { on: false, limit: 512, remember: false, ...readPreSpeed(id), host: hostOf(url) ?? "" });
-          setOpen(o);
-        }}
-      >
-        <PopoverTrigger>
-          <Button ref={btn} data-flyout-button="" className={mergeClasses(open && s.open)} icon={<I.Speed size={14} />}>
-            Speed{open ? <I.ChevronUp size={12} /> : <I.ChevronDown size={12} />}
-          </Button>
-        </PopoverTrigger>
-        <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
-          <PreSpeedFlyout id={id} appLimitKbps={appLimitKbps} />
-        </PopoverSurface>
-      </Popover>
-    );
-  }
   return (
-    <Button ref={btn} data-flyout-button="" className={mergeClasses(open && s.open)} icon={<I.Speed size={14} />} onClick={toggle}>
-      Speed{open ? <I.ChevronUp size={12} /> : <I.ChevronDown size={12} />}
-    </Button>
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        if (o) writePreSpeed(id, { on: false, limit: 512, remember: false, ...readPreSpeed(id), host: hostOf(url) ?? "" });
+        setOpen(o);
+      }}
+    >
+      <PopoverTrigger>
+        <Button ref={btn} data-flyout-button="" className={mergeClasses(open && s.open)} icon={<I.Speed size={14} />}>
+          Speed{open ? <I.ChevronUp size={12} /> : <I.ChevronDown size={12} />}
+        </Button>
+      </PopoverTrigger>
+      <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
+        <PreSpeedFlyout id={id} appLimitKbps={appLimitKbps} />
+      </PopoverSurface>
+    </Popover>
   );
 }
 
@@ -204,9 +170,8 @@ const queuesHeight = (n: number) => 4 + n * 30 + 9 + 30 + 4; // queues, a line, 
  *  the queue used last. `id`: the start window's id; torrents (no start window) get one of their own. */
 export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }: { id?: string; queues?: Queue[]; disabled?: boolean; onLater: (queue: string) => void; inApp?: boolean }) {
   const s = useStyles();
-  const inAppFallback = useUseInAppWindows();
-  const inline = inApp ?? (!isSmallWin() && inAppFallback);
-  const mobile = useIsMobile() && !isSmallWin();
+  void inApp;
+  const mobile = useIsMobile();
   const [ownId] = useState(() => `later${Math.random().toString(36).slice(2, 10)}`);
   const id = windowId ?? ownId;
   const [extraQueues, setExtraQueues] = useState<Queue[]>([]);
@@ -225,21 +190,6 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }
     return () => window.removeEventListener("storage", sync);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  useEffect(() => {
-    if (inline) return;
-    return onFlyoutHidden(id, () => setOpen(false));
-  }, [id, inline]);
-  useEffect(() => (open && !inline ? closeFlyoutsOnPress(id) : undefined), [open, id, inline]);
-  // Built hidden right away, so the click only shows it (like Speed ▾).
-  useEffect(() => {
-    if (!inline) api.openFlyout("queues", id, 0, 0, QUEUES_WIDTH, queuesHeight(list.length), false).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, inline]);
-  const toggle = () => {
-    if (!arrow.current) return;
-    writePick(id, current);
-    openFlyoutUnder(arrow.current, "queues", id, QUEUES_WIDTH, queuesHeight(list.length)).then((shown) => setOpen(!!shown), () => setOpen(false));
-  };
   const arrowButton = (
     <Button
       ref={arrow}
@@ -250,7 +200,6 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }
       title="Pick a queue"
       disabled={disabled}
       icon={open ? <I.ChevronUp size={14} /> : <I.ChevronDown size={14} />}
-      onClick={inline ? undefined : toggle}
     />
   );
   return (
@@ -260,8 +209,7 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }
           Download later · <span className={s.queueName}>{name}</span>
         </span>
       </Button>
-      {inline ? (
-        <Popover
+      <Popover
           open={open}
           onOpenChange={(o) => {
             if (o) writePick(id, current);
@@ -283,9 +231,6 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }
             />
           </PopoverSurface>
         </Popover>
-      ) : (
-        arrowButton
-      )}
     </div>
   );
 }
@@ -294,7 +239,7 @@ export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }
  *  then New queue (named right here). Picking writes the pick for the start window and closes the flyout. */
 export function QueuesFlyout({ id, queues, inApp, onPick }: { id: string; queues: Queue[]; inApp?: boolean; onPick?: (queueId: string, created?: Queue) => void }) {
   const s = useStyles();
-  const mobile = useIsMobile() && !isSmallWin();
+  const mobile = useIsMobile();
   const [picked, setPicked] = useState(() => readPick(id) ?? lastQueue(queues));
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -308,8 +253,8 @@ export function QueuesFlyout({ id, queues, inApp, onPick }: { id: string; queues
     setPicked(q);
     writePick(id, q);
     setNaming(false);
-    if (inApp) onPick?.(q, created);
-    else api.flyoutDone().catch(() => {});
+    void inApp;
+    onPick?.(q, created);
   };
   const create = async () => {
     const n = name.trim();

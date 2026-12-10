@@ -1,6 +1,5 @@
-// Settings › Browser › Sites to skip (final design frame 10, owner 2026-11-29): downloads from these sites stay in the
-// browser. Type one site or paste many (spaces, commas or new lines between them), Add; × removes one; Remove all.
-// WinDM keeps the list (Settings.skipSites) and the add-on copies it (background.js syncPrefs).
+// A list of sites (General › Copied links to ignore): type one site or paste many (spaces, commas or new lines between
+// them), Add; × removes one; Remove all.
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { useState } from "react";
 import { I } from "./icons";
@@ -23,7 +22,7 @@ const useStyles = makeStyles({
   foot: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", fontSize: "12px", color: c.text2 },
 });
 
-/** Plain host names: no scheme, path or "*." in front, lower case. The backend cleans them again (control.rs). */
+/** Plain host names: no scheme, path or "*." in front, lower case. The backend cleans them again (clean_sites). */
 export function siteNames(text: string) {
   return text
     .split(/[\s,;]+/)
@@ -31,11 +30,7 @@ export function siteNames(text: string) {
     .filter(Boolean);
 }
 
-export function SitesToSkip({ sites, onChange }: { sites: string[]; onChange: (sites: string[]) => void }) {
-  return <SiteList id="skipSites" note="Downloads from these sites stay in the browser" label="Sites to skip" sites={sites} onChange={onChange} />;
-}
-
-/** A list of sites in the Sites to skip look (also General › Copied links to ignore, Round H). */
+/** A list of sites (General › Copied links to ignore, Round H). */
 export function SiteList({ id, note, label, sites, onChange }: { id: string; note: string; label: string; sites: string[]; onChange: (sites: string[]) => void }) {
   const s = useStyles();
   const isMobile = useIsMobile();

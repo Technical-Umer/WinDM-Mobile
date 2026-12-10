@@ -7,18 +7,16 @@ export function hasTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-/** The Android app's WebView (its browser name says Android). */
-const ON_ANDROID_UA = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
-
 /**
- * Phone layout: narrow windows, and Android phones in landscape too. Without `platform` the browser name decides,
- * so every component agrees (2026-12-10: in landscape some used the desktop layout and some the phone one, which
- * left 30 px settings rows and 16 px checkboxes on a touch screen).
+ * Phone layout below 960 px, so phones in landscape get it too and every component agrees (2026-12-10: in landscape
+ * some used the wide layout and some the phone one, which left 30 px settings rows and 16 px checkboxes). Tablets get
+ * the wide layout.
  */
 export function isMobileViewport(platform?: string): boolean {
   if (typeof window === "undefined") return false;
-  const android = platform ? platform === "android" : ON_ANDROID_UA;
-  return window.innerWidth < MOBILE_BREAKPOINT || (android && window.innerWidth < ANDROID_LANDSCAPE_BREAKPOINT);
+  void platform;
+  // A phone in landscape is still a phone; a tablet (960 px and wider) gets the wide layout.
+  return window.innerWidth < ANDROID_LANDSCAPE_BREAKPOINT;
 }
 
 export function useIsMobile(platform?: string): boolean {
@@ -106,9 +104,4 @@ export function useKeyboardOpen(): boolean {
   }, []);
 
   return open;
-}
-
-export function useUseInAppWindows(platform?: string): boolean {
-  const isMobile = useIsMobile(platform);
-  return platform === "android" || isMobile || !hasTauriRuntime();
 }
