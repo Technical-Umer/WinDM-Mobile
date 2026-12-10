@@ -260,17 +260,13 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * The folder itself in a files app; the Downloads screen only as the last resort. Most files apps ignore the
-     * folder in a generic "view this folder" request and open their own start page (device test 2026-12-10, Samsung
-     * My Files: Show in folder opened Download instead of the torrent's folder), so ask the known apps by name first.
+     * The folder itself in a files app; the Downloads screen only as the last resort. A generic "view this folder"
+     * request is taken by apps that ignore the folder and show their own start page, and Samsung My Files' launch
+     * action didn't open the folder either (device tests 2026-12-10). The system Files app (DocumentsUI) does open a
+     * folder given as a document link, so it goes first, by name; the route taken is logged ("WinDM" tag).
      */
     private fun openFolder(dir: File): Boolean {
       val abs = dir.absolutePath
-      // Samsung My Files: its own launch action takes a start path.
-      val samsung = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES").apply {
-        putExtra("samsung.myfiles.intent.extra.START_PATH", abs)
-      }
-      if (launch(samsung)) return true
       @Suppress("DEPRECATION")
       val root = Environment.getExternalStorageDirectory().absolutePath
       if (abs == root || abs.startsWith("$root/")) {
@@ -281,12 +277,21 @@ class MainActivity : TauriActivity() {
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
           if (pkg != null) setPackage(pkg)
         }
-        // Google's and Android's own Files (DocumentsUI) open a folder given this way.
-        for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui", null)) {
-          if (launch(view(pkg))) return true
+        for (pkg in listOf("com.google.android.documentsui", "com.android.documentsui")) {
+          if (launch(view(pkg))) return logged("documentsui $pkg", abs)
         }
+        val samsung = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES").apply {
+          putExtra("samsung.myfiles.intent.extra.START_PATH", abs)
+        }
+        if (launch(samsung)) return logged("samsung my files", abs)
+        if (launch(view(null))) return logged("any files app", abs)
       }
-      return launch(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))
+      return launch(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) && logged("downloads screen", abs)
+    }
+
+    private fun logged(route: String, path: String): Boolean {
+      android.util.Log.i("WinDM", "open folder via $route: $path")
+      return true
     }
 
     @JvmStatic

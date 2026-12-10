@@ -1,0 +1,50 @@
+# Builds the Android app (arm64 APK, release, unsigned) on every push to main and every pull request, so the
+# Android-only code (`#[cfg(target_os = "android")]`, the Kotlin in gen/android) is compiled, not just the Windows
+# build. The APK is kept as a build artifact; sign it yourself (apksigner) to install it.
+name: Android build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 30.0.16248370
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windm/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - name: Android SDK platform, build tools and NDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Frontend packages
+        working-directory: windm
+        run: npm ci
+      - name: APK (arm64, release, unsigned)
+        working-directory: windm
+        run: npx tauri android build --target aarch64 --apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDM-android-arm64-unsigned
+          path: windm/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+          if-no-files-found: error

@@ -679,7 +679,10 @@ pub(crate) fn plain_error(e: &windm_core::WindmError, retry_for: Duration) -> St
             format!("Couldn't reach the site ({why}).")
         }
         // Round I: the site limits connections and kept saying so even to one.
-        E::TooManyRequests(_) => "The site says too many downloads are coming from this PC (429). What's downloaded so far is kept: use Retry in a few minutes.".to_string(),
+        E::TooManyRequests(_) => format!(
+            "The site says too many downloads are coming from this {} (429). What's downloaded so far is kept: use Retry in a few minutes.",
+            if cfg!(target_os = "android") { "device" } else { "PC" }
+        ),
         E::ConnectionLost => format!("No connection for {} minutes, so it paused. Resume continues it.", retry_for.as_secs().div_ceil(60)),
         other => return other.to_string(),
     };

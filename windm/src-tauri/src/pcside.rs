@@ -31,6 +31,7 @@ pub fn set_start_with_windows(on: bool) {
 }
 
 /// Checks every 20 s whether to keep the PC awake; `busy` says whether something downloads and the setting is on.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn spawn_keep_awake(busy: impl Fn() -> bool + Send + 'static) {
     std::thread::spawn(move || {
         let mut held = false;

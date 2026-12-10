@@ -4,6 +4,13 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed
+- Show in folder now tries the system Files app (DocumentsUI) first, since it opens the folder it's given, then Samsung My Files, then any files app. Build 6 put My Files first; it accepted the launch but ignored the folder. The route used is logged under the `WinDM` logcat tag.
+- Android no longer starts desktop-only work: the browser add-on's control port, the "Start with Windows" registry check (it ran `reg.exe`) and the keep-the-PC-awake loop.
+- The Activity log's start line on Android names the Android version and phone (`getprop`) instead of running `cmd /c ver` and asking for yt-dlp, FFmpeg and Deno.
+- Messages Android users see say "device" instead of "PC" (missing file, too many requests).
+- CI: a new **Android build** workflow builds the arm64 APK (release, unsigned) on pushes to main and on pull requests, and keeps it as an artifact. The Windows workflow now runs the app's tests with `--lib`: since the Android port they live in the library, and `--bin windm` ran none. `docs/BUILDING.md` has an Android section.
+
 ### Added
 - Encrypted secrets on Android: a download's browser cookies and referrer (`secure.rs`) and the proxy login (`credentials.rs`) are now encrypted with AES-256-GCM using a key held in the Android Keystore (`SecureStore.kt`, `android::keystore`). Nothing is written in the clear if the Keystore refuses. Files from earlier Android builds, which carry no `WDMK1` mark, are still read.
 - The proxy user name and password can now be set on Android (Settings › Advanced, with your own proxy chosen). Before, they were hidden because there was nowhere safe to keep them.

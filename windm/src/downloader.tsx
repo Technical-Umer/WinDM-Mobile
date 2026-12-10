@@ -30,6 +30,8 @@ import { Column, StatusLabel, Table, Tone, usePageKeys } from "./ui/Table";
 import { Checkbox } from "./ui/Toggles";
 import { pressed } from "./shortcuts";
 
+const ON_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
 /** Opens a download's file or folder; a file that was moved or deleted shows a message instead (FEEDBACK #15). */
 let notice: (text: string) => void = () => {};
 function openFile(id: string, reveal: boolean) {
@@ -392,7 +394,7 @@ export function DownloaderHome({
             <Highlight text={t.fileName} q={query} />
           </span>
           {missing.has(t.id) && (
-            <Tooltip content="Not on your PC any more (moved or deleted)" relationship="label" withArrow>
+            <Tooltip content={`Not on your ${ON_ANDROID ? "device" : "PC"} any more (moved or deleted)`} relationship="label" withArrow>
               <span className={s.gone}>
                 <I.Failed size={14} />
               </span>

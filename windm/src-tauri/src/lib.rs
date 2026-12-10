@@ -466,6 +466,8 @@ pub fn run() {
             // Activity (owner, #144): WinDM and Windows versions and the tools, once at start.
             tauri::async_runtime::spawn(errors::note_start(app.handle().clone()));
             appupdate::start(app.handle().clone());
+            // The browser add-on's control port: there's no add-on on Android, so no local port to open there.
+            #[cfg(not(target_os = "android"))]
             control::spawn(engine.clone());
             // Started by a magnet link / .torrent file: open it once the window is ready.
             if let Some(t) = torrent_arg(&std::env::args().collect::<Vec<_>>()) {
@@ -477,17 +479,22 @@ pub fn run() {
                 });
             }
             // Started by Windows at sign-in (Settings › Start with Windows): stay in the tray.
+            #[cfg(desktop)]
             if std::env::args().any(|a| a == pcside::TRAY_ARG) {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
             }
-            // Keep the Run value pointing at this WinDM (it may have been installed somewhere else since).
-            if engine.settings().start_with_windows {
-                std::thread::spawn(|| pcside::set_start_with_windows(true));
+            // Keep the Run value pointing at this WinDM (it may have been installed somewhere else since). Windows only:
+            // on Android this ran reg.exe, and keeping the device awake is DownloadService's job.
+            #[cfg(windows)]
+            {
+                if engine.settings().start_with_windows {
+                    std::thread::spawn(|| pcside::set_start_with_windows(true));
+                }
+                let busy = engine.clone();
+                pcside::spawn_keep_awake(move || busy.settings().keep_awake && busy.tasks().iter().any(|t| t.status == engine::Status::Downloading));
             }
-            let busy = engine.clone();
-            pcside::spawn_keep_awake(move || busy.settings().keep_awake && busy.tasks().iter().any(|t| t.status == engine::Status::Downloading));
             let sweeper = engine.clone();
             tauri::async_runtime::spawn(async move {
                 loop {

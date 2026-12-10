@@ -303,7 +303,11 @@ fn on_disk(task: &engine::Task) -> Option<std::path::PathBuf> {
     std::fs::read_dir(folder).ok()?.flatten().next().map(|_| folder.to_path_buf())
 }
 
-pub const MISSING_FILE: &str = "This file isn't on your PC any more. It was moved or deleted.";
+pub const MISSING_FILE: &str = if cfg!(target_os = "android") {
+    "This file isn't on your device any more. It was moved or deleted."
+} else {
+    "This file isn't on your PC any more. It was moved or deleted."
+};
 
 /// Finished downloads whose file is gone (moved or deleted outside WinDM).
 #[tauri::command]

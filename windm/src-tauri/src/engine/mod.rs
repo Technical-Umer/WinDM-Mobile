@@ -1136,7 +1136,9 @@ impl Engine {
         s.torrent_peer_limit = s.torrent_peer_limit.clamp(10, 2000);
         if self.settings().start_with_windows != s.start_with_windows {
             let on = s.start_with_windows;
-            std::thread::spawn(move || crate::pcside::set_start_with_windows(on));
+            if cfg!(windows) {
+                std::thread::spawn(move || crate::pcside::set_start_with_windows(on));
+            }
         }
         let sweep = self.settings().remove_finished != s.remove_finished;
         // "Right away" counts from when it's picked: the finished downloads already in the list stay (found in the

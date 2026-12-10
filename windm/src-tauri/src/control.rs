@@ -1,6 +1,8 @@
 //! Local control port (127.0.0.1:47235, `windm-core::ipc`): the browser
 //! extension's native messaging host (`windm-nmhost`) hands captured
 //! downloads to the running WinDM here. Ported from WinDM.
+// Android has no browser add-on, so the control port isn't started there (lib.rs).
+#![cfg_attr(target_os = "android", allow(dead_code))]
 
 use crate::lock::Lock;
 use std::path::PathBuf;

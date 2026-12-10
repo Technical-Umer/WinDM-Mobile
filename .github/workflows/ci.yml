@@ -29,4 +29,5 @@ jobs:
       - name: Engine tests
         run: cargo test -p windm-core
       - name: App tests
-        run: cargo test -p windm --bin windm
+        # The app's code (and its tests) live in the windm_lib library since the Android port; --bin ran none.
+        run: cargo test -p windm --lib
