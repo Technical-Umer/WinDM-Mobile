@@ -4,6 +4,14 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (Site grabber)
+- On phones, the grabbed file list can be scrolled again. The page header, filters and list now scroll together, so the list is no longer squeezed to a 16 px sliver between them and the download bar. The download bar is more compact on phones: the folder field became a "Save to" button, and the chosen folder's name shows in the count line.
+- Android: no more endless spinner where the page picture would be (it needs Edge, so it isn't shown on Android).
+- Android: Save as HTML works. Without Edge it saves the page's own HTML (`.html`) instead of failing with "Microsoft Edge wasn't found".
+- Android: Grab SVGs is shown. Without Edge it reads the SVGs from the page's HTML.
+- Android: the GIFs tab is hidden, since only the browser add-on can fill it. "Copy" on a saved site's file becomes **Share** (the system share sheet, new `share_files` command and `MainActivity.shareFiles`).
+- Show in folder on saved-site files (and the other "Open folder" buttons given a file) now shows the folder, instead of opening the file itself. `open_folder` takes `reveal`, and reports when no app opened it.
+
 ### Changed
 - Show in folder now tries the system Files app (DocumentsUI) first, since it opens the folder it's given, then Samsung My Files, then any files app. Build 6 put My Files first; it accepted the launch but ignored the folder. The route used is logged under the `WinDM` logcat tag.
 - Android no longer starts desktop-only work: the browser add-on's control port, the "Start with Windows" registry check (it ran `reg.exe`) and the keep-the-PC-awake loop.

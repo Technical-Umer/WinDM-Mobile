@@ -260,6 +260,17 @@ pub fn open_file(path: &std::path::Path, reveal: bool) -> bool {
     .unwrap_or(false)
 }
 
+/// The system share sheet for these files (FileProvider links, read access granted to the app picked).
+#[cfg(target_os = "android")]
+pub fn share_files(paths: &[String]) -> bool {
+    let joined = paths.join("\n");
+    jvm::with_class(|env, cls| {
+        let p = jvm::string(env, &joined)?;
+        env.call_static_method(cls, "shareFiles", "(Ljava/lang/String;)Z", &[JValue::Object(&p)])?.z()
+    })
+    .unwrap_or(false)
+}
+
 /// Open a web link in the browser.
 #[cfg(target_os = "android")]
 pub fn open_url(url: &str) -> bool {

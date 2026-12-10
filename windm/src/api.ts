@@ -408,7 +408,7 @@ export const api = {
   lastSvgs: () => invoke<{ page: string; title: string; items: { name: string; svg: string; source: string }[]; at: number } | null>("last_svgs"),
   listFolderGrabs: (kind: "Link Grabber" | "SVG Grabber" | "GIFs") => invoke<FolderGrab[]>("list_folder_grabs", { kind }),
   listGrabFiles: (kind: "Link Grabber" | "SVG Grabber" | "GIFs", site: string) => invoke<{ path: string; name: string; size: number; at: number }[]>("list_grab_files", { kind, site }),
-  openPath: (path: string) => invoke("open_folder", { path }),
+  openPath: (path: string) => invoke("open_folder", { path, reveal: false }),
   renameTask: (id: string, name: string) => invoke("rename_task", { id, name }),
   windowPayload: (id: string) => invoke<unknown>("window_payload", { id }),
   openDownloadWindow: (id: string) => invoke("open_download_window", { id }),
@@ -424,7 +424,10 @@ export const api = {
   /** Which of these names are already in that folder (File already exists for saved files). */
   existingNames: (kind: "SVG Grabber" | "Link Grabber" | "GIFs" | "GIFs & Stickers", site: string, names: string[]) => invoke<Existing[]>("existing_names", { kind, site, names }),
   grabFolder: (kind: "SVG Grabber" | "Link Grabber" | "GIFs" | "GIFs & Stickers", site: string) => invoke<string>("grab_folder", { kind, site }),
-  openFolder: (path: string) => invoke("open_folder", { path }),
+  /** A folder opens; a file is shown in its folder. */
+  openFolder: (path: string) => invoke("open_folder", { path, reveal: true }),
+  /** Android: send files to another app through the system share sheet. */
+  shareFiles: (paths: string[]) => invoke("share_files", { paths }),
   listGifs: () => invoke<SavedGif[]>("list_gifs"),
   readMedia: (path: string) => invoke<string>("read_media", { path }),
   confirmDownload: (id: string, taskId: string | null, started: boolean) => invoke("confirm_download", { id, taskId, started }),

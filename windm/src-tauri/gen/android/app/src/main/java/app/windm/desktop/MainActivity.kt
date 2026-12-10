@@ -229,6 +229,34 @@ class MainActivity : TauriActivity() {
     @JvmStatic
     fun unprotect(data: ByteArray): ByteArray? = SecureStore.decrypt(data)
 
+    /** The system share sheet for WinDM's own files (one path per line), handed over through the FileProvider. */
+    @JvmStatic
+    fun shareFiles(paths: String): Boolean {
+      val ctx = appContext ?: return false
+      return try {
+        val uris = ArrayList<Uri>()
+        val types = HashSet<String>()
+        for (p in paths.split('\n').filter { it.isNotBlank() }) {
+          val f = File(p)
+          if (!f.isFile) continue
+          uris.add(FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f))
+          types.add(MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*")
+        }
+        if (uris.isEmpty()) return false
+        val type = types.singleOrNull() ?: "*/*"
+        val send = if (uris.size == 1) {
+          Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris[0]) }
+        } else {
+          Intent(Intent.ACTION_SEND_MULTIPLE).apply { putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
+        }
+        send.type = type
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        launch(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+      } catch (_: Exception) {
+        false
+      }
+    }
+
     /** Opens a web link in the browser. */
     @JvmStatic
     fun openUrl(url: String): Boolean = launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

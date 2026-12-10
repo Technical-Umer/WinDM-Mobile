@@ -160,6 +160,7 @@ pub async fn page_pdf(exe: &Path, profile: &Path, url: &str, extra: &[String]) -
 
 /// The page as one MHTML file: the page as the browser built it, with every picture and style inside, so it opens
 /// offline in Edge looking like the site (owner, v1.8 test #71: the plain HTML was only 70–80 % right).
+#[cfg_attr(target_os = "android", allow(dead_code))] // Android saves the plain HTML instead (site.rs)
 pub async fn page_mhtml(exe: &Path, profile: &Path, url: &str, extra: &[String]) -> Result<String, String> {
     with_page(exe, profile, url, extra, async |page| {
         let r = page.call("Page.captureSnapshot", json!({ "format": "mhtml" })).await?;
