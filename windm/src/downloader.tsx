@@ -570,7 +570,7 @@ export function DownloaderHome({
         <div className={s.filterStrip} role="tablist" aria-label="Download filters">
           {[
             { id: "all", label: "All" },
-            { id: "downloading", label: "Downloading" },
+            { id: "downloading", label: "Unfinished" },
             { id: "finished", label: "Finished" },
             { id: "failed", label: "Failed" },
             ...queues.map((q) => ({ id: `queues/${q.id}`, label: q.running ? `${q.name} (running)` : q.name })),
@@ -928,7 +928,7 @@ function RowMenu({
         </MenuItem>
       )}
       {!many && done && (
-        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openFile(task.id, false))}>
+        <MenuItem icon={<I.Open />} onClick={run(() => openFile(task.id, false))}>
           Open
         </MenuItem>
       )}
@@ -943,7 +943,7 @@ function RowMenu({
         </MenuItem>
       )}
       {!many && !done && (
-        <MenuItem icon={<I.Window />} secondaryContent="Enter" onClick={run(() => openWindow(task.id))}>
+        <MenuItem icon={<I.Window />} onClick={run(() => openWindow(task.id))}>
           Download window
         </MenuItem>
       )}
@@ -964,11 +964,11 @@ function RowMenu({
         </MenuItem>
       )}
       <MenuDivider />
-      <MenuItem icon={<I.Copy />} secondaryContent="Ctrl+C" onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
+      <MenuItem icon={<I.Copy />} onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
         {many ? "Copy links" : "Copy link"}
       </MenuItem>
       {!many && done && (
-        <MenuItem icon={<I.Rename />} secondaryContent="F2" onClick={run(() => onRename(task))}>
+        <MenuItem icon={<I.Rename />} onClick={run(() => onRename(task))}>
           Rename
         </MenuItem>
       )}
@@ -1010,7 +1010,7 @@ function RowMenu({
         </MenuItem>
       )}
       <MenuDivider />
-      <MenuItem icon={<I.Delete />} secondaryContent="Delete" onClick={run(() => onDelete(tasks))}>
+      <MenuItem icon={<I.Delete />} onClick={run(() => onDelete(tasks))}>
         Delete
       </MenuItem>
     </ExplorerMenu>

@@ -240,7 +240,7 @@ export function SchedulerPopup({ state, refresh, onClose, initialQueue }: { stat
         <>
           <span className={s.section}>When</span>
           <Group>
-            <Row title="Start the queue at" desc="On the days below. WinDM must be running (the tray is fine).">
+            <Row title="Start the queue at" desc="On the days below. WinDM must be open or running in the background.">
               <TimeField label="Start time" value={q.startTime} onChange={(v) => save({ startTime: v })} />
               {sw(q.startEnabled, (v) => ({ startEnabled: v }))}
             </Row>

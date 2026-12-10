@@ -21,7 +21,7 @@ import {
 } from "@fluentui/react-components";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
-import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, Queue, SavedSite, Settings, Task } from "./api";
+import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, MAIN_QUEUE, normalizeUrl, routeLink, sureRoute, Queue, SavedSite, Settings, Task } from "./api";
 import { accentVars, applyRootTheme, applyText, buildTheme, captionCloseHover, Mode as ThemeMode, resolveTheme, themeVars, winui } from "./theme";
 import { SettingsPopup as SettingsPopupInner } from "./settings";
 // Settings shows no download progress: it renders again only when its own props change (launch review M6).
@@ -374,6 +374,23 @@ export function App() {
     setMobileModal({ kind: "video", url: a.url });
   };
   const [pending, setPending] = useState<{ title: string; action: string; until: number } | null>(null);
+  // "New queue" makes one ("Queue N", like the Scheduler's own New queue) and opens the Scheduler on it; it only
+  // opened the Scheduler on Main queue (adb test 2026-12-11).
+  const newQueue = async () => {
+    const queues = state?.queues ?? [];
+    const base = queues.find((q) => q.id === MAIN_QUEUE) ?? queues[0];
+    if (!base) return setPopup("scheduler");
+    let n = 1;
+    while (queues.some((x) => x.name === `Queue ${n}`)) n++;
+    try {
+      const created = await api.putQueue({ ...base, id: "", name: `Queue ${n}`, running: false, nextRun: null, startEnabled: false, stopEnabled: false, repeatEnabled: false, onDone: "nothing" });
+      refresh();
+      setSchedulerQueue(created.id);
+    } catch {
+      /* the Scheduler still opens */
+    }
+    setPopup("scheduler");
+  };
   // A download's window (owner, v1.4), over the page.
   const setWindowId = (id: string | null) => {
     if (id) setMobileModal({ kind: "dl", taskId: id });
@@ -844,7 +861,7 @@ export function App() {
         queues={state?.queues ?? []}
         value={dlFilter}
         onSelect={(v) => {
-          if (v === "new-queue") setPopup("scheduler");
+          if (v === "new-queue") newQueue();
           else {
             setDlFilter(v);
             setShowErrors(false); // a list picked while the Error log is open shows that list (owner, v1.9.5 test #3)
@@ -1087,8 +1104,6 @@ export function App() {
                   placeholder={nav.section === "torrents" ? "Paste a magnet or .torrent link" : "Paste any link"}
                   {...linkFieldProps}
                   contentBefore={nav.section === "torrents" ? <I.Magnet size={14} /> : <I.Link />}
-                  // A small hint of the shortcut while the field is empty (owner, 2026-11-28 late: minimal).
-                  contentAfter={link ? undefined : <Keys keys={keysOf("paste")} hint />}
                   onChange={(_, d) => setLink(d.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && link.trim()) {
@@ -1198,7 +1213,7 @@ export function App() {
                 onAdd={() => openAdd("")}
                 openWindow={setWindowId}
                 onCount={setShownCount}
-                onNewQueue={() => setPopup("scheduler")}
+                onNewQueue={newQueue}
                 onQueueSettings={(id) => {
                   setSchedulerQueue(id);
                   setPopup("scheduler");

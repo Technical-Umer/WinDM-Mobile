@@ -8,13 +8,15 @@ import { Dialog } from "./ui/Dialog";
 import { Field } from "./ui/Field";
 import { Spinner } from "./ui/Spinner";
 
-/** Where browsing starts and how far Up goes: without "All files access" WinDM can only save inside Download. */
+/** Where browsing starts. Without "All files access" Android lets WinDM save inside Download and Documents (check_folder
+ *  tries each folder before it is taken). */
 const DEFAULT_ANDROID_ROOT = "/storage/emulated/0/Download";
 const STORAGE_ROOT = "/storage/emulated/0";
 
 const QUICK_PATHS = [
   { label: "WinDM", path: "/storage/emulated/0/Download/WinDM" },
   { label: "Download", path: "/storage/emulated/0/Download" },
+  { label: "Documents", path: "/storage/emulated/0/Documents" },
 ];
 
 type PickerRequest = {
@@ -300,7 +302,7 @@ export function FolderPickerHost() {
         })}
       </div>
 
-      {pickError ? <div className={s.error}>{pickError}</div> : <div className={s.hint}>WinDM saves into Download or a folder inside it.</div>}
+      {pickError ? <div className={s.error}>{pickError}</div> : <div className={s.hint}>WinDM saves into Download or Documents, or a folder inside them.</div>}
 
       <div className={s.list} role="list" aria-label="Subfolders">
         {loading ? (

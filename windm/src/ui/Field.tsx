@@ -158,6 +158,11 @@ export function Field({ search, className, ...p }: InputProps & { search?: boole
   const compact = "data-compact" in p && (p as Record<string, unknown>)["data-compact"] !== undefined;
   return (
     <Input
+      // No automatic capitals or autocorrect unless a field asks for them: none of WinDM's fields holds a sentence,
+      // and the keyboard turned "http://" into "Http://" and a user name into "Windmtest" (adb test 2026-12-11).
+      autoCapitalize="off"
+      autoCorrect="off"
+      spellCheck={false}
       {...p}
       appearance="filled-lighter"
       contentBefore={search ? <span className={s.icon}><I.Search size={14} /></span> : p.contentBefore}

@@ -424,6 +424,9 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
         {picked.size > 0 ? (
           <span className={s.pickBar}>
             {picked.size} picked
+            <V2Button icon={<I.Share size={14} />} onClick={() => api.shareFiles([...picked]).catch(() => {})}>
+              Share
+            </V2Button>
             <V2Button icon={<I.Delete size={14} />} onClick={removePicked}>
               Remove from list
             </V2Button>
@@ -482,6 +485,11 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
               <Button icon={<I.Folder />} onClick={() => item.path && api.openFolder(item.path)}>
                 Show in folder
               </Button>
+              {/* Sends the file to another app (the Android share sheet; adb test 2026-12-11: only the long-press
+                  menu had it). */}
+              <Button icon={<I.Share />} onClick={() => item.path && api.shareFiles([item.path]).catch(() => {})}>
+                Share
+              </Button>
               <Button appearance="primary" icon={<I.Open />} onClick={() => item.path && api.openPath(item.path)}>
                 Open
               </Button>
@@ -502,14 +510,14 @@ function SavedSiteView({ site, query, onGrab, onSvgs, onRemoved, isMobile: propM
       )}
       {menu && (
         <ExplorerMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
-          <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={() => { api.openPath(menu.file.path); setMenu(null); }}>
+          <MenuItem icon={<I.Open />} onClick={() => { api.openPath(menu.file.path); setMenu(null); }}>
             Open
           </MenuItem>
           <MenuItem icon={<I.Folder />} onClick={() => { api.openFolder(menu.file.path); setMenu(null); }}>
             Show in folder
           </MenuItem>
           {/* No file clipboard on Android: the system share sheet sends the file to another app instead. */}
-          <MenuItem icon={<I.Copy />} onClick={() => { api.shareFiles([menu.file.path]).catch(() => {}); setMenu(null); }}>
+          <MenuItem icon={<I.Share />} onClick={() => { api.shareFiles([menu.file.path]).catch(() => {}); setMenu(null); }}>
             Share
           </MenuItem>
         </ExplorerMenu>

@@ -401,8 +401,9 @@ export function GrabberPage({
 
   const show = (found: GrabbedLink[]) => {
     setLinks(found);
-    // Everything except images starts ticked.
-    setPicked(new Set(found.filter((l) => l.category !== "images").map((l) => l.url)));
+    // Nothing starts ticked: on a phone, often on mobile data, ticking everything offered ~5 GB at one tap (adb test
+    // 2026-12-11). "Select all" is one tap away.
+    setPicked(new Set());
     setFormat("all");
     setGrabbedAt(Date.now());
   };

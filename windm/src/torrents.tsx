@@ -174,6 +174,21 @@ const sorters: Record<SortKey, (a: Task, b: Task) => number> = {
   ratio: (a, b) => ratio(a) - ratio(b),
 };
 
+/** A .torrent file picked on Android shows as its name, not its `content://…` address (adb test 2026-12-11); the
+ *  address stays the source. Links and magnets show as they are. */
+function fileShown(src: string): string {
+  if (!/^content:\/\//i.test(src)) return src;
+  let last = src.split("/").pop() ?? src;
+  try {
+    last = decodeURIComponent(last);
+  } catch {
+    /* keep it as it is */
+  }
+  const name = last.split(/[/:]/).pop() ?? "";
+  // Some providers give only a number (Downloads: "msf:1000123").
+  return /\.torrent$/i.test(name) ? name : "Picked .torrent file";
+}
+
 export function TorrentsPage({
   state,
   prefill,
@@ -540,11 +555,11 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
       <div className={s.row}>
         <Field
           style={{ flex: "1 1 180px", minWidth: 0 }}
-          value={src}
+          value={fileShown(src)}
           placeholder="magnet:?xt=urn:btih:…"
           {...linkFieldProps}
           contentBefore={<I.Magnet size={14} />}
-          onChange={(_, d) => setSrc(d.value)}
+          onChange={(_, d) => setSrc(d.value === fileShown(src) ? src : d.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -704,7 +719,7 @@ function TorrentMenu({
         </MenuItem>
       )}
       {!many && done && (
-        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openOrSay(task.id, false).catch(() => {}))}>
+        <MenuItem icon={<I.Open />} onClick={run(() => openOrSay(task.id, false).catch(() => {}))}>
           Open
         </MenuItem>
       )}
@@ -714,7 +729,7 @@ function TorrentMenu({
         </MenuItem>
       )}
       {!many && !done && (
-        <MenuItem icon={<I.Window />} secondaryContent="Enter" onClick={run(() => openWindow(task.id))}>
+        <MenuItem icon={<I.Window />} onClick={run(() => openWindow(task.id))}>
           Download window
         </MenuItem>
       )}
@@ -730,11 +745,11 @@ function TorrentMenu({
         </MenuItem>
       )}
       <MenuDivider />
-      <MenuItem icon={<I.Copy />} secondaryContent="Ctrl+C" onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
+      <MenuItem icon={<I.Copy />} onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
         {many ? "Copy magnet links" : "Copy magnet link"}
       </MenuItem>
       <MenuDivider />
-      <MenuItem icon={<I.Delete />} secondaryContent="Delete" onClick={run(() => onDelete(tasks))}>
+      <MenuItem icon={<I.Delete />} onClick={run(() => onDelete(tasks))}>
         Delete
       </MenuItem>
     </ExplorerMenu>

@@ -54,7 +54,6 @@ type RowText = { page: PageId; sub?: SubId; title: string; desc?: string; words?
 const ROWS = {
   // General
   version: { page: "general", title: "WinDM", desc: "This app's version", words: "update version" },
-  help: { page: "general", title: "Help", desc: "Learn how to use WinDM · the help page comes later" },
   folder: { page: "general", title: "Download folder", desc: "Where your downloads are saved" },
   exists: { page: "general", title: "If a file already exists", desc: "A file with the same name is already there" },
   clipboard: { page: "general", title: "Offer to download copied links", desc: "Copy a download link anywhere. WinDM asks if you want it" },
@@ -64,7 +63,7 @@ const ROWS = {
   background: { page: "appearance", title: "Background color" },
   contrast: { page: "appearance", title: "Contrast", desc: "How much cards stand out" },
   frosted: { page: "appearance", title: "Frosted pop-ups", desc: "Pop-ups look like frosted glass", words: "blur glass transparent" },
-  animIcons: { page: "appearance", title: "Animated icons", desc: "Icons move when you point at them" },
+  animIcons: { page: "appearance", title: "Animated icons", desc: "Icons move when you tap them" },
   size: { page: "appearance", title: "Size", desc: "Makes text and buttons bigger", words: "zoom scale large" },
   // Notifications & sounds
   notifyWindows: { page: "notifications", title: "Notifications", desc: "For downloads and queues, while WinDM isn't on screen", words: "toast alert" },
@@ -73,7 +72,7 @@ const ROWS = {
   notifyFailed: { page: "notifications", sub: "notifications", title: "Download failed" },
   notifyTorrent: { page: "notifications", sub: "notifications", title: "Torrent finished" },
   notifyQueue: { page: "notifications", sub: "notifications", title: "Queue finished", desc: "Everything in a queue is done" },
-  sounds: { page: "notifications", title: "Sounds", desc: "Short sounds for clicks and finished downloads" },
+  sounds: { page: "notifications", title: "Sounds", desc: "Short sounds for taps and finished downloads" },
   chooseSounds: { page: "notifications", title: "Choose sounds", desc: "Clicks, switches, finished and more" },
   ...Object.fromEntries(SOUND_GROUPS.map((g) => [`sound-${g.id}`, { page: "notifications", sub: "sounds", title: g.title, desc: g.desc || undefined }])),
   // Downloads
@@ -111,7 +110,7 @@ const ROWS = {
   proxy: { page: "advanced", title: "Proxy", desc: "Most people don't need one", words: "socks http network" },
   proxyUser: { page: "advanced", title: "Proxy user name", desc: "Only if your proxy asks for a login", words: "proxy login password" },
   proxyPassword: { page: "advanced", title: "Proxy password", desc: "Kept encrypted on this device, not in WinDM's settings", words: "proxy login" },
-  userAgent: { page: "advanced", title: "Browser name", desc: "What WinDM tells servers it is. Downloads from your browser keep its own", words: "user agent ua edge chrome firefox" },
+  userAgent: { page: "advanced", title: "Browser name", desc: "What WinDM tells servers it is", words: "user agent ua edge chrome firefox" },
   rpc: { page: "advanced", title: "Let other apps send downloads", desc: "For apps made for aria2. Only apps on this device can", words: "aria2 rpc api json ariang" },
   rpcPort: { page: "advanced", title: "Port", desc: "aria2's own port is 6800", words: "aria2 rpc" },
   rpcSecret: { page: "advanced", title: "Secret code", desc: "Other apps must use it (aria2 calls it \"secret token\")", words: "aria2 rpc token" },
@@ -121,9 +120,8 @@ const ROWS = {
   resetSettings: { page: "advanced", title: "Reset all settings", desc: "Your downloads stay", words: "default" },
   // About & privacy
   about: { page: "about", title: "WinDM", desc: "A download manager for Android" },
-  tour: { page: "about", title: "Welcome tour", desc: "See what WinDM can do · comes in a later version" },
   accounts: { page: "about", title: "No accounts", desc: "WinDM never asks you to sign in" },
-  cookies: { page: "about", title: "Browser cookies", desc: "Used only to finish that one download" },
+  cookies: { page: "about", title: "Your data stays on this phone", desc: "Downloads, settings and saved passwords are kept only in WinDM, passwords encrypted" },
 } as Record<string, RowText>;
 
 /** The window's own choices kept on this PC (sounds, animated icons, top bar buttons, shortcuts, speed units): every
@@ -318,15 +316,12 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       <>
         <PageTitle>General</PageTitle>
         <Group>
-          {/* Owner, 2026-11-29: the help row is built now, its feature comes later. Updates: 2026-11-30. */}
+          {/* The Help row (its page "comes later") is gone until there is a help page (adb test 2026-12-11). */}
           <R id="version" title={versionTitle} />
-          <R id="help">
-            <Button disabled>Open</Button>
-          </R>
         </Group>
         <Sub card>Downloads</Sub>
         <Group>
-          <R id="folder" desc="Download or a folder inside it">
+          <R id="folder" desc="Download or Documents, or a folder inside them">
             <Field
               style={{ width: compact ? "100%" : 240, flex: compact ? "1 1 180px" : undefined, maxWidth: "100%" }}
               value={dir}
@@ -427,7 +422,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           <R id="connections">{num(st.connections, 1, 32, (v) => ({ connections: v }))}</R>
           <R id="perServer">{num(st.connectionsPerServer ?? 16, 1, 64, (v) => ({ connectionsPerServer: v }))}</R>
         </Group>
-        <Sub card>Windows</Sub>
+        <Sub card>Download windows</Sub>
         <Group>
           <R id="showWindow">{sw(st.showDownloadWindow, (v) => ({ showDownloadWindow: v }))}</R>
           <R id="showComplete">{sw(st.showCompleteWindow, (v) => ({ showCompleteWindow: v }))}</R>
@@ -625,10 +620,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>About & privacy</PageTitle>
         <Group>
           <R id="about" title={versionTitle} />
-          {/* Owner, 2026-11-29: the tour row is built now, the tour comes with the onboarding. */}
-          <R id="tour">
-            <Button disabled>Show</Button>
-          </R>
         </Group>
         <Sub card>Privacy</Sub>
         <Group>

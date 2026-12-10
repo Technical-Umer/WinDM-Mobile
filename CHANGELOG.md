@@ -4,6 +4,27 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (full adb test of build 100495102, 2026-12-11: 29 of 37 steps passed)
+- **Magnet links and .torrent links hung on "Reading…" for good.** librqbit's HTTPS client (reqwest 0.13) checks certificates with rustls-platform-verifier, which panics on Android unless it is set up with a Kotlin component WinDM doesn't ship yet. The panic happened inside the request Add torrent waited on, so neither an error nor the 90 s "add without the file list" offer ever came. Now:
+  - WinDM downloads a `.torrent` link itself, with its own HTTP client (at most 20 MB, and it must be a torrent file).
+  - Magnets and the public tracker list use only UDP and `http://` trackers. DHT and those still find the peers; `wss://` is WebTorrent, which librqbit doesn't speak anyway.
+  - Adding a torrent runs in its own task, so a panic inside librqbit becomes an error ("The torrent engine stopped while reading this torrent…") instead of a window that never answers.
+- **Saved sites: Share** is in the file viewer and in the bar for picked files. It was only in the long-press menu.
+- **Site grabber:** nothing starts ticked. Ticking everything offered about 5 GB at one tap on mobile data.
+- **New queue** creates a queue ("Queue N") and opens the Scheduler on it. It only opened the Scheduler on Main queue.
+- **Text fields:** no automatic capitals or autocorrect in any field. The keyboard had turned `http://` into `Http://`, a user name into "Windmtest", and "trailer" into "Trailer" in search.
+- **Add torrent:** a .torrent file picked on the phone shows its name, not its `content://…` address.
+- **Torrent window:** "Save to" shows the torrent's folder (`Torrents/Sintel`). It said `Torrents/Sintel/Sintel`.
+- **Download folder:** the text says Download or Documents, which is what Android allows and what WinDM checks by writing a test file. Folder picker has a Documents shortcut.
+- **"Downloading" list renamed "Unfinished"**, since it holds paused and waiting downloads too.
+- **Desktop leftovers removed:**
+  - keyboard-shortcut hints in menus ("Enter", "Ctrl+C", "F2", "Delete") and in the link and search fields
+  - Settings › General › Help and About › Welcome tour (both said "comes later")
+  - "Windows" heading (now "Download windows")
+  - "point at", "clicks" and "browser" wording
+  - "Browser cookies" (now "Your data stays on this phone")
+  - the Scheduler's "the tray is fine"
+
 ### Fixed (adb test of build 100495064, 2026-12-11: Short shared, downloaded at 1080p through VISIONOS, notification prompt shown)
 - Activity's "Download finished" size uses the screens' units (1024 bytes a KB): it said 44.4 MB for a file the screens called 42.4 MB.
 - Activity's stream line names a vertical video by its short side, as the quality list does ("137 1080p", was "137 1920p").

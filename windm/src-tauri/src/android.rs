@@ -119,7 +119,7 @@ impl Pacer {
 
 /// What Android lets WinDM write to without "All files access": the shared Download folder and folders inside it
 /// (since Android 11 an app may create files there by path; the files it makes are its own).
-pub const ANDROID_FOLDER_RULE: &str = "Android lets WinDM save into the Download folder and folders inside it. Choose a folder there.";
+pub const ANDROID_FOLDER_RULE: &str = "Android lets WinDM save into the Download and Documents folders and folders inside them. Choose a folder there.";
 
 /// Whether WinDM can make files in `dir` (made if it's missing): writes and removes a small probe file. On Android
 /// that is the real test of what scoped storage allows, whatever the Android version.

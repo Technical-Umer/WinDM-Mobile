@@ -29,7 +29,7 @@ export function DownloaderLists({ tasks, queues, value, onSelect }: { tasks: Tas
     <SideNav label="Downloads" value={value} onSelect={onSelect}>
       <SideGroup id="downloads" label="Downloads">
         <SideItem value="all" icon={<I.All />} label="All downloads" count={count("all")} />
-        <SideItem value="downloading" icon={<I.Downloading />} label="Downloading" count={count("downloading")} />
+        <SideItem value="downloading" icon={<I.Downloading />} label="Unfinished" count={count("downloading")} />
         <SideItem value="finished" icon={<I.Done />} label="Finished" count={count("finished")} />
         <SideItem value="failed" icon={<I.Failed />} label="Failed" count={count("failed")} />
       </SideGroup>

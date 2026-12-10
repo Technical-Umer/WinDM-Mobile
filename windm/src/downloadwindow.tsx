@@ -376,7 +376,9 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
         <DetailsCard>
           <DetailRow label="Status" value={failed ? `Failed: ${shortError(task.error)}` : stateText(task, 0)} color={failed ? c.critical : undefined} />
           <DetailRow label="Peers" value={peers} />
-          <DetailRow label="Save to" value={task.path}>
+          {/* The torrent's own folder (Torrents/<name>): the task's path adds the name once more ("Torrents/Sintel/
+              Sintel", adb test 2026-12-11), where nothing is written. */}
+          <DetailRow label="Save to" value={task.path.replace(/[\\/][^\\/]*$/, "")}>
             <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
           </DetailRow>
           {shown.length > 0 && (
