@@ -111,8 +111,14 @@ const useStyles = makeStyles({
     gap: "8px",
     "& > button, & > a": { minHeight: "40px" },
   },
-  groupsMobile: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", rowGap: "14px", columnGap: "12px" },
+  // Phones: groups two to a row (Progress beside Connection), a `wide` group (File) across both; the sheet was a tall
+  // list of single rows (owner, 2026-12-11).
+  groupsMobile: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", rowGap: "14px", columnGap: "16px" },
   groupMobile: { flex: "1 1 auto", minWidth: 0, width: "100%", gap: "6px" },
+  groupWide: { gridColumn: "1 / -1" },
+  // In a half-width group the label sits over its value (an 84 px label left too little room for "1.2 GB of 4 GB").
+  rowStacked: { flexDirection: "column", gap: "0px" },
+  labelStacked: { width: "auto", fontSize: "11px", lineHeight: "14px" },
   valueMobile: { whiteSpace: "normal", overflow: "visible", textOverflow: "clip", overflowWrap: "anywhere", wordBreak: "break-word" },
   scrollSheet: { overflow: "visible", flex: "none" },
 });
@@ -120,7 +126,12 @@ const useStyles = makeStyles({
 export interface InfoGroup {
   title: string;
   rows: [string, ReactNode][];
+  /** Phones: across both columns (long values such as a folder). */
+  wide?: boolean;
 }
+
+/** A row that says nothing ("—", empty), left out on phones to keep the sheet short. */
+const emptyValue = (v: ReactNode) => v === "—" || v === "" || v === null || v === undefined;
 
 /** `motionKey`: when it changes (another download clicked), the content fades in (Motion). */
 /** `body`: content under the heading instead of / before the groups (Torrents tabs); `labelWidth`: Torrents 96 px. */
@@ -247,12 +258,20 @@ export function InfoPanel({ icon, title, status, actions, groups, body, labelWid
           <div className={mergeClasses(s.scroll, sheet && s.scrollSheet)} aria-hidden={isFolded || undefined} inert={isFolded || undefined}>
           {body}
           {groups && <div className={mergeClasses(s.groups, compact && s.groupsMobile)}>
-            {groups.map((g) => (
-              <div key={g.title} className={mergeClasses(s.group, compact && s.groupMobile)}>
+            {groups
+              .map((g) => (compact ? { ...g, rows: g.rows.filter(([, v]) => !emptyValue(v)) } : g))
+              .filter((g) => g.rows.length > 0)
+              .map((g, _i, shown) => {
+                // Half width only beside another half-width group; an odd one out takes the whole row.
+                const halves = shown.filter((x) => !x.wide);
+                const wide = !compact || g.wide || halves.length === 1 || (halves.length % 2 === 1 && halves[halves.length - 1] === g);
+                const stacked = compact && !wide;
+                return (
+              <div key={g.title} className={mergeClasses(s.group, compact && s.groupMobile, compact && wide && s.groupWide)}>
                 <span className={s.groupTitle}>{g.title}</span>
                 {g.rows.map(([k, v]) => (
-                  <div key={k} className={s.row}>
-                    <span className={s.label} style={labelWidth ? { width: labelWidth } : undefined}>
+                  <div key={k} className={mergeClasses(s.row, stacked && s.rowStacked)}>
+                    <span className={mergeClasses(s.label, stacked && s.labelStacked)} style={labelWidth && !stacked ? { width: labelWidth } : undefined}>
                       {k}
                     </span>
                     <span className={mergeClasses(s.value, compact && s.valueMobile)} title={typeof v === "string" ? v : undefined}>
@@ -261,7 +280,8 @@ export function InfoPanel({ icon, title, status, actions, groups, body, labelWid
                   </div>
                 ))}
               </div>
-            ))}
+                );
+              })}
           </div>}
           </div>
         </motion.div>

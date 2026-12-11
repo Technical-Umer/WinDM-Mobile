@@ -4,6 +4,11 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-11): smaller dialogs
+- **Download and Torrent details on phones:** groups sit two to a row (Progress beside Connection, Transfer beside Peers), with labels over their values in the half columns. A long group (File) spans the width, and rows that only say "—" are left out. A finished download's sheet is about half as tall.
+- **File names in dialogs** show their first 5 words, "…" and the extension. A tap shows the whole name, and another tap shortens it again (`ui/TapName`). This applies to the details sheets, the download and torrent windows, Download complete, Add download and Download video.
+- **Paths read from `Download/…`** instead of `/storage/emulated/0/Download/…`. "Save to" shows the folder, since the name is at the top already. The download windows show the site in Address, and Copy still copies the whole link.
+
 ### Added (2026-12-11): file host links
 - **GoFile** (`gofile.io/d/…`). GoFile's API answers free accounts "error-notPremium": reading a folder from an app is a premium feature, and its website's way around that is an obfuscated token made to stop automated access, which WinDM doesn't work around. With a premium account token (new **Settings › Advanced › GoFile account token**, kept encrypted with the Android Keystore and never shown again), WinDM reads the folder through GoFile's API. A folder with one file goes straight to Add download; a bigger folder lists its files in the Site grabber. GoFile's file links get the token as their `accountToken` cookie, saved with the download (encrypted) so it resumes. Without a token, WinDM says so plainly instead of saving GoFile's page as a file.
 - **Pixeldrain lists** (`pixeldrain.com/l/…`), through Pixeldrain's public API: one file goes to Add download, more are listed in the Site grabber. Single files (`/u/…`) and **Google Drive** links (including the big-file "can't scan for viruses" step) already worked; the desktop WinDM had them.

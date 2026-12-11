@@ -3,6 +3,7 @@
 // (FEEDBACK #2, owner 2026-11-25): hidden from WinDM's lists until Start download / Download later; Cancel deletes it.
 // Videos start early only when their quality was already picked on the page.
 import { useEffect, useRef, useState } from "react";
+import { TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
@@ -198,9 +199,13 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tasks, o
       <div className={s.head}>
         {thumbnail ? <img className={mergeClasses(s.thumb, mobile && s.thumbMobile)} src={thumbnail} alt="" /> : <NameIcon name={audio ? "a.mp3" : "a.mp4"} category={audio ? "music" : "video"} size={32} />}
         <div className={s.headText}>
-          <span className={s.name} title={title ?? pending.url}>
-            {title ?? (info ? pending.url : "Reading the video…")}
-          </span>
+          {title ? (
+            <TapName className={s.name} name={title} />
+          ) : (
+            <span className={s.name} title={pending.url}>
+              {info ? pending.url : "Reading the video…"}
+            </span>
+          )}
           <span className={s.line} style={{ color: c.text2 }}>
             {headLine}
           </span>
@@ -383,9 +388,7 @@ export function AddWindow({
         <div className={s.head}>
           <NameIcon name={shown} category={category} size={32} />
           <div className={s.headText}>
-            <span className={s.name} title={shown}>
-              {shown}
-            </span>
+            <TapName className={s.name} name={shown} />
             <span className={s.line} style={{ color: c.text2 }}>
               {[typeLabels[category] ?? "File", info.size ? formatBytes(info.size) : "size unknown", info.resumable ? "can be paused and resumed" : "can't be resumed if paused"].join(" · ")}
             </span>

@@ -691,6 +691,11 @@ export function typeFolder(downloadDir: string, category: string) {
   return windmPath(downloadDir, "Downloader", name[category] ?? "Other");
 }
 
+/** A folder as people know it on the phone: "Download/WinDM/…" instead of "/storage/emulated/0/Download/WinDM/…". */
+export function phonePath(path: string): string {
+  return path.replace(/^\/storage\/emulated\/0\//, "").replace(/^\/sdcard\//, "");
+}
+
 export function hostOf(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");

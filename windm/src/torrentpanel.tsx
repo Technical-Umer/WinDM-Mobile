@@ -2,12 +2,13 @@
 // Content 175016-7117): magnet + name + status pill, the tabs General / Trackers / Peers / Content / Speed as a
 // segmented switcher, "Show in folder". Values in docs/plans/phase-5.md.
 import { useLiveTask } from "./taskstore";
+import { TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { useEffect, useRef, useState } from "react";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Checkbox } from "./ui/Toggles";
-import { api, formatBytes, shortError, Task, timeLeft, TorrentDetails, TorrentFile } from "./api";
+import { api, formatBytes, phonePath, shortError, Task, timeLeft, TorrentDetails, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { useMobile } from "./ui/Card";
@@ -296,7 +297,7 @@ export function TorrentPanel({ task: given, sheet }: { task: Task | undefined; s
           ["Total size", formatBytes(d.total)],
           ["Pieces", d.pieces ? `${d.pieces.toLocaleString()} × ${formatBytes(d.pieceSize)} (have ${d.havePieces.toLocaleString()})` : "Getting file list"],
           ["Info hash", d.infoHash],
-          ["Save path", d.savePath],
+          ["Save path", phonePath(d.savePath)],
         ] as [string, React.ReactNode][],
       },
     ];
@@ -362,7 +363,7 @@ export function TorrentPanel({ task: given, sheet }: { task: Task | undefined; s
     <InfoPanel
       motionKey={task.id}
       icon={<I.Magnet size={18} />}
-      title={task.fileName}
+      title={<TapName name={task.fileName} />}
       status={<StatusLabel tone={tone}>{label}</StatusLabel>}
       actions={
         <>

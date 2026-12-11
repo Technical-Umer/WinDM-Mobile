@@ -2,10 +2,11 @@
 // Speed and When done flyouts, "Download complete"; "§11" paused / failed with copy + Change). A real window of its
 // own: Close / Cancel close only the window, the download stays in the list (owner, FEEDBACK #8).
 import { useEffect, useRef, useState } from "react";
+import { TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Checkbox, Switch } from "./ui/Toggles";
-import { api, canPlay, formatBytes, hostOf, normalizeUrl, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
+import { api, canPlay, formatBytes, hostOf, normalizeUrl, phonePath, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { Field, NumberField } from "./ui/Field";
@@ -279,19 +280,17 @@ function Done({ task, settings, onClose }: { task: Task; settings?: Settings; on
       <div className={s.doneHead}>
         <NameIcon name={task.fileName} category={task.category} size={32} />
         <span className={s.doneText}>
-          <span className={s.resultTitle} title={task.fileName}>
-            {task.fileName}
-          </span>
+          <TapName className={s.resultTitle} name={task.fileName} />
           <span className={s.doneSub}>{formatBytes(task.total ?? task.downloaded)} · Download complete</span>
         </span>
         <span className={s.resultTitle}>100%</span>
       </div>
       <PiecesBar pieces={[1]} fill={c.success} shine={false} />
       <DetailsCard>
-        <DetailRow label="Address" value={task.url}>
+        <DetailRow label="Address" value={hostOf(task.url) || task.url}>
           <CardButton label="Copy address" icon={<I.Copy size={16} />} onClick={() => navigator.clipboard.writeText(task.url).catch(() => {})} />
         </DetailRow>
-        <DetailRow label="Saved to" value={task.path}>
+        <DetailRow label="Saved to" value={phonePath(task.kind === "file" || task.kind === "torrent" ? task.path.replace(/[\\/][^\\/]*$/, "") : task.path)}>
           <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
         </DetailRow>
       </DetailsCard>
@@ -357,9 +356,7 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
     <WindowBody>
       <div className={s.progress}>
         <div className={s.title}>
-          <span className={s.name} title={task.fileName}>
-            {task.fileName}
-          </span>
+          <TapName className={s.name} name={task.fileName} />
           <span style={{ color: c.text2 }}>{Math.floor(p * 100)}%</span>
         </div>
         <PiecesBar pieces={[p]} fill={fill} shine={task.status === "downloading" && !finding} />
@@ -378,7 +375,7 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
           <DetailRow label="Peers" value={peers} />
           {/* The torrent's own folder (Torrents/<name>): the task's path adds the name once more ("Torrents/Sintel/
               Sintel", adb test 2026-12-11), where nothing is written. */}
-          <DetailRow label="Save to" value={task.path.replace(/[\\/][^\\/]*$/, "")}>
+          <DetailRow label="Save to" value={phonePath(task.path.replace(/[\\/][^\\/]*$/, ""))}>
             <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
           </DetailRow>
           {shown.length > 0 && (
@@ -543,9 +540,7 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
     <WindowBody>
       <div className={s.progress}>
         <div className={s.title}>
-          <span className={s.name} title={task.fileName}>
-            {task.fileName}
-          </span>
+          <TapName className={s.name} name={task.fileName} />
           <span style={{ color: c.text2 }}>{Math.floor(p * 100)}%</span>
         </div>
         <PiecesBar pieces={pieces} fill={fill} shine={task.status === "downloading"} />
@@ -580,7 +575,7 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
               </Button>
             </DetailRow>
           ) : (
-            <DetailRow label="Address" value={task.url}>
+            <DetailRow label="Address" value={hostOf(task.url) || task.url}>
               <CardButton label="Copy address" icon={<I.Copy size={16} />} onClick={() => navigator.clipboard.writeText(task.url).catch(() => {})} />
               {canChange && (
                 <Button
@@ -596,7 +591,7 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
             </DetailRow>
           )}
           {urlError && <DetailRow label="" value={urlError} color={c.critical} />}
-          <DetailRow label="Save to" value={task.kind === "file" ? task.path.replace(/[\\/][^\\/]*$/, "") : task.path}>
+          <DetailRow label="Save to" value={phonePath(task.kind === "file" ? task.path.replace(/[\\/][^\\/]*$/, "") : task.path)}>
             <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
           </DetailRow>
           <DetailRow label="Resume" value={resumable} />

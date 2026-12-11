@@ -3,11 +3,12 @@
 // Ctrl, Shift, drag select), the information panel in three groups, the frosted right-click menu and the v2 dialogs
 // (Rename, Remove all finished / failed; Delete and Add download live in pages.tsx). The link field is in the title bar (App.tsx).
 import { moveToQueue, startQueue } from "./queuemove";
+import { TapName } from "./ui/TapName";
 import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, hostOf, MAIN_QUEUE, shortError, Queue, Task, timeLeft, canPlay } from "./api";
+import { api, formatBytes, hostOf, MAIN_QUEUE, phonePath, shortError, Queue, Task, timeLeft, canPlay } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -235,7 +236,8 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
   if (t.status === "failed") progress.push(["Error", shortError(t.error)]);
   else if (t.stage) progress.push(["Now", t.stage]);
   const file: [string, React.ReactNode][] = [
-    ["Save to", t.path || "—"],
+    // The folder: the name is at the top already (the whole path took four lines, owner 2026-12-11).
+    ["Save to", phonePath(t.kind === "file" || t.kind === "torrent" ? t.path.replace(/[\\/][^\\/]*$/, "") : t.path) || "—"],
     ["Queue", queues.find((q) => q.id === t.queue)?.name ?? "None"],
     ["Added", when(t.addedAt)],
   ];
@@ -245,7 +247,7 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
       motionKey={t.id}
       sheet={sheet}
       icon={<FileIcon task={t} size={20} />}
-      title={t.fileName}
+      title={<TapName name={t.fileName} />}
       status={<StatusLabel tone={tone}>{label}</StatusLabel>}
       actions={
         <>
@@ -275,7 +277,7 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
             ["Source", describe(t) || "—"],
           ],
         },
-        { title: "File", rows: file },
+        { title: "File", rows: file, wide: true },
       ]}
     />
   );
