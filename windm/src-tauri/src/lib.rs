@@ -148,6 +148,8 @@ pub fn run() {
             commands::tasks::sign_in,
             commands::tasks::proxy_login,
             commands::tasks::set_proxy_login,
+            commands::tasks::gofile_token,
+            commands::tasks::set_gofile_token,
             commands::tasks::rpc_state,
             commands::media::analyze_video,
             commands::media::add_media,

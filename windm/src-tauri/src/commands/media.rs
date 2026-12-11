@@ -53,6 +53,16 @@ pub async fn analyze_url(url: String, confirm_id: Option<String>, file_name: Opt
         return Ok(LinkInfo { category: engine::category_of(&file_name).to_string(), url, file_name, size: None, resumable: true });
     }
     let _ = confirm_id; // a browser download's id (the add-on): none on Android
+    // A file host's folder (GoFile) or list (Pixeldrain): one file is that file; more are picked in the Site grabber.
+    if let Some(files) = links::hosted_folder(&url).await {
+        let files = files?;
+        if files.len() > 1 {
+            return Err(format!("This link holds {} files. Paste it in the Grabber to pick which to download.", files.len()));
+        }
+        let f = files.into_iter().next().ok_or("This GoFile folder has no files")?;
+        let file_name = windm_core::ipc::clean_file_name(&f.name);
+        return Ok(LinkInfo { category: engine::category_of(&file_name).to_string(), url: f.url, file_name, size: f.size, resumable: true });
+    }
     let resolved = links::resolve(&url).await?;
     let url = links::drive_direct(&resolved.url).unwrap_or(resolved.url);
     if links::needs_browser_sign_in(&url).await {

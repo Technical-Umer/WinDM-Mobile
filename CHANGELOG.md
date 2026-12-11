@@ -4,6 +4,11 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added (2026-12-11): file host links
+- **GoFile** (`gofile.io/d/…`). GoFile's API answers free accounts "error-notPremium": reading a folder from an app is a premium feature, and its website's way around that is an obfuscated token made to stop automated access, which WinDM doesn't work around. With a premium account token (new **Settings › Advanced › GoFile account token**, kept encrypted with the Android Keystore and never shown again), WinDM reads the folder through GoFile's API. A folder with one file goes straight to Add download; a bigger folder lists its files in the Site grabber. GoFile's file links get the token as their `accountToken` cookie, saved with the download (encrypted) so it resumes. Without a token, WinDM says so plainly instead of saving GoFile's page as a file.
+- **Pixeldrain lists** (`pixeldrain.com/l/…`), through Pixeldrain's public API: one file goes to Add download, more are listed in the Site grabber. Single files (`/u/…`) and **Google Drive** links (including the big-file "can't scan for viruses" step) already worked; the desktop WinDM had them.
+- Pasted or shared Pixeldrain and GoFile links open Add download instead of the Site grabber.
+
 ### Changed (device test of build 100495210)
 - **Speed button on phones:** it only opens for a tap that starts on it, not in its first 0.4 s after it comes back, and it has no hover highlight on touch screens. The link bar's and search's ✕ sits exactly where the speed button comes back, so the rest of that tap could open the panel, which dropped down and closed again.
 - **Equal margins on phones.** Android's WebView kept 10 px for scrollbars on the right of every scroll area, so the right margin was wider than the left. Phones keep no space for scrollbars now (touch scrolling needs none).

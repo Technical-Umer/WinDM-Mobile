@@ -56,7 +56,11 @@ pub fn add_task(
     // File already exists → "Overwrite the old file" (pop-ups plan part 4): replaced when the new one is done.
     let old = (overwrite == Some(true)).then(|| engine.existing_file(file_name.clone(), &url, directory.clone())).flatten().map(|(old, _)| old);
     let _ = confirm_id; // a browser download's id (the add-on): none on Android
-    let task = engine.add(url, file_name, directory, connections, start, queue, checksum);
+    // A GoFile file link carries the account token as its cookie (links.rs), saved with the download, encrypted.
+    let task = match links::gofile_session(&url) {
+        Some(session) => engine.add_with_session(url, file_name, directory, start, queue, Some(session)),
+        None => engine.add(url, file_name, directory, connections, start, queue, checksum),
+    };
     engine.replace_when_done(&task.id, old);
     engine.task(&task.id).unwrap_or(task)
 }
@@ -220,6 +224,18 @@ pub fn set_proxy_login(engine: State<Shared>, user: String, password: String) ->
     crate::credentials::save_proxy_login(&user, &password)?;
     engine.reapply_settings();
     Ok(())
+}
+
+/// Whether a GoFile account token is saved (never the token itself).
+#[tauri::command]
+pub fn gofile_token() -> bool {
+    crate::credentials::gofile_token().is_some()
+}
+
+/// Saves the GoFile account token, encrypted (empty = remove).
+#[tauri::command]
+pub fn set_gofile_token(token: String) -> Result<(), String> {
+    crate::credentials::save_gofile_token(&token)
 }
 
 /// The Sign in window's answer (Round G): see `engine::login`.

@@ -122,6 +122,18 @@ fn ext_of(name: &str) -> String {
 /// Fetch `start`, collect the file links, and follow page links on the same
 /// host up to `depth` levels (0 = only this page).
 pub async fn grab(start: &str, depth: u32) -> Result<GrabResult, String> {
+    // A file host's folder or list (GoFile, Pixeldrain; links.rs): its files from the host's API, not the page's links.
+    if let Some(files) = crate::links::hosted_folder(start).await {
+        let links = files?
+            .into_iter()
+            .map(|f| {
+                let name = windm_core::ipc::clean_file_name(&f.name);
+                let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+                GrabbedLink { category: crate::engine::category_of(&name).to_string(), url: f.url, name, ext, size: f.size, page: start.to_string() }
+            })
+            .collect();
+        return Ok(GrabResult { links, pages: 1 });
+    }
     let start = Url::parse(start.trim()).map_err(|_| "That isn't a web address.".to_string())?;
     if !matches!(start.scheme(), "http" | "https") {
         return Err("Use an http:// or https:// address.".into());

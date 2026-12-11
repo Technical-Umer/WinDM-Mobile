@@ -375,6 +375,9 @@ export const api = {
   signIn: (id: string, user: string, password: string) => invoke("sign_in", { id, user, password }),
   /** Settings › Proxy login, kept encrypted with the Android Keystore: [user name, a password is saved] (never the password). */
   proxyLogin: () => invoke<[string, boolean] | null>("proxy_login"),
+  /** Settings › Advanced › GoFile: whether a GoFile account token is saved (never the token), and saving it. */
+  gofileToken: () => invoke<boolean>("gofile_token"),
+  setGofileToken: (token: string) => invoke("set_gofile_token", { token }),
   setProxyLogin: (user: string, password: string) => invoke("set_proxy_login", { user, password }),
   /** aria2 RPC: "Ready on port 6800", or why not, or "" (off). */
   rpcState: () => invoke<string>("rpc_state"),
@@ -627,6 +630,9 @@ export async function sureRoute(url: string): Promise<LinkRoute | null> {
   if (isArxivCode(url)) return "file";
   // A Drive file's share link is a file (its page is HTML), FEEDBACK #33.
   if (/^https:\/\/drive\.google\.com\/(file\/d\/|open\?|uc\?)/i.test(url)) return "file";
+  // File hosts' share pages are files too (links.rs resolves them): pixeldrain.com/u/<id>, gofile.io/d/<code>.
+  if (/^https:\/\/(www\.)?pixeldrain\.com\/(u|l)\/[a-z0-9]+/i.test(url)) return "file";
+  if (/^https:\/\/(www\.)?gofile\.io\/d\/[a-z0-9-]+/i.test(url)) return "file";
   if (isWrappedLink(url)) {
     try {
       url = (await api.resolveLink(url)).url;

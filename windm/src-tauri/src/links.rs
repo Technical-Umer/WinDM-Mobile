@@ -294,8 +294,214 @@ pub fn read_drive_page(html: &str) -> DrivePage {
 /// The error text the Add download window knows: open `<link>` in the browser.
 pub const NEEDS_BROWSER: &str = "needs-browser:";
 
+// ---------------------------------------------------------------- GoFile
+//
+// GoFile's API answers free (guest) accounts "error-notPremium" for a folder's contents: reading it from an app is a
+// premium feature (checked 2026-12-11). Its own website gets past that with an obfuscated token, made to stop
+// automated access, which WinDM doesn't work around. So WinDM reads GoFile folders with the user's own premium
+// account token (Settings › Advanced › GoFile account token, kept encrypted like the proxy password), and says so
+// plainly without one. GoFile's file links need that token as the `accountToken` cookie.
+
+/// Why a GoFile link can't be read without a premium account token.
+pub const GOFILE_NEEDS_PREMIUM: &str = "GoFile only lets premium accounts download through apps. Add your GoFile account token in Settings › Advanced › GoFile, or download the file in your browser and share it to WinDM.";
+
+/// A file on a file host, as WinDM downloads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostedFile {
+    pub url: String,
+    pub name: String,
+    pub size: Option<u64>,
+}
+
+/// A GoFile folder link's code: `gofile.io/d/<code>`.
+pub fn gofile_code(url: &str) -> Option<String> {
+    let u = reqwest::Url::parse(url.trim()).ok()?;
+    if !matches!(u.host_str()?, "gofile.io" | "www.gofile.io") {
+        return None;
+    }
+    let mut path = u.path_segments()?;
+    match (path.next(), path.next()) {
+        (Some("d"), Some(code)) if !code.is_empty() && code.len() <= 64 && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') => Some(code.to_string()),
+        _ => None,
+    }
+}
+
+/// A GoFile file link (`https://storeN.gofile.io/download/…`): it needs the account token as a cookie.
+pub fn is_gofile_file(url: &str) -> bool {
+    reqwest::Url::parse(url.trim()).is_ok_and(|u| {
+        u.scheme() == "https" && u.host_str().is_some_and(|h| h.ends_with(".gofile.io") && h != "api.gofile.io") && u.path().starts_with("/download/")
+    })
+}
+
+/// The cookie GoFile's file links want.
+pub fn gofile_cookie(token: &str) -> String {
+    format!("accountToken={}", token.trim())
+}
+
+/// The files in GoFile's answer to `/contents/<code>` (a folder's files; folders inside it are left out).
+pub fn read_gofile_contents(v: &serde_json::Value) -> Result<Vec<HostedFile>, String> {
+    match v["status"].as_str() {
+        Some("ok") => {}
+        Some("error-notPremium") => return Err(GOFILE_NEEDS_PREMIUM.into()),
+        Some("error-notFound") => return Err("This GoFile link doesn't exist any more.".into()),
+        Some("error-passwordRequired") | Some("error-passwordWrong") => return Err("This GoFile folder has a password. Download it in your browser and share the file to WinDM.".into()),
+        Some("error-rateLimit") => return Err("GoFile says too many requests. Try again in a few minutes.".into()),
+        Some(other) => return Err(format!("GoFile didn't give the files ({other}).")),
+        None => return Err("GoFile gave an answer WinDM doesn't understand.".into()),
+    }
+    let data = &v["data"];
+    let file = |f: &serde_json::Value| -> Option<HostedFile> {
+        (f["type"].as_str() == Some("file")).then_some(())?;
+        let url = f["link"].as_str().filter(|l| is_gofile_file(l))?.to_string();
+        Some(HostedFile { url, name: f["name"].as_str().unwrap_or("file").to_string(), size: f["size"].as_u64() })
+    };
+    let mut files: Vec<HostedFile> = match data["children"].as_object() {
+        Some(children) => children.values().filter_map(file).collect(),
+        None => file(data).into_iter().collect(),
+    };
+    files.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    if files.is_empty() {
+        return Err("This GoFile folder has no files WinDM can download.".into());
+    }
+    Ok(files)
+}
+
+/// A GoFile folder's files, read with the user's premium account token.
+pub async fn gofile_files(code: &str) -> Result<Vec<HostedFile>, String> {
+    let token = crate::credentials::gofile_token().ok_or_else(|| GOFILE_NEEDS_PREMIUM.to_string())?;
+    let resp = crate::engine::client()
+        .get(format!("https://api.gofile.io/contents/{code}"))
+        .bearer_auth(token.trim())
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach GoFile: {e}"))?;
+    if resp.status().as_u16() == 401 {
+        return Err("GoFile didn't accept your account token. Check it in Settings › Advanced › GoFile.".into());
+    }
+    let bytes = resp.bytes().await.map_err(|e| format!("Couldn't read GoFile's answer: {e}"))?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| "GoFile gave an answer WinDM doesn't understand.".to_string())?;
+    read_gofile_contents(&v)
+}
+
+// ---------------------------------------------------------------- Pixeldrain lists
+
+/// A Pixeldrain list's id: `pixeldrain.com/l/<id>` (one file is `/u/<id>`, see `drive_direct`).
+pub fn pixeldrain_list(url: &str) -> Option<String> {
+    let u = reqwest::Url::parse(url.trim()).ok()?;
+    if !matches!(u.host_str()?, "pixeldrain.com" | "www.pixeldrain.com") {
+        return None;
+    }
+    let mut path = u.path_segments()?;
+    match (path.next(), path.next()) {
+        (Some("l"), Some(id)) if !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric()) => Some(id.to_string()),
+        _ => None,
+    }
+}
+
+/// The files in Pixeldrain's answer to `/api/list/<id>` (its public API, https://pixeldrain.com/api).
+pub fn read_pixeldrain_list(v: &serde_json::Value) -> Result<Vec<HostedFile>, String> {
+    if v["success"].as_bool() != Some(true) {
+        return Err(match v["value"].as_str() {
+            Some("not_found") => "This Pixeldrain list doesn't exist any more.".to_string(),
+            _ => format!("Pixeldrain didn't give the files ({}).", v["message"].as_str().unwrap_or("unknown reason")),
+        });
+    }
+    let files: Vec<HostedFile> = v["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            let id = f["id"].as_str().filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()))?;
+            Some(HostedFile { url: format!("https://pixeldrain.com/api/file/{id}?download"), name: f["name"].as_str().unwrap_or(id).to_string(), size: f["size"].as_u64() })
+        })
+        .collect();
+    if files.is_empty() {
+        return Err("This Pixeldrain list has no files.".into());
+    }
+    Ok(files)
+}
+
+pub async fn pixeldrain_files(id: &str) -> Result<Vec<HostedFile>, String> {
+    let resp = crate::engine::client()
+        .get(format!("https://pixeldrain.com/api/list/{id}"))
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach Pixeldrain: {e}"))?;
+    let bytes = resp.bytes().await.map_err(|e| format!("Couldn't read Pixeldrain's answer: {e}"))?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| "Pixeldrain gave an answer WinDM doesn't understand.".to_string())?;
+    read_pixeldrain_list(&v)
+}
+
+/// A file host's folder or list (GoFile folder, Pixeldrain list): its files. None for any other link.
+pub async fn hosted_folder(url: &str) -> Option<Result<Vec<HostedFile>, String>> {
+    if let Some(code) = gofile_code(url) {
+        return Some(gofile_files(&code).await);
+    }
+    if let Some(id) = pixeldrain_list(url) {
+        return Some(pixeldrain_files(&id).await);
+    }
+    None
+}
+
+/// The browser session a GoFile file link needs (its cookie), when a token is saved.
+pub fn gofile_session(url: &str) -> Option<windm_core::ipc::BrowserSession> {
+    if !is_gofile_file(url) {
+        return None;
+    }
+    let token = crate::credentials::gofile_token()?;
+    Some(windm_core::ipc::BrowserSession { cookie: Some(gofile_cookie(&token)), referrer: Some("https://gofile.io/".into()), user_agent: None, size: None, mime: None })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gofile_links_are_recognized() {
+        assert_eq!(super::gofile_code("https://gofile.io/d/AbC123").as_deref(), Some("AbC123"));
+        assert_eq!(super::gofile_code("https://www.gofile.io/d/x-9?ref=1").as_deref(), Some("x-9"));
+        assert_eq!(super::gofile_code("https://gofile.io/myProfile"), None);
+        assert_eq!(super::gofile_code("https://evil.example/d/AbC123"), None);
+        assert!(super::is_gofile_file("https://store7.gofile.io/download/web/0a1b/movie.mkv"));
+        assert!(!super::is_gofile_file("https://api.gofile.io/download/x"));
+        assert!(!super::is_gofile_file("http://store7.gofile.io/download/web/0a1b/movie.mkv"));
+        assert!(!super::is_gofile_file("https://gofile.io.evil.example/download/x"));
+        assert_eq!(super::gofile_cookie(" tok "), "accountToken=tok");
+    }
+
+    #[test]
+    fn pixeldrain_lists_become_files() {
+        assert_eq!(super::pixeldrain_list("https://pixeldrain.com/l/Ab12Cd").as_deref(), Some("Ab12Cd"));
+        assert_eq!(super::pixeldrain_list("https://pixeldrain.com/u/Ab12Cd"), None);
+        let v = serde_json::json!({"success": true, "id": "Ab12Cd", "title": "Trip", "files": [
+            {"id": "f1", "name": "one.mp4", "size": 10},
+            {"id": "../x", "name": "bad.mp4"},
+            {"id": "f2", "name": "two.jpg", "size": 20}
+        ]});
+        let files = super::read_pixeldrain_list(&v).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].url, "https://pixeldrain.com/api/file/f1?download");
+        assert_eq!(files[1].size, Some(20));
+        let gone = serde_json::json!({"success": false, "value": "not_found", "message": "The entity you requested could not be found"});
+        assert!(super::read_pixeldrain_list(&gone).unwrap_err().contains("doesn't exist"));
+    }
+
+    #[test]
+    fn gofile_answers_become_files_or_plain_errors() {
+        let v = serde_json::json!({"status": "ok", "data": {"type": "folder", "name": "Movies", "children": {
+            "b": {"type": "file", "name": "b.mkv", "size": 2048, "link": "https://store3.gofile.io/download/web/b/b.mkv"},
+            "a": {"type": "file", "name": "A.mp4", "size": 1024, "link": "https://store3.gofile.io/download/web/a/A.mp4"},
+            "f": {"type": "folder", "name": "Extras"},
+            "x": {"type": "file", "name": "x.exe", "link": "https://evil.example/download/x.exe"}
+        }}});
+        let files = super::read_gofile_contents(&v).unwrap();
+        assert_eq!(files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), vec!["A.mp4", "b.mkv"]);
+        assert_eq!(files[0].size, Some(1024));
+        assert_eq!(super::read_gofile_contents(&serde_json::json!({"status": "error-notPremium", "data": {}})).unwrap_err(), super::GOFILE_NEEDS_PREMIUM);
+        assert!(super::read_gofile_contents(&serde_json::json!({"status": "error-notFound"})).unwrap_err().contains("doesn't exist"));
+        assert!(super::read_gofile_contents(&serde_json::json!({"status": "ok", "data": {"type": "folder", "children": {}}})).is_err());
+    }
+
     use super::*;
     #[test]
     fn drive_virus_page_gives_its_download_link() {

@@ -110,6 +110,7 @@ const ROWS = {
   proxy: { page: "advanced", title: "Proxy", desc: "Most people don't need one", words: "socks http network" },
   proxyUser: { page: "advanced", title: "Proxy user name", desc: "Only if your proxy asks for a login", words: "proxy login password" },
   proxyPassword: { page: "advanced", title: "Proxy password", desc: "Kept encrypted on this device, not in WinDM's settings", words: "proxy login" },
+  gofile: { page: "advanced", title: "GoFile account token", desc: "For GoFile premium accounts: GoFile lets only those download through apps. From gofile.io › My profile. Kept encrypted on this device", words: "gofile token premium file host api" },
   userAgent: { page: "advanced", title: "Browser name", desc: "What WinDM tells servers it is", words: "user agent ua edge chrome firefox" },
   rpc: { page: "advanced", title: "Let other apps send downloads", desc: "For apps made for aria2. Only apps on this device can", words: "aria2 rpc api json ariang" },
   rpcPort: { page: "advanced", title: "Port", desc: "aria2's own port is 6800", words: "aria2 rpc" },
@@ -191,13 +192,27 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   const [loginNote, setLoginNote] = useState("");
   const [uaText, setUaText] = useState(st.userAgentCustom ?? "");
   const [rpcNote, setRpcNote] = useState("");
+  // GoFile account token (links.rs): never read back, only whether one is saved.
+  const [gofileText, setGofileText] = useState("");
+  const [gofileSaved, setGofileSaved] = useState(false);
+  const [gofileNote, setGofileNote] = useState("");
   useEffect(() => {
     if (page !== "advanced") return;
     api.proxyLogin().then((v) => {
       setProxyUser(v?.[0] ?? "");
       setPassSaved(!!v?.[1]);
     }, () => {});
+    api.gofileToken().then(setGofileSaved, () => {});
   }, [page]);
+  const saveGofile = (token: string) =>
+    api.setGofileToken(token.trim()).then(
+      () => {
+        setGofileSaved(!!token.trim());
+        setGofileText("");
+        setGofileNote(token.trim() ? "Saved" : "Removed");
+      },
+      (e) => setGofileNote(String(e)),
+    );
   useEffect(() => {
     if (page !== "advanced" || !st.rpcEnabled) return setRpcNote("");
     const t = setTimeout(() => api.rpcState().then(setRpcNote, () => {}), 400); // after the server (re)started
@@ -534,6 +549,21 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
               </R>
             </>
           )}
+          <R id="gofile" desc={gofileNote || undefined}>
+            <Field
+              style={{ width: compact ? "100%" : 200, flex: compact ? "1 1 160px" : undefined, maxWidth: "100%" }}
+              type="password"
+              value={gofileText}
+              placeholder={gofileSaved ? "Saved. Type to change" : "Account token"}
+              autoComplete="off"
+              onChange={(_, d) => setGofileText(d.value)}
+              onKeyDown={(e) => e.key === "Enter" && saveGofile(gofileText)}
+            />
+            <Button disabled={!gofileText.trim()} onClick={() => saveGofile(gofileText)}>
+              Save
+            </Button>
+            {gofileSaved && <Button onClick={() => saveGofile("")}>Remove</Button>}
+          </R>
           <R id="userAgent" desc={st.userAgent === "custom" ? "Type the whole browser name, like Mozilla/5.0 …" : undefined}>
             {st.userAgent === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={uaText} placeholder="Mozilla/5.0 …" onChange={(_, d) => setUaText(d.value)} onBlur={() => set({ userAgentCustom: uaText.trim() })} />}
             {select(uaLabels, ((st.userAgent ?? "windm") in uaLabels ? st.userAgent : "windm") as UaPreset, (v) => ({ userAgent: v }), 170)}
