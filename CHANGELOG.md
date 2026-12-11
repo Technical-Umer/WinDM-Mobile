@@ -5,6 +5,9 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-10
 
 ### Changed (2026-12-11): download window buttons
+- **The running download window** (files and torrents): ⌃ and Cancel on the left; Speed and Stop / Resume / Retry together on the right (Play too, for a video that can play while downloading). Everything fits on one row at 360 px: a spacer's extra gap made the row 1 px too wide, so the right group now sits there with `margin-left: auto`.
+- **"When done" is removed** from the download windows (owner: not needed on a phone): its menu ("Open the file", "Close this window") and the window closing itself. "When all downloads finish" in Settings stays.
+- A waiting download says "Waiting for a free place" instead of "Waiting in the queue".
 - Add download, Download video and Add torrent: **Cancel on the left**, **Speed and the download button together on the right**, on one row. On phones the button says "Download" so all three fit at 360 px.
 
 ### Removed (2026-12-11): queues and the scheduler

@@ -1,5 +1,5 @@
 // The download window (v2, Figma "WinDM v2.2 – Download flow": simple top with details shown / hidden,
-// Speed and When done flyouts, "Download complete"; "§11" paused / failed with copy + Change). A real window of its
+// the Speed flyout, "Download complete"; "§11" paused / failed with copy + Change). A real window of its
 // own: Close / Cancel close only the window, the download stays in the list (owner, FEEDBACK #8).
 import { useEffect, useRef, useState } from "react";
 import { TapName } from "./ui/TapName";
@@ -30,12 +30,12 @@ const useStyles = makeStyles({
   amount: { display: "flex", gap: "8px", fontSize: "13px", lineHeight: "18px", color: c.text3, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
   amountMobile: { flexWrap: "wrap", rowGap: "4px", whiteSpace: "normal" },
   flyout: { borderRadius: "10px" },
+  // The right end of a footer: its buttons together on one row.
+  // margin-left: auto instead of a spacer: a spacer adds a gap, and at 360 px the row was 1 px too wide and wrapped.
+  footRight: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, marginLeft: "auto" },
   speed: { width: "280px", maxWidth: "calc(100vw - 24px)", boxSizing: "border-box", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px", lineHeight: "18px" },
   flyRow: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
-  when: { width: "270px", maxWidth: "calc(100vw - 24px)", boxSizing: "border-box", padding: "4px", display: "flex", flexDirection: "column" },
-  whenHead: { padding: "6px 10px 4px", fontSize: "12px", lineHeight: "16px", color: c.text3 },
   option: { height: "30px", paddingInline: "10px", borderRadius: "8px", display: "flex", alignItems: "center", ":hover": { backgroundColor: c.hover } },
-  optionMobile: { height: "auto", minHeight: "40px" },
   checkLabel: { fontSize: "13px", lineHeight: "18px", paddingBlock: 0, paddingInlineEnd: 0, paddingInlineStart: "10px", color: c.text },
   checkIndicator: { margin: 0, alignSelf: "center" },
   open: { backgroundColor: c.segmentOn },
@@ -57,7 +57,6 @@ const useStyles = makeStyles({
   fileSizeMobile: { width: "auto", minWidth: "52px" },
 });
 
-const SPEED_WIDTH = 280; // Figma Speed flyout
 
 /** The Speed flyout's content (Figma 175012-4758): limit switch, maximum, the app limit (#56), remember for the site.
  * Shown in a window of its own under the Speed button (smallwindow.tsx, kind "speed"; "prespeed" before the download
@@ -173,56 +172,6 @@ export function PreSpeedFlyout({ id, appLimitKbps }: { id: string; appLimitKbps:
   );
 }
 
-const WHEN_WIDTH = 270;
-const WHEN_HEIGHT = 4 + 26 + 4 * 30 + 4; // heading + four options
-/** "Close this window" is the download window's own choice; the flyout (another window) sets it here. */
-const closeKey = (id: string) => `windm-close-when-done-${id}`;
-const readClose = (id: string) => {
-  try {
-    return localStorage.getItem(closeKey(id)) === "1";
-  } catch {
-    return false;
-  }
-};
-
-/** The When done flyout's content (Figma "When done"), in a window of its own under its button like Speed
- * (owner, v1.9.2, FEEDBACK #102: it sat inside the window). */
-export function WhenDoneFlyout({ task, onCloseChange }: { task: Task; onCloseChange?: (v: boolean) => void }) {
-  const s = useStyles();
-  const mobile = useIsMobile();
-  const [closeWhenDone, setCloseWhenDone] = useState(() => readClose(task.id));
-  const options = (change: Partial<TaskOptions>) =>
-    api.setTaskOptions(task.id, {
-      speedLimitKbps: task.speedLimitKbps,
-      rememberForSite: false,
-      openWhenDone: task.openWhenDone,
-      revealWhenDone: task.revealWhenDone,
-      shutdownWhenDone: task.shutdownWhenDone,
-      ...change,
-    });
-  const setClose = (v: boolean) => {
-    setCloseWhenDone(v);
-    onCloseChange?.(v);
-    try {
-      localStorage.setItem(closeKey(task.id), v ? "1" : "0");
-    } catch {
-      /* this window only */
-    }
-  };
-  return (
-    <div className={s.when}>
-      <span className={s.whenHead}>When this download finishes</span>
-      {(
-        [
-          ["Open the file", task.openWhenDone, (v: boolean) => options({ openWhenDone: v })] as const,
-          ["Close this window", closeWhenDone, setClose] as const,
-        ]
-      ).map(([label, on, set]) => (
-        <Checkbox key={label} className={mergeClasses(s.option, mobile && s.optionMobile)} label={{ className: s.checkLabel, children: label }} checked={on} onChange={(_, d) => set(!!d.checked)} />
-      ))}
-    </div>
-  );
-}
 
 const pctOf = (t: Task) => (t.status === "completed" ? 1 : t.total ? Math.min(1, t.downloaded / t.total) : 0);
 
@@ -234,7 +183,7 @@ function stateText(t: Task, connections: number) {
       if (t.stage && t.stage !== "Connecting" && t.stage !== "Downloading") return t.stage;
       return (t.kind === "file" ? (t.downloaded ? "Receiving data" : "Connecting…") : t.stage || "Downloading") + conn;
     case "queued":
-      return "Waiting in the queue";
+      return "Waiting for a free place";
     case "paused":
       return `Paused${conn}`;
     case "failed":
@@ -328,7 +277,6 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
   const mobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
   const [files, setFiles] = useState<TorrentFile[]>([]);
-  const when = useWhenFlyout(task, onClose);
   useEffect(() => {
     let alive = true;
     const load = () => api.torrentFiles(task.id).then((f) => alive && setFiles(f ?? [])).catch(() => {});
@@ -400,11 +348,10 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
           )}
         </DetailsCard>
       )}
-      {/* Owner's decisions 1-2 and 8 (2026-11-28): ⌄ · Cancel · When done · … · Stop / Resume / Retry (accent), no Speed. */}
+      {/* ⌄ and Cancel on the left; Stop / Resume / Retry on the right (no Speed for torrents, no "When done" on the
+          phone: owner, 2026-12-11). */}
       <WindowFooter>
         <Button look="icon" label={collapsed ? "Show details" : "Hide details"} icon={collapsed ? <I.ChevronDown size={16} /> : <I.ChevronUp size={16} />} onClick={() => setCollapsed(!collapsed)} />
-        {/* ⌃ at the left, the rest together at the right (owner, 2026-11-28). */}
-        <Grow />
         <Button
           look="subtle"
           className={quiet}
@@ -415,42 +362,19 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
         >
           Cancel
         </Button>
-        {when.button}
-        {canPlay(task) && (
-          <Button icon={<I.PlayNow size={14} />} onClick={() => api.play(task.id).catch(() => {})}>
-            Play
-          </Button>
-        )}
-        <MainButton task={task} running={running} />
+        <span className={s.footRight}>
+          {canPlay(task) && (
+            <Button icon={<I.PlayNow size={14} />} onClick={() => api.play(task.id).catch(() => {})}>
+              Play
+            </Button>
+          )}
+          <MainButton task={task} running={running} />
+        </span>
       </WindowFooter>
     </WindowBody>
   );
 }
 
-/** The When done button and its flyout window, plus "Close this window" (shared by the file and torrent windows). */
-function useWhenFlyout(task: Task, onClose: () => void) {
-  const s = useStyles();
-  const btn = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [closeWhenDone, setCloseWhenDone] = useState(() => readClose(task.id));
-  const done = task.status === "completed" || task.status === "seeding";
-  useEffect(() => {
-    if (closeWhenDone && done) onClose();
-  }, [closeWhenDone, done]);
-  const button = (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger>
-        <Button ref={btn} data-flyout-button="" className={mergeClasses(open && s.open)} icon={<I.Alarm size={14} />}>
-          When done{open ? <I.ChevronUp size={12} /> : <I.ChevronDown size={12} />}
-        </Button>
-      </PopoverTrigger>
-      <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
-        <WhenDoneFlyout task={task} onCloseChange={setCloseWhenDone} />
-      </PopoverSurface>
-    </Popover>
-  );
-  return { button };
-}
 
 /** The main button, at the far right in the accent color (owner's decision 2): Stop while running, Resume when paused,
  * Retry when failed (a failed download starts again, it doesn't go on, FEEDBACK #161). */
@@ -492,20 +416,12 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
   const mobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
   const [segments, setSegments] = useState<Segments | null>(null);
-  const [closeWhenDone, setCloseWhenDone] = useState(() => readClose(task.id));
-  // The When done flyout (another window) changes it.
-  useEffect(() => {
-    const sync = (e: StorageEvent) => e.key === closeKey(task.id) && setCloseWhenDone(e.newValue === "1");
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, [task.id]);
   const [editing, setEditing] = useState(false);
   const [newUrl, setNewUrl] = useState(task.url);
   const [urlError, setUrlError] = useState("");
   const speedBtn = useRef<HTMLButtonElement>(null);
-  const whenBtn = useRef<HTMLButtonElement>(null);
-  // Which pop-up is open (Speed #55, When done #102).
-  const [flyout, setFlyout] = useState<"" | "speed" | "when">("");
+  // Which pop-up is open (Speed #55).
+  const [flyout, setFlyout] = useState<"" | "speed">("");
   // Pieces by connection, from the download's checkpoint, once a second while it runs.
   useEffect(() => {
     if (task.kind !== "file") return;
@@ -519,9 +435,6 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
     };
   }, [task.id, task.kind]);
 
-  useEffect(() => {
-    if (closeWhenDone && task.status === "completed") onClose();
-  }, [closeWhenDone, task.status]);
 
 
   const p = pctOf(task);
@@ -597,11 +510,10 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
           <DetailRow label="Resume" value={resumable} />
         </DetailsCard>
       )}
-      {/* Owner's decisions 1-2 (2026-11-28, Figma 50:16211): ⌄ · Cancel · Speed ▾ · When done ▾ · … · Stop (accent). */}
+      {/* ⌄ and Cancel on the left; Speed and Stop / Resume / Retry together on the right, like the start windows.
+          No "When done" on the phone (owner, 2026-12-11). */}
       <WindowFooter>
         <Button look="icon" label={collapsed ? "Show details" : "Hide details"} icon={collapsed ? <I.ChevronDown size={16} /> : <I.ChevronUp size={16} />} onClick={() => setCollapsed(!collapsed)} />
-        {/* ⌃ at the left, the rest together at the right (owner, 2026-11-28). */}
-        <Grow />
         <Button
           look="subtle"
           className={quiet}
@@ -612,7 +524,13 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
         >
           Cancel
         </Button>
-        <Popover open={flyout === "speed"} onOpenChange={(o) => setFlyout(o ? "speed" : "")}>
+        <span className={s.footRight}>
+          {canPlay(task) && (
+            <Button icon={<I.PlayNow size={14} />} onClick={() => api.play(task.id).catch(() => {})}>
+              Play
+            </Button>
+          )}
+          <Popover open={flyout === "speed"} onOpenChange={(o) => setFlyout(o ? "speed" : "")}>
             <PopoverTrigger>
               <Button ref={speedBtn} className={mergeClasses(flyout === "speed" && s.open)} icon={<I.Speed size={14} />} data-flyout-button="">
                 Speed{chevron(flyout === "speed")}
@@ -622,22 +540,8 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
               <SpeedFlyout task={task} appLimitKbps={appLimitKbps} />
             </PopoverSurface>
           </Popover>
-        <Popover open={flyout === "when"} onOpenChange={(o) => setFlyout(o ? "when" : "")}>
-            <PopoverTrigger>
-              <Button ref={whenBtn} className={mergeClasses(flyout === "when" && s.open)} icon={<I.Alarm size={14} />} data-flyout-button="">
-                When done{chevron(flyout === "when")}
-              </Button>
-            </PopoverTrigger>
-            <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
-              <WhenDoneFlyout task={task} onCloseChange={setCloseWhenDone} />
-            </PopoverSurface>
-          </Popover>
-        {canPlay(task) && (
-          <Button icon={<I.PlayNow size={14} />} onClick={() => api.play(task.id).catch(() => {})}>
-            Play
-          </Button>
-        )}
-        <MainButton task={task} running={running} />
+          <MainButton task={task} running={running} />
+        </span>
       </WindowFooter>
     </WindowBody>
   );
