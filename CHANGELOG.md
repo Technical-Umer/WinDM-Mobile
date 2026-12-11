@@ -5,6 +5,7 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 ## [Unreleased] - 2026-12-10
 
 ### Changed (device test of build 100495210)
+- **Speed button on phones:** it only opens for a tap that starts on it, not in its first 0.4 s after it comes back, and it has no hover highlight on touch screens. The link bar's and search's ✕ sits exactly where the speed button comes back, so the rest of that tap could open the panel, which dropped down and closed again.
 - **Equal margins on phones.** Android's WebView kept 10 px for scrollbars on the right of every scroll area, so the right margin was wider than the left. Phones keep no space for scrollbars now (touch scrolling needs none).
 - **The Downloads type switcher (All, Video, Music, …) fills the width.** The toolbar it sits in is pulled out to the page edges like the cards, but its own `maxWidth: 100%` stopped it 24 px short on the right. On phones the options share the width (`Switcher` `fill`).
 - **Downloads toolbar on phones:** the actions fill one row across the width, with the overflow menu as a vertical ⋮ at its end. The ⋯ button had wrapped to a row of its own.
