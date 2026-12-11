@@ -11,6 +11,7 @@ Open items for WinDM-Mobile, newest first.
   time. An option: read yt-dlp's current list at most once a day.
 
 ## Not yet tested on a phone
+- In-app browser: catching a download (GoFile free link, a countdown host), cookies, magnets from a page
 - Show in folder (new order: Files app, then Samsung My Files)
 - Choosing a download folder (scoped storage rework)
 - Downloads with the screen off for 30–60 minutes (doze)

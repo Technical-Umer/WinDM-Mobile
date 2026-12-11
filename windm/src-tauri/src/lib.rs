@@ -73,6 +73,24 @@ pub fn run() {
                     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
                 }
             });
+            // Downloads the in-app browser caught (BrowserActivity): added with the page's session, about once a
+            // second, also while the browser covers WinDM's own page.
+            #[cfg(target_os = "android")]
+            {
+                let catcher = engine.clone();
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                        for c in android::take_captured() {
+                            let name = c.name.clone().filter(|n| !n.trim().is_empty()).map(|n| windm_core::ipc::clean_file_name(&n));
+                            let t = catcher.add_with_session(c.url.clone(), name, None, true, Some(c.session()));
+                            crate::errors::note(&handle, "Downloader", &c.url, "Caught in the browser");
+                            let _ = tauri::Emitter::emit(&handle, "windm-added", t.file_name.clone());
+                        }
+                    }
+                });
+            }
             app.manage(engine);
             aria2::apply(app.handle()); // aria2 RPC, when switched on (Round H); needs the engine managed
 
@@ -142,6 +160,7 @@ pub fn run() {
             commands::tasks::sign_in,
             commands::tasks::proxy_login,
             commands::tasks::set_proxy_login,
+            android::open_browser_cmd,
             commands::tasks::gofile_token,
             commands::tasks::set_gofile_token,
             commands::tasks::rpc_state,

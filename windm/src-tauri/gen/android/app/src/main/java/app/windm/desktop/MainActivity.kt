@@ -249,6 +249,47 @@ class MainActivity : TauriActivity() {
     @JvmStatic
     fun openUrl(url: String): Boolean = launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 
+    /** Downloads the in-app browser caught, one JSON object per line, waiting for the engine (`android.rs`). */
+    private val captured = ConcurrentLinkedQueue<String>()
+
+    /** The in-app browser caught a download (`BrowserActivity`). */
+    @JvmStatic
+    fun capture(json: String) {
+      captured.add(json)
+    }
+
+    /** Caught downloads since the last call, one JSON object per line, and forget them. Called by the engine. */
+    @JvmStatic
+    fun takeCaptured(): String {
+      val out = StringBuilder()
+      while (true) {
+        val item = captured.poll() ?: break
+        if (out.isNotEmpty()) out.append('\n')
+        out.append(item)
+      }
+      return out.toString()
+    }
+
+    /** Opens WinDM's own browser (`BrowserActivity`), at `url` when it isn't empty. */
+    @JvmStatic
+    fun openBrowser(url: String): Boolean {
+      val ctx = current?.get() ?: appContext ?: return false
+      return launch(Intent(ctx, BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL, url))
+    }
+
+    /**
+     * A magnet or .torrent link from the in-app browser: queued like a shared one, and WinDM comes back to the front
+     * with Add torrent (MainActivity is singleTask, so the browser closes).
+     */
+    @JvmStatic
+    fun offerTorrent(from: android.app.Activity, url: String) {
+      incoming.add("t\t$url")
+      from.startActivity(Intent(from, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+      val main = current?.get() ?: return
+      val webView = main.findWebView(main.findViewById(android.R.id.content)) ?: return
+      webView.postDelayed({ webView.evaluateJavascript("window.__windmIncoming && window.__windmIncoming()", null) }, 300)
+    }
+
     /**
      * Opens a downloaded file with the app the user picks for its type, or (reveal, or a folder) the folder in the
      * Files app. Files are handed over through the app's FileProvider, never as file:// links.

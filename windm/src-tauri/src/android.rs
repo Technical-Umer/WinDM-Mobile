@@ -389,9 +389,108 @@ pub fn take_incoming() -> Vec<Incoming> {
     Vec::new()
 }
 
+/// A download the in-app browser caught (`BrowserActivity.catchDownload`), with the page's session.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Captured {
+    pub url: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub cookie: Option<String>,
+    #[serde(default)]
+    pub referrer: Option<String>,
+    #[serde(default)]
+    pub user_agent: Option<String>,
+    #[serde(default)]
+    pub size: Option<u64>,
+    #[serde(default)]
+    pub mime: Option<String>,
+}
+
+impl Captured {
+    /// The browser session the download keeps (saved with it, encrypted, so it resumes).
+    pub fn session(&self) -> windm_core::ipc::BrowserSession {
+        windm_core::ipc::BrowserSession { cookie: self.cookie.clone(), referrer: self.referrer.clone(), user_agent: self.user_agent.clone(), size: self.size, mime: self.mime.clone() }
+    }
+}
+
+/// Parses `MainActivity.takeCaptured()`: one JSON object per line; only http(s) links, other lines are skipped.
+pub fn parse_captured(text: &str) -> Vec<Captured> {
+    text.lines()
+        .filter_map(|l| serde_json::from_str::<Captured>(l.trim()).ok())
+        .filter(|c| c.url.starts_with("https://") || c.url.starts_with("http://"))
+        .collect()
+}
+
+/// Downloads the in-app browser caught since the last call.
+#[cfg(target_os = "android")]
+pub fn take_captured() -> Vec<Captured> {
+    let text = jvm::with_class(|env, cls| {
+        let obj = env.call_static_method(cls, "takeCaptured", "()Ljava/lang/String;", &[])?.l()?;
+        let s: String = env.get_string(&jni::objects::JString::from(obj))?.into();
+        Ok(s)
+    });
+    text.map(|t| parse_captured(&t)).unwrap_or_default()
+}
+
+/// Opens WinDM's own browser (`BrowserActivity`), at `url` when it isn't empty.
+#[cfg(target_os = "android")]
+pub fn open_browser(url: &str) -> bool {
+    jvm::with_class(|env, cls| {
+        let u = jvm::string(env, url)?;
+        env.call_static_method(cls, "openBrowser", "(Ljava/lang/String;)Z", &[JValue::Object(&u)])?.z()
+    })
+    .unwrap_or(false)
+}
+
+/// Opens WinDM's own browser, at `url` (http/https) or empty. Downloads it catches come back through
+/// `take_captured`.
+#[tauri::command]
+pub fn open_browser_cmd(url: Option<String>) -> Result<(), String> {
+    let url = url.unwrap_or_default();
+    if !url.is_empty() && !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Not a web link".into());
+    }
+    #[cfg(target_os = "android")]
+    return if open_browser(&url) { Ok(()) } else { Err("Couldn't open the browser".into()) };
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = url;
+        Err("The browser is part of the Android app".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caught_downloads_keep_the_pages_session() {
+        let text = concat!(
+            r#"{"url":"https://store3.example.com/dl/movie.mkv","name":"movie.mkv","cookie":"a=1; b=2","referrer":"https://example.com/f/1","userAgent":"Mozilla/5.0","size":123,"mime":"video/x-matroska"}"#,
+            "\n",
+            r#"{"url":"blob:https://example.com/123"}"#,
+            "\n",
+            "not json\n",
+            r#"{"url":"http://example.com/a.zip"}"#,
+        );
+        let got = parse_captured(text);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].name.as_deref(), Some("movie.mkv"));
+        let s = got[0].session();
+        assert_eq!(s.cookie.as_deref(), Some("a=1; b=2"));
+        assert_eq!(s.referrer.as_deref(), Some("https://example.com/f/1"));
+        assert_eq!(s.user_agent.as_deref(), Some("Mozilla/5.0"));
+        assert_eq!(s.size, Some(123));
+        assert_eq!(got[1].cookie, None);
+    }
+
+    #[test]
+    fn the_browser_opens_only_web_links() {
+        assert!(open_browser_cmd(Some("javascript:alert(1)".into())).is_err());
+        assert!(open_browser_cmd(Some("file:///sdcard/x".into())).is_err());
+    }
 
     #[test]
     fn summary_of_one_download_names_it_and_shows_progress() {

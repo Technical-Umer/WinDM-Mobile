@@ -293,6 +293,8 @@ export const api = {
   videoTarget: (url: string, quality: string, directory?: string, extras?: VideoExtras, except?: string) => invoke<VideoTarget | null>("video_target", { url, quality, directory, extras, except }),
   /** Opens a web link in the default browser (only http / https). */
   openInBrowser: (url: string) => invoke("open_in_browser", { url }),
+  /** WinDM's own browser (Android BrowserActivity): downloads its pages start come back to WinDM with their cookies. */
+  openBrowser: (url?: string) => invoke("open_browser_cmd", { url: url ?? null }),
   speedStats: () => invoke<SpeedStats>("speed_stats"),
   listFolderGrabs: (kind: "Link Grabber" | "SVG Grabber" | "GIFs") => invoke<FolderGrab[]>("list_folder_grabs", { kind }),
   listGrabFiles: (kind: "Link Grabber" | "SVG Grabber" | "GIFs", site: string) => invoke<{ path: string; name: string; size: number; at: number }[]>("list_grab_files", { kind, site }),

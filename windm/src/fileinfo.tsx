@@ -331,11 +331,11 @@ export function AddWindow({
     } catch (e) {
       setInfo(null);
       const msg = String(e);
-      // A Drive file that needs the browser's Google sign-in: open it there; its Download comes back through the
-      // extension with the browser's cookies (owner, FEEDBACK #33).
+      // A page WinDM can't read by itself (a free GoFile link, a Drive file that needs a sign-in): WinDM's own browser
+      // opens it, and the download its Download button starts comes back here with the page's cookies.
       if (msg.startsWith("needs-browser:")) {
-        api.openInBrowser(u).catch(() => {});
-        setError("This file needs your Google sign-in, so it opened in your browser. Click Download there and WinDM takes over.");
+        api.openBrowser(u).catch(() => {});
+        setError("This link needs its own page, so it opened in WinDM's browser. Press Download there and WinDM takes it.");
       } else setError(msg);
     } finally {
       setChecking(false);

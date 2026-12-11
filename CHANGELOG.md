@@ -4,6 +4,14 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added (2026-12-11): WinDM's own browser
+- **More › Browser:** a browser inside WinDM, on Android's WebView (the Chromium engine Chrome uses). It has an address bar (a link or words to search), back, forward, reload / stop and a loading bar; pages keep their cookies.
+- **It catches downloads.** When a page starts a download (a site's own Download button, after a countdown or captcha), WinDM adds it with the page's cookies, browser name and address. The session is saved with the download, encrypted, so the download resumes. A short "WinDM: downloading …" message shows and you keep browsing. The engine picks caught downloads up about once a second, also while the browser covers WinDM. Each one is noted in Activity ("Caught in the browser").
+- **Magnets and .torrent links** tapped in the browser open Add torrent. App links (`intent:`, `market:`, …) go to their app.
+- **Links that need their own page** open there from Add download instead of failing: a free GoFile link (instead of the premium message), and a Drive file that needs a sign-in (before, the system browser).
+- **Kept apart from the app:** the browser is its own Android screen (`BrowserActivity`, not exported). Pages get no JavaScript bridge and aren't WinDM's own WebView, so they can't reach WinDM's commands. Mixed http content on https pages is blocked. Files a page makes inside itself (`blob:`, `data:`) can't be caught, and the browser says so.
+- Not a full Chrome: no tabs, bookmarks, extensions or ad blocking. Google blocks its own sign-in inside apps.
+
 ### Changed (2026-12-11): download window buttons
 - **The running download window** (files and torrents): ⌃ and Cancel on the left; Speed and Stop / Resume / Retry together on the right (Play too, for a video that can play while downloading). Everything fits on one row at 360 px: a spacer's extra gap made the row 1 px too wide, so the right group now sits there with `margin-left: auto`.
 - **"When done" is removed** from the download windows (owner: not needed on a phone): its menu ("Open the file", "Close this window") and the window closing itself. "When all downloads finish" in Settings stays.

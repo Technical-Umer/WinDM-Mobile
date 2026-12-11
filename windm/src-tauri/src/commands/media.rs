@@ -54,7 +54,8 @@ pub async fn analyze_url(url: String, confirm_id: Option<String>, file_name: Opt
     let _ = confirm_id; // a browser download's id (the add-on): none on Android
     // A file host's folder (GoFile) or list (Pixeldrain): one file is that file; more are picked in the Site grabber.
     if let Some(files) = links::hosted_folder(&url).await {
-        let files = files?;
+        // A free GoFile link: WinDM's browser opens it and catches the download its page starts.
+        let files = files.map_err(|e| if e == links::GOFILE_NEEDS_PREMIUM { format!("{}{url}", links::NEEDS_BROWSER) } else { e })?;
         if files.len() > 1 {
             return Err(format!("This link holds {} files. Paste it in the Grabber to pick which to download.", files.len()));
         }

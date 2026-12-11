@@ -6,7 +6,7 @@ import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { Button } from "./ui/Button";
 import { setSound, soundOn } from "./sound";
 import type { Section } from "./sidebar";
-import type { Settings } from "./api";
+import { api, type Settings } from "./api";
 
 const useStyles = makeStyles({
   nav: {
@@ -331,6 +331,19 @@ export function BottomNav({
             <Button look="icon" label="Close" icon={<I.Close size={18} />} onClick={() => setMoreOpen(false)} style={{ minWidth: 40, minHeight: 40 }} />
           </div>
           <div className={s.sheetList}>
+            {/* WinDM's own browser: downloads its pages start come back to WinDM with their cookies (owner, 2026-12-11). */}
+            <button
+              type="button"
+              data-mobile-touch=""
+              className={s.sheetItem}
+              onClick={() => {
+                setMoreOpen(false);
+                api.openBrowser().catch(() => {});
+              }}
+            >
+              <I.Browser size={18} />
+              <span className={s.sheetItemLabel}>Browser</span>
+            </button>
             <button
               type="button"
               data-mobile-touch=""
