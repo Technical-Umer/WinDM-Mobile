@@ -541,7 +541,8 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
       width={620}
       footer={
         <>
-          <Button look="subtle" style={{ color: c.text2 }} onClick={onClose}>
+          {/* Cancel on the left, Download on the right, like the other download windows (owner, 2026-12-11). */}
+          <Button look="subtle" style={{ color: c.text2, marginRight: "auto" }} onClick={onClose}>
             Cancel
           </Button>
           <Button look="primary" icon={<I.Download size={14} />} disabled={!ready} onClick={() => add(true)}>

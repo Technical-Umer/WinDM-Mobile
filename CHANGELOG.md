@@ -4,6 +4,9 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-11): download window buttons
+- Add download, Download video and Add torrent: **Cancel on the left**, **Speed and the download button together on the right**, on one row. On phones the button says "Download" so all three fit at 360 px.
+
 ### Removed (2026-12-11): queues and the scheduler
 - **The phone app stays simple** (owner): downloads, YouTube, file hosts, the Site grabber and torrents. Gone are:
   - Main queue and all other queues

@@ -13,6 +13,7 @@ import { Popover, PopoverSurface, PopoverTrigger } from "./ui/Popover";
 import { useQuiet, WindowFooter } from "./ui/Window";
 import { c } from "./theme";
 import { PreSpeedFlyout } from "./downloadwindow";
+import { useIsMobile } from "./responsive";
 
 
 const useStyles = makeStyles({
@@ -94,7 +95,7 @@ export function StartFooter({
   url,
   busy,
   ready = true,
-  startLabel = "Start download",
+  startLabel,
   inApp,
   appLimitKbps,
   onCancel,
@@ -111,16 +112,21 @@ export function StartFooter({
   onStart: () => void;
 }) {
   const quiet = useQuiet();
+  const mobile = useIsMobile();
+  // Cancel on the left; Speed and the download button together on the right, on one row (owner, 2026-12-11). On a
+  // phone the button says "Download" so all three fit at 360 px.
   return (
     <WindowFooter>
-      <Grow />
       <Button look="subtle" className={quiet} disabled={busy} onClick={onCancel}>
         Cancel
       </Button>
-      {id && <SpeedButton id={id} url={url ?? ""} inApp={inApp} appLimitKbps={appLimitKbps} />}
-      <Button look="primary" disabled={busy || !ready} icon={<I.Download size={14} />} onClick={onStart}>
-        {startLabel}
-      </Button>
+      <Grow />
+      <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        {id && <SpeedButton id={id} url={url ?? ""} inApp={inApp} appLimitKbps={appLimitKbps} />}
+        <Button look="primary" disabled={busy || !ready} icon={<I.Download size={14} />} onClick={onStart}>
+          {startLabel ?? (mobile ? "Download" : "Start download")}
+        </Button>
+      </span>
     </WindowFooter>
   );
 }
