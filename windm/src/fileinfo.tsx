@@ -9,7 +9,7 @@ import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { Radio, RadioGroup } from "./ui/Toggles";
 import { emit, listen } from "@tauri-apps/api/event";
-import { api, formatBytes, hostOf, typeFolder, isUrl, linkKind, LinkInfo, normalizeUrl, Queue, Quality, Settings, statusLabel, Task, VideoInfo } from "./api";
+import { api, formatBytes, hostOf, typeFolder, isUrl, linkKind, LinkInfo, normalizeUrl, Quality, Settings, statusLabel, Task, VideoInfo } from "./api";
 import { I } from "./icons";
 import { NameIcon } from "./fileicon";
 import { pickFolder } from "./pages";
@@ -96,7 +96,7 @@ function SaveTo({ directory, setDirectory, placeholder }: { directory: string; s
 /** Download video: the picked video with its quality picker (Video / Audio only), then the download window opens. */
 const size = (q: { size: number | null; approx?: boolean }) => (q.size ? `${q.approx ? "about " : ""}${formatBytes(q.size)}` : "");
 
-export function VideoConfirmDialog({ pending, settings, onDone, queues, tasks, onSettled, inApp, onClose }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; queues?: Queue[]; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void }) {
+export function VideoConfirmDialog({ pending, settings, onDone, tasks, onSettled, inApp, onClose }: { pending: PendingVideo; settings: Settings; onDone: (started: Task | null) => void; tasks?: Task[]; onSettled?: () => void; inApp?: boolean; onClose?: () => void }) {
   const s = useStyles();
   const mobile = useIsMobile();
   const [directory, setDirectory] = useState(pending.folder ?? "");
@@ -144,7 +144,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tasks, o
   const unchanged = (q: string) => q === pending.quality || (pending.quality === "best" && q === videos[0]?.id);
 
   const exists = useExistsCheck(settings);
-  const start = async (later = false, queue?: string) => {
+  const start = async () => {
     setBusy(true);
     try {
       let task: Task;
@@ -169,13 +169,12 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tasks, o
           thumbnail: thumbnail ?? undefined,
           source: site ?? undefined,
           directory: newFolder,
-          start: !later,
-          queue: later ? queue : undefined,
+          start: true,
           extras: streams ? { streams: pending.streams, size: pending.size ?? undefined } : named,
         });
       }
       await applyPreSpeed(pending.id, [task.id]);
-      onDone(later ? null : task);
+      onDone(task);
     } catch {
       setBusy(false);
     }
@@ -271,7 +270,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, queues, tasks, o
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <SaveTo directory={directory} setDirectory={setDirectory} placeholder={typeFolder(settings.downloadDir, tab === "audio" ? "music" : "video")} />
       </div>
-      <StartFooter id={pending.id} url={pending.url} queues={queues} busy={busy} ready={!noVideo} inApp={inApp} appLimitKbps={settings.speedLimitKbps} onCancel={cancel} onLater={(q) => start(true, q)} onStart={() => start()} />
+      <StartFooter id={pending.id} url={pending.url} busy={busy} ready={!noVideo} inApp={inApp} appLimitKbps={settings.speedLimitKbps} onCancel={cancel} onStart={() => start()} />
     </WindowBody>
   );
 }
@@ -287,7 +286,6 @@ export interface PendingAdd {
 export function AddWindow({
   pending,
   settings,
-  queues,
   tasks,
   onDone,
   inApp,
@@ -296,7 +294,6 @@ export function AddWindow({
 }: {
   pending: PendingAdd;
   settings: Settings;
-  queues?: Queue[];
   tasks: Task[];
   onDone: (started: Task | null) => void;
   inApp?: boolean;
@@ -354,10 +351,10 @@ export function AddWindow({
 
   // Connections and Checksum are not asked here (owner, V2_UI_CHANGES §11): the Settings default is used.
   const exists = useExistsCheck(settings);
-  const submit = async (start: boolean, queue?: string) => {
+  const submit = async (start: boolean) => {
     setBusy(true);
     try {
-      // File already exists (pop-ups plan part 4): asked here when you press Start download / Download later.
+      // File already exists (pop-ups plan part 4): asked here when you press Start download.
       const choice = await exists.check({ url: normalizeUrl(url), fileName: fileName.trim() || undefined, directory: directory || undefined });
       if (choice === null) return setBusy(false);
       if (choice === "skip") {
@@ -366,7 +363,7 @@ export function AddWindow({
         onClose?.();
         return;
       }
-      const task = await api.addTask({ url: normalizeUrl(url), fileName: fileName.trim() || undefined, directory: directory || undefined, connections: settings.connections, start, queue: start ? undefined : queue, overwrite: choice === "overwrite" });
+      const task = await api.addTask({ url: normalizeUrl(url), fileName: fileName.trim() || undefined, directory: directory || undefined, connections: settings.connections, start, overwrite: choice === "overwrite" });
       await applyPreSpeed(pending.id, [task.id]);
       // No download window: the main window says it was added (the toast the old in-window dialog showed).
       if (start && !settings.showDownloadWindow) emit("windm-added", task.fileName).catch(() => {});
@@ -449,13 +446,11 @@ export function AddWindow({
       <StartFooter
         id={pending.id}
         url={url}
-        queues={queues}
         busy={busy}
         ready={!!url.trim()}
         inApp={inApp}
         appLimitKbps={settings.speedLimitKbps}
         onCancel={() => applyPreSpeed(pending.id, []).then(() => { onDone(null); onClose?.(); })}
-        onLater={(q) => submit(false, q)}
         onStart={() => submit(true)}
       />
     </WindowBody>

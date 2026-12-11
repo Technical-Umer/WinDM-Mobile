@@ -13,7 +13,7 @@ import { Switch } from "./ui/Toggles";
 import { api, AppState, Settings } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { pickFolder } from "./pages";
-import { ColorField, Field, NumberField, Option, Select, TimeField } from "./ui/Field";
+import { ColorField, Field, NumberField, Option, Select } from "./ui/Field";
 import { I, iconsAnimate, setIconsAnimate } from "./icons";
 import { SideDivider, SideItem, SideNav } from "./sidebar";
 import { Button } from "./ui/Button";
@@ -66,12 +66,11 @@ const ROWS = {
   animIcons: { page: "appearance", title: "Animated icons", desc: "Icons move when you tap them" },
   size: { page: "appearance", title: "Size", desc: "Makes text and buttons bigger", words: "zoom scale large" },
   // Notifications & sounds
-  notifyWindows: { page: "notifications", title: "Notifications", desc: "For downloads and queues, while WinDM isn't on screen", words: "toast alert" },
+  notifyWindows: { page: "notifications", title: "Notifications", desc: "For downloads and torrents, while WinDM isn't on screen", words: "toast alert" },
   chooseNotify: { page: "notifications", title: "Choose notifications", desc: "Finished, failed and more" },
   notifyFinished: { page: "notifications", sub: "notifications", title: "Download finished" },
   notifyFailed: { page: "notifications", sub: "notifications", title: "Download failed" },
   notifyTorrent: { page: "notifications", sub: "notifications", title: "Torrent finished" },
-  notifyQueue: { page: "notifications", sub: "notifications", title: "Queue finished", desc: "Everything in a queue is done" },
   sounds: { page: "notifications", title: "Sounds", desc: "Short sounds for taps and finished downloads" },
   chooseSounds: { page: "notifications", title: "Choose sounds", desc: "Clicks, switches, finished and more" },
   ...Object.fromEntries(SOUND_GROUPS.map((g) => [`sound-${g.id}`, { page: "notifications", sub: "sounds", title: g.title, desc: g.desc || undefined }])),
@@ -92,8 +91,6 @@ const ROWS = {
   altNow: { page: "speed", title: "Use slower speed now", desc: "Until you turn it off", words: "limit" },
   altDown: { page: "speed", title: "Slower download" },
   altUp: { page: "speed", title: "Slower upload" },
-  altSchedule: { page: "speed", title: "On a schedule", desc: "Use the slower speed at set times" },
-  altTimes: { page: "speed", title: "Days and times" },
   // Torrents
   seedAfter: { page: "torrents", title: "Then", desc: "Sharing helps others download it", words: "seeding seed torrent finishes" },
   seedRatio: { page: "torrents", title: "Stop sharing at ratio", desc: "1 = you shared as much as you got" },
@@ -157,7 +154,6 @@ const proxyLabels: Record<Settings["proxyMode"], string> = { system: "Use system
 const newCode = () => crypto.randomUUID().replace(/-/g, "");
 const uaLabels = { windm: "WinDM", edge: "Microsoft Edge", chrome: "Google Chrome", firefox: "Firefox", custom: "My own" };
 type UaPreset = keyof typeof uaLabels;
-const dayLabels: Record<Settings["altDays"], string> = { every: "Every day", weekdays: "Weekdays", weekends: "Weekends" };
 const seedLabels: Record<Settings["seedAfter"], string> = { seed: "Keep sharing", stop: "Stop sharing" };
 // Owner, 2026-11-30: Large 112 %, Larger 125 %.
 const sizeLabels: Record<"100" | "112" | "125", string> = { "100": "Normal", "112": "Large", "125": "Larger" };
@@ -165,7 +161,7 @@ const sizeLabels: Record<"100" | "112" | "125", string> = { "100": "Normal", "11
 const allDoneLabels: Record<"nothing" | "exit", string> = { nothing: "Do nothing", exit: "Close WinDM" };
 // Owner: "do what you think is best"; finished downloads only.
 const removeLabels: Record<Settings["removeFinished"], string> = { never: "Never", now: "Right away", day: "After a day", week: "After a week" };
-const NOTIFY = ["notifyFinished", "notifyFailed", "notifyTorrent", "notifyQueue"] as const;
+const NOTIFY = ["notifyFinished", "notifyFailed", "notifyTorrent"] as const;
 
 export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { state: AppState; save: (s: Settings) => void; refresh: () => void; onClose: () => void; initialPage?: string }) {
   const st = state.settings;
@@ -477,17 +473,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
           <R id="altUp">
             <SpeedField id="altUp" kbps={st.altUpKbps} min={1} onChange={(v) => set({ altUpKbps: v })} />
           </R>
-          <R id="altSchedule">{sw(st.altScheduleEnabled, (v) => ({ altScheduleEnabled: v }))}</R>
-          {/* Owner's round-2 note: the days and times show right below "On a schedule" only while it's on. */}
-          {st.altScheduleEnabled && (
-            <R id="altTimes">
-              {select(dayLabels, st.altDays, (v) => ({ altDays: v }), 120, true)}
-              <span>from</span>
-              <TimeField label="From" value={st.altFrom} onChange={(v) => set({ altFrom: v })} />
-              <span>to</span>
-              <TimeField label="To" value={st.altTo} onChange={(v) => set({ altTo: v })} />
-            </R>
-          )}
         </Group>
       </>
     ),
@@ -693,7 +678,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   // would find nothing.
   const hidden = new Set([
     ...(custom ? [] : ["accent", "background", "contrast"]),
-    ...(st.altScheduleEnabled ? [] : ["altTimes"]),
     ...(st.proxyMode === "custom" ? [] : ["proxyUser", "proxyPassword"]),
   ]);
   const results = q

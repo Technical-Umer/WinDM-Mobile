@@ -4,7 +4,7 @@
 
 <h1 align="center">WinDM-Mobile</h1>
 
-<p align="center">A fast download manager for Android: files, YouTube videos and torrents in one queue. No accounts,
+<p align="center">A fast download manager for Android: files, YouTube videos, file hosts and torrents in one list. No accounts,
 no ads, nothing to set up.</p>
 
 <p align="center"><a href="../../raw/main/apk/WinDM-Mobile-test.apk">Download the APK</a> · Free and open source · Android 7 and newer</p>
@@ -14,8 +14,8 @@ layout with a bottom bar, and Android's own share sheet, notifications and files
 
 ## What it does
 
-- **Downloads files from direct links.** Each download uses several connections and can be paused and resumed. There
-  are speed limits, queues and a scheduler.
+- **Downloads files from direct links**, Google Drive, Pixeldrain and GoFile (with a premium token). Each download
+  uses several connections and can be paused and resumed. There are speed limits.
 - **Downloads YouTube videos and Shorts.** WinDM reads YouTube itself and joins the video and sound on the phone.
 - **Torrents and magnet links.** You can pick which files you want, and see the trackers and peers.
 - **Site grabber.** It lists the files a page links to, grabs the page's SVGs, or saves the page as HTML.

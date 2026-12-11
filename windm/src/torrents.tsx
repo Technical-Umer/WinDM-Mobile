@@ -20,7 +20,6 @@ import { Highlight, useReveal } from "./search";
 import { Button } from "./ui/Button";
 import { CardToolbar, Grow, ToolbarSep, useMobile } from "./ui/Card";
 import { Dialog, DialogRow } from "./ui/Dialog";
-import { DownloadLater } from "./startfooter";
 import { Field, linkFieldProps } from "./ui/Field";
 import { Column, StatusLabel, Table, usePageKeys } from "./ui/Table";
 import { Checkbox } from "./ui/Toggles";
@@ -516,15 +515,13 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
   useEffect(() => {
     if (initial) inspect(initial);
   }, []);
-  // Download later puts it in a queue like a file (owner, 2026-11-28, pop-ups plan part 2).
-  const add = async (start: boolean, queue?: string) => {
+  const add = async (start: boolean) => {
     if (!info && !bare) return;
     try {
       const t = info
         ? await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start })
         : // No file list (no peer answered in time): add the magnet as it is; it gets its files once peers are found.
           await api.addTorrent({ src: src.trim(), name: magnetName(src) ?? undefined, directory: dir || undefined, start });
-      if (!start && queue) await api.setTaskQueue([t.id], queue);
       // Like files: its download window opens when "Show the download window" is on (owner, v1.9.2 #89).
       if (start && state.settings.showDownloadWindow) openWindow(t.id);
       onClose();
@@ -547,7 +544,6 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
           <Button look="subtle" style={{ color: c.text2 }} onClick={onClose}>
             Cancel
           </Button>
-          <DownloadLater queues={state.queues} disabled={!ready} onLater={(q) => add(false, q)} />
           <Button look="primary" icon={<I.Download size={14} />} disabled={!ready} onClick={() => add(true)}>
             Download
           </Button>

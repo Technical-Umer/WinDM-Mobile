@@ -153,26 +153,6 @@ export interface TaskOptions {
   shutdownWhenDone: boolean;
 }
 
-/** A queue with its own schedule (see engine.rs `Queue`). */
-export interface Queue {
-  id: string;
-  name: string;
-  maxConcurrent: number;
-  startEnabled: boolean;
-  startTime: string;
-  stopEnabled: boolean;
-  stopTime: string;
-  /** 0 = Monday … 6 = Sunday */
-  days: number[];
-  repeatEnabled: boolean;
-  repeatMinutes: number;
-  onDone: "nothing" | "exit" | "sleep" | "shutdown";
-  running: boolean;
-  nextRun: number | null;
-}
-
-export const MAIN_QUEUE = "main";
-
 export interface Settings {
   downloadDir: string;
   connections: number;
@@ -182,10 +162,6 @@ export interface Settings {
   retryMinutes: number;
   categoryFolders: boolean;
   speedLimitKbps: number;
-  scheduleStartEnabled: boolean;
-  scheduleStart: string;
-  scheduleStopEnabled: boolean;
-  scheduleStop: string;
   /** "dark" = Solid dark (default, owner 2026-11-25), "glass" = dark see-through (Mica), "light", "system". */
   theme: "dark" | "glass" | "light" | "system" | "custom";
   /** Custom theme inputs (Appearance page): #RRGGBB colors and contrast 0–100. */
@@ -199,10 +175,6 @@ export interface Settings {
   altEnabled: boolean;
   altDownKbps: number;
   altUpKbps: number;
-  altScheduleEnabled: boolean;
-  altFrom: string;
-  altTo: string;
-  altDays: "every" | "weekdays" | "weekends";
   publicTrackers: boolean;
   siteLimits: Record<string, number>;
   showDownloadWindow: boolean;
@@ -230,7 +202,6 @@ export interface Settings {
   notifyFinished: boolean;
   notifyFailed: boolean;
   notifyTorrent: boolean;
-  notifyQueue: boolean;
   /** Downloads: seconds without data before trying again, when all finish, remove from the list. */
   serverWaitSecs: number;
   allDoneAction: "nothing" | "sleep" | "shutdown" | "exit";
@@ -258,7 +229,6 @@ export interface Settings {
 export interface AppState {
   tasks: Task[];
   settings: Settings;
-  queues: Queue[];
   platform: string;
 }
 
@@ -315,7 +285,6 @@ export const api = {
     source?: string;
     directory?: string;
     start: boolean;
-    queue?: string;
     extras?: VideoExtras;
   }) => invoke<Task>("add_media", a),
   /** The file a new download would replace (File already exists), or null when the name is free. */
@@ -360,7 +329,7 @@ export const api = {
   siteFiles: (site: string) => invoke<SiteFile[]>("site_files", { site }),
   hideSite: (site: string) => invoke("hide_site", { site }),
   analyzeUrl: (url: string, confirmId?: string, fileName?: string) => invoke<LinkInfo>("analyze_url", { url, confirmId, fileName }),
-  addTask: (a: { url: string; fileName?: string; directory?: string; connections?: number; start: boolean; queue?: string; checksum?: string; confirmId?: string; overwrite?: boolean }) =>
+  addTask: (a: { url: string; fileName?: string; directory?: string; connections?: number; start: boolean; checksum?: string; confirmId?: string; overwrite?: boolean }) =>
     invoke<Task>("add_task", a),
   pause: (id: string) => invoke("pause_task", { id }),
   resume: (id: string) => invoke("resume_task", { id }),
@@ -392,13 +361,6 @@ export const api = {
   /** Returns the window's own choices from the file (localStorage keys) to put back. */
   importSettings: (path: string) => invoke<Record<string, string> | null>("import_settings", { path }),
   resetSettings: () => invoke<Settings>("reset_settings"),
-  putQueue: (queue: Queue) => invoke<Queue>("put_queue", { queue }),
-  deleteQueue: (id: string) => invoke("delete_queue", { id }),
-  /** false: the queue has no downloads, so it wasn't started (FEEDBACK #171). */
-  startQueue: (id: string) => invoke<boolean>("start_queue", { id }),
-  stopQueue: (id: string) => invoke("stop_queue", { id }),
-  setTaskQueue: (ids: string[], queue: string | null) => invoke("set_task_queue", { ids, queue }),
-  moveTask: (id: string, delta: number) => invoke("move_task", { id, delta }),
   cancelQueueAction: () => invoke("cancel_queue_action"),
   taskSegments: (id: string) => invoke<Segments | null>("task_segments", { id }),
   setTaskOptions: (id: string, options: TaskOptions) => invoke("set_task_options", { id, options }),

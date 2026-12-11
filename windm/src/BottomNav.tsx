@@ -201,11 +201,9 @@ export function BottomNav({
   moreOpen: controlledMoreOpen,
   onMoreOpenChange,
   errorCount,
-  runningQueues,
   theme,
   onSection,
   onErrors,
-  onScheduler,
   onSettings,
   onTheme,
 }: {
@@ -215,11 +213,9 @@ export function BottomNav({
   moreOpen?: boolean;
   onMoreOpenChange?: (open: boolean) => void;
   errorCount: number;
-  runningQueues: number;
   theme: Settings["theme"];
   onSection: (s: Section) => void;
   onErrors: () => void;
-  onScheduler: () => void;
   onSettings: () => void;
   onTheme: (t: Settings["theme"]) => void;
 }) {
@@ -347,19 +343,6 @@ export function BottomNav({
               <I.Failed size={18} />
               <span className={s.sheetItemLabel}>Error log</span>
               {errorCount > 0 && <span className={mergeClasses(s.pill, s.pillCritical)}>{errorCount}</span>}
-            </button>
-            <button
-              type="button"
-              data-mobile-touch=""
-              className={s.sheetItem}
-              onClick={() => {
-                setMoreOpen(false);
-                onScheduler();
-              }}
-            >
-              <I.Scheduler size={18} />
-              <span className={s.sheetItemLabel}>Scheduler</span>
-              {runningQueues > 0 && <span className={s.pill}>{runningQueues} running</span>}
             </button>
             <button
               type="button"

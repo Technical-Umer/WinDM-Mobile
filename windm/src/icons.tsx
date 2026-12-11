@@ -19,13 +19,11 @@ import { ArrowLeft01 as AArrowLeft01 } from "./animate-ui/icons/hugeicons/arrow-
 import { ArrowRight01 as AArrowRight01 } from "./animate-ui/icons/hugeicons/arrow-right-01";
 import { ArrowUp01 as AArrowUp01 } from "./animate-ui/icons/hugeicons/arrow-up-01";
 import { BetweenVerticalStart as ABetweenVerticalStart } from "./animate-ui/icons/hugeicons/between-vertical-start";
-import { CalendarClock as ACalendarClock } from "./animate-ui/icons/hugeicons/calendar-clock";
 import { Cancel01 as ACancel01 } from "./animate-ui/icons/hugeicons/cancel-01";
 import { CheckmarkCircle02 as ACheckmarkCircle02 } from "./animate-ui/icons/hugeicons/checkmark-circle-02";
 import { CircleX as ACircleX } from "./animate-ui/icons/hugeicons/circle-x";
 import { Clapperboard as AClapperboard } from "./animate-ui/icons/hugeicons/clapperboard";
 import { ClipboardCheck as AClipboardCheck } from "./animate-ui/icons/hugeicons/clipboard-check";
-import { ClipboardList as AClipboardList } from "./animate-ui/icons/hugeicons/clipboard-list";
 import { Copy01 as ACopy01 } from "./animate-ui/icons/hugeicons/copy-01";
 import { Delete02 as ADelete02 } from "./animate-ui/icons/hugeicons/delete-02";
 import { Download01 as ADownload01 } from "./animate-ui/icons/hugeicons/download-01";
@@ -38,7 +36,6 @@ import { Info as AInfo } from "./animate-ui/icons/hugeicons/info";
 import { Layers01 as ALayers01 } from "./animate-ui/icons/hugeicons/layers-01";
 import { Link01 as ALink01 } from "./animate-ui/icons/hugeicons/link-01";
 import { LinkSquare02 as ALinkSquare02 } from "./animate-ui/icons/hugeicons/link-square-02";
-import { List as AList } from "./animate-ui/icons/hugeicons/list";
 import { Maximize01 as AMaximize01 } from "./animate-ui/icons/hugeicons/maximize-01";
 import { MoreHorizontal as AMoreHorizontal } from "./animate-ui/icons/hugeicons/more-horizontal";
 import { Paintbrush as APaintbrush } from "./animate-ui/icons/hugeicons/paintbrush";
@@ -91,23 +88,6 @@ function fig(name: FigmaIconName, defaultSize = 16) {
   return Icon;
 }
 
-/** Queue start / stop (owner's pick B, 2026-11-28, docs/plans/queue-buttons/B-queue-icons.png): the queue's list icon
- *  with a small filled ▷ or □ (Hugeicons) at its bottom right, so they don't look like Resume / Stop all. */
-function queueBadge(badge: typeof H.PlayIcon, defaultSize = 16) {
-  const Icon = ({ size = defaultSize }: { size?: number }) => {
-    const b = Math.round(size * 0.5);
-    return (
-      <span aria-hidden style={{ position: "relative", display: "inline-flex", width: size, height: size }}>
-        <AnimatedIcon icon={AList} size={size} />
-        {/* Inline size: menus size every icon in an item to 16 px with a class. */}
-        <span style={{ position: "absolute", right: -1, bottom: -1, display: "flex", lineHeight: 0 }}>
-          <HugeiconsIcon icon={badge} size={b} strokeWidth={2.5} fill="currentColor" style={{ width: b, height: b }} />
-        </span>
-      </span>
-    );
-  };
-  return Icon;
-}
 
 /** What makes an icon play: pointing at the button, row, tab or menu item it's in (not only at the icon). */
 const TRIGGER = "button, a, label, [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=treeitem], [data-row-id], [data-gif]";
@@ -188,7 +168,6 @@ export const I = {
   Sidebar: anim(APanelLeft),
   Search: anim(ASearch01, 14),
   Settings: anim(ASettings02),
-  Scheduler: anim(ACalendarClock),
   Speed: anim(AGauge, 14),
   Panel: anim(APanelBottom),
   Columns: anim(ABetweenVerticalStart),
@@ -208,9 +187,6 @@ export const I = {
   Pause: anim(APause),
   Stop: fig("stop"),
   Delete: anim(ADelete02),
-  Queue: anim(AList),
-  QueueStart: queueBadge(H.PlayIcon),
-  QueueStop: queueBadge(H.StopIcon),
   Link: anim(ALink01, 14),
   Download: anim(ADownload01, 14),
   Upload: anim(AUpload04, 18),
@@ -227,7 +203,6 @@ export const I = {
   Downloading: anim(ADownload04),
   Done: anim(ACheckmarkCircle02),
   Failed: anim(ACircleX),
-  QueueList: anim(AClipboardList),
   Magnet: fig("magnet"),
   Seeding: anim(AUpload04, 18),
   Stopped: anim(APause, 18),

@@ -36,16 +36,15 @@ impl Engine {
         file_name: Option<String>,
         directory: Option<PathBuf>,
         start: bool,
-        queue: Option<String>,
         session: Option<windm_core::ipc::BrowserSession>,
     ) -> Task {
-        let Some(session) = session else { return self.add(url, file_name, directory, None, start, queue, None) };
-        let task = self.add(url, file_name, directory, None, false, queue.clone(), None);
+        let Some(session) = session else { return self.add(url, file_name, directory, None, start, None) };
+        let task = self.add(url, file_name, directory, None, false, None);
         self.attach_session(&task.id, &session);
         if let Some(size) = session.size {
             self.update(&task.id, |t| t.total = t.total.or(Some(size)));
         }
-        if start && queue.is_none() {
+        if start {
             self.resume(&task.id);
             self.limit_check(&task.id); // Download limit reached, like any other download added with start
         }

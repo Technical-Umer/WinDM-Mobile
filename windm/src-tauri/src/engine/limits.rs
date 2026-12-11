@@ -1,29 +1,13 @@
-//! Speed limits: the alternative hours, per-task limits and how video downloads share them.
+//! Speed limits: the slower speed, per-task limits and how video downloads share them.
 
 use crate::lock::Lock;
 use super::*;
 
 impl Engine {
-    /// Whether the alternative limits apply right now (switch or schedule).
+    /// Whether the slower speed applies right now (its switch; its schedule was removed on 2026-12-11 with the
+    /// other schedules).
     pub(super) fn alt_active(s: &Settings) -> bool {
-        if s.alt_enabled {
-            return true;
-        }
-        if !s.alt_schedule_enabled {
-            return false;
-        }
-        use chrono::Datelike;
-        let now = chrono::Local::now();
-        let weekend = matches!(now.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun);
-        let day_ok = match s.alt_days.as_str() {
-            "weekdays" => !weekend,
-            "weekends" => weekend,
-            _ => true,
-        };
-        let hm = now.format("%H:%M").to_string();
-        let (from, to) = (s.alt_from.as_str(), s.alt_to.as_str());
-        let in_window = if from <= to { hm.as_str() >= from && hm.as_str() < to } else { hm.as_str() >= from || hm.as_str() < to };
-        day_ok && in_window
+        s.alt_enabled
     }
 
     /// (download, upload) limits in bytes/s now; 0 = none.

@@ -4,6 +4,17 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Removed (2026-12-11): queues and the scheduler
+- **The phone app stays simple** (owner): downloads, YouTube, file hosts, the Site grabber and torrents. Gone are:
+  - Main queue and all other queues
+  - the Scheduler (start and stop times, days, repeat, "when the queue finishes")
+  - "Download later" in Add download, Download video and Add torrent
+  - the queue chips and "New queue" on Downloads, and "Add to queue" / "Move to queue" in the toolbar and row menus
+  - the queue section of the ⋮ menu, and the Scheduler in More and in the sidebar
+  - the "Queue finished" notification
+  - the slower speed's "On a schedule" (days and times); its switch stays
+- **Engine:** the queue list, its commands (`put_queue`, `delete_queue`, `start_queue`, `stop_queue`, `set_task_queue`, `move_task`), the per-minute schedule check and the schedule settings are removed. Waiting downloads start in order up to "Downloads at the same time", and "Download limit reached" and "when all finish → close WinDM" stay. Downloads saved with a queue load as before, with the queue cleared.
+
 ### Changed (2026-12-11): smaller dialogs
 - **Download and Torrent details on phones:** groups sit two to a row (Progress beside Connection, Transfer beside Peers), with labels over their values in the half columns. A long group (File) spans the width, and rows that only say "—" are left out. A finished download's sheet is about half as tall.
 - **File names in dialogs** show their first 5 words, "…" and the extension. A tap shows the whole name, and another tap shortens it again (`ui/TapName`). This applies to the details sheets, the download and torrent windows, Download complete, Add download and Download video.

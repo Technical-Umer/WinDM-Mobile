@@ -1,7 +1,7 @@
-// Downloader + Torrents sidebar lists, and the progress cell shared by the tables (Downloader, Torrents, Scheduler).
+// Downloader + Torrents sidebar lists, and the progress cell shared by the tables (Downloader, Torrents).
 // The Downloader page itself is downloader.tsx (v2).
 import { tokens } from "@fluentui/react-components";
-import { formatBytes, Queue, Task } from "./api";
+import { formatBytes, Task } from "./api";
 import { torrentFilters } from "./torrents";
 import { SideGroup, SideItem, SideNav } from "./sidebar";
 import { I } from "./icons";
@@ -9,12 +9,10 @@ import { ProgressCell as Bar } from "./ui/Table";
 
 export type Mode = "downloader" | "torrents";
 
-/** Sidebar value: "all", "downloading" (not finished yet: running, waiting or paused), "finished", "failed", or
- *  "queues/<queue id>". */
+/** Sidebar value: "all", "downloading" (not finished yet: running, waiting or paused), "finished" or "failed". */
 export function downloaderFilter(value: string): (t: Task) => boolean {
-  const [g, c] = value.split("/");
+  const g = value;
   const notTorrent = (t: Task) => t.kind !== "torrent";
-  if (g === "queues") return (t) => notTorrent(t) && (c ? t.queue === c : t.queue != null);
   if (g === "downloading") return (t) => notTorrent(t) && t.status !== "completed" && t.status !== "failed";
   if (g === "finished") return (t) => notTorrent(t) && t.status === "completed";
   if (g === "failed") return (t) => notTorrent(t) && t.status === "failed";
@@ -23,7 +21,7 @@ export function downloaderFilter(value: string): (t: Task) => boolean {
 
 // ---------------------------------------------------------------- sidebar lists
 
-export function DownloaderLists({ tasks, queues, value, onSelect }: { tasks: Task[]; queues: Queue[]; value: string; onSelect: (v: string) => void }) {
+export function DownloaderLists({ tasks, value, onSelect }: { tasks: Task[]; value: string; onSelect: (v: string) => void }) {
   const count = (v: string) => tasks.filter(downloaderFilter(v)).length;
   return (
     <SideNav label="Downloads" value={value} onSelect={onSelect}>
@@ -32,12 +30,6 @@ export function DownloaderLists({ tasks, queues, value, onSelect }: { tasks: Tas
         <SideItem value="downloading" icon={<I.Downloading />} label="Unfinished" count={count("downloading")} />
         <SideItem value="finished" icon={<I.Done />} label="Finished" count={count("finished")} />
         <SideItem value="failed" icon={<I.Failed />} label="Failed" count={count("failed")} />
-      </SideGroup>
-      <SideGroup id="queues" label="Queues">
-        {queues.map((q) => (
-          <SideItem key={q.id} value={`queues/${q.id}`} icon={q.running ? <I.Play /> : <I.QueueList />} label={q.running ? `${q.name} (running)` : q.name} count={count(`queues/${q.id}`)} />
-        ))}
-        <SideItem value="new-queue" icon={<I.Add />} label="New queue" />
       </SideGroup>
     </SideNav>
   );

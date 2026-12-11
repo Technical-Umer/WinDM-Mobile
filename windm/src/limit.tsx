@@ -25,11 +25,9 @@ const useStyles = makeStyles({
   where: { flexShrink: 0, color: c.text2, fontVariantNumeric: "tabular-nums" },
 });
 
-/** What "Downloads at the same time" counts: running downloads that aren't in a running queue (engine
- *  `busy_outside_queues`). */
-export function runningOutsideQueues(state: AppState): Task[] {
-  const running = new Set(state.queues.filter((q) => q.running).map((q) => q.id));
-  return state.tasks.filter((t) => t.status === "downloading" && !(t.queue && running.has(t.queue)));
+/** What "Downloads at the same time" counts: running downloads (engine `busy_downloads`). */
+export function runningDownloads(state: AppState): Task[] {
+  return state.tasks.filter((t) => t.status === "downloading");
 }
 
 export function LimitWindow({ taskId, state, inApp, onClose, onOpenSettings }: { taskId: string; state: AppState; inApp?: boolean; onClose?: () => void; onOpenSettings?: (page: string) => void }) {
@@ -37,7 +35,7 @@ export function LimitWindow({ taskId, state, inApp, onClose, onOpenSettings }: {
   const quiet = useQuiet();
   const mobile = useIsMobile();
   const task = state.tasks.find((t) => t.id === taskId);
-  const running = runningOutsideQueues(state);
+  const running = runningDownloads(state);
   const limit = state.settings.maxConcurrent;
   const close = () => onClose?.();
   return (

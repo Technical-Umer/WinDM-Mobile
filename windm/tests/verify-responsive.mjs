@@ -107,38 +107,6 @@ function installTauriMock({ platform }) {
 
   const state = {
     platform,
-    queues: [
-      {
-        id: "main",
-        name: "Main queue",
-        maxConcurrent: 3,
-        startEnabled: false,
-        startTime: "02:00",
-        stopEnabled: false,
-        stopTime: "06:00",
-        days: [0, 1, 2, 3, 4, 5, 6],
-        repeatEnabled: false,
-        repeatMinutes: 60,
-        onDone: "nothing",
-        running: false,
-        nextRun: null,
-      },
-      {
-        id: "q-night",
-        name: "Night downloads",
-        maxConcurrent: 2,
-        startEnabled: true,
-        startTime: "23:00",
-        stopEnabled: true,
-        stopTime: "07:00",
-        days: [0, 1, 2, 3, 4],
-        repeatEnabled: false,
-        repeatMinutes: 120,
-        onDone: "sleep",
-        running: false,
-        nextRun: now + 3600_000,
-      },
-    ],
     settings: {
       downloadDir: "/storage/emulated/0/Download",
       connections: 8,
@@ -284,7 +252,7 @@ function installTauriMock({ platform }) {
         connections: 4,
         addedAt: now - 600_000,
         completedAt: now - 300_000,
-        queue: "q-night",
+        queue: null,
         speedLimitKbps: 0,
         openWhenDone: false,
         revealWhenDone: false,
@@ -358,7 +326,7 @@ function installTauriMock({ platform }) {
         connections: 1,
         addedAt: now - 1_500_000,
         completedAt: null,
-        queue: "main",
+        queue: null,
         speedLimitKbps: 1024,
         openWhenDone: false,
         revealWhenDone: false,
@@ -1052,12 +1020,6 @@ function installTauriMock({ platform }) {
         state.tasks = state.tasks.map((t) => (t.status === "paused" || t.status === "failed" ? { ...t, status: "downloading", speed: 1_000_000 } : t));
         emitEvent("tasks", structuredClone(state.tasks));
         return null;
-      case "set_task_queue": {
-        const ids = new Set(args.ids || []);
-        state.tasks = state.tasks.map((t) => (ids.has(t.id) ? { ...t, queue: args.queue ?? null } : t));
-        emitEvent("tasks", structuredClone(state.tasks));
-        return null;
-      }
       case "set_task_options":
         state.tasks = state.tasks.map((t) => (t.id === args.id ? { ...t, ...args.options } : t));
         emitEvent("tasks", structuredClone(state.tasks));
@@ -1065,27 +1027,6 @@ function installTauriMock({ platform }) {
       case "set_task_url":
         state.tasks = state.tasks.map((t) => (t.id === args.id ? { ...t, url: args.url } : t));
         emitEvent("tasks", structuredClone(state.tasks));
-        return null;
-      case "put_queue": {
-        const q = args.queue;
-        const id = q.id || `q-${Date.now()}`;
-        const savedQ = { ...q, id };
-        const exists = state.queues.some((x) => x.id === id);
-        state.queues = exists ? state.queues.map((x) => (x.id === id ? savedQ : x)) : [...state.queues, savedQ];
-        emitEvent("queues", structuredClone(state.queues));
-        return structuredClone(savedQ);
-      }
-      case "delete_queue":
-        state.queues = state.queues.filter((q) => q.id !== args.id);
-        emitEvent("queues", structuredClone(state.queues));
-        return null;
-      case "start_queue":
-        state.queues = state.queues.map((q) => (q.id === args.id ? { ...q, running: true } : q));
-        emitEvent("queues", structuredClone(state.queues));
-        return true;
-      case "stop_queue":
-        state.queues = state.queues.map((q) => (q.id === args.id ? { ...q, running: false } : q));
-        emitEvent("queues", structuredClone(state.queues));
         return null;
       case "rpc_state":
         return "";
@@ -1564,29 +1505,7 @@ async function runViewportScenario(browser, vp) {
     }
   }
 
-  // 7. Scheduler popup
-  if (vp.isMobile) {
-    await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
-    await page.waitForTimeout(200);
-    await page.getByText("Scheduler", { exact: true }).first().click();
-  } else {
-    await page.locator('nav[aria-label="Sidebar"]').getByText("Scheduler", { exact: true }).click();
-  }
-  await page.waitForTimeout(250);
-  const schedDlg = page.locator('[role="dialog"]').last();
-  await assertLayout(page, failures, `${vp.name} / Scheduler`, { isMobile: vp.isMobile, expectBottomNav: false });
-  if (vp.isMobile && (await clickIfVisible(schedDlg.getByRole("button", { name: /Show queues/i })))) {
-    await page.waitForTimeout(150);
-    await clickIfVisible(schedDlg.getByText("Night downloads").first());
-    await page.waitForTimeout(150);
-  }
-  if (await clickIfVisible(schedDlg.getByRole("radio", { name: /Files in the queue/i }).or(schedDlg.getByRole("tab", { name: /Files in the queue/i })))) {
-    await page.waitForTimeout(150);
-    await assertLayout(page, failures, `${vp.name} / Scheduler Files`, { isMobile: vp.isMobile, expectBottomNav: false });
-  }
-  await closeActiveDialog();
 
-  // 8. Settings popup
   if (vp.isMobile) {
     await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
     await page.waitForTimeout(200);

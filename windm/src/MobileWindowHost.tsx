@@ -145,7 +145,6 @@ export function MobileWindowHost({
               inApp
               pending={{ id: "mobile-add", url: modal.url }}
               settings={state.settings}
-              queues={state.queues}
               tasks={tasks}
               onClose={onClose}
               onOpenVideo={openVideo}
@@ -166,7 +165,6 @@ export function MobileWindowHost({
                 size: null,
               }}
               settings={state.settings}
-              queues={state.queues}
               tasks={tasks}
               onClose={onClose}
               onDone={afterStart}

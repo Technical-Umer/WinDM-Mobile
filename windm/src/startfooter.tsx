@@ -1,79 +1,23 @@
 // The footer of every "start a download" window (owner, 2026-11-28, pop-ups plan part 2; Figma pop-ups frame 86-20433,
 // components "Split button · Download later" 94:13907 and "Menu button" 22:13881):
-//   Cancel · Speed ▾ · Download later | ▾ · Start download   (the main action at the far right)
-// Speed ▾ opens the Download window's Speed flyout before the download exists; "Download later · <queue>" puts it in
-// the picked queue (the one used last until another is picked), its ▾ lists every queue + "New queue" (named right
-// there). Torrents have no Speed (owner's decision 8).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+//   Cancel · Speed ▾ · Start download   (the main action at the far right)
+// Speed ▾ opens the Download window's Speed flyout before the download exists. Torrents have no Speed (owner's
+// decision 8). "Download later" and queues were removed on 2026-12-11 (owner: the phone app stays simple).
+import { useRef, useState, type ReactNode } from "react";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
-import { api, hostOf, MAIN_QUEUE, Queue } from "./api";
+import { api, hostOf } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
-import { Field } from "./ui/Field";
 import { Grow } from "./ui/Card";
 import { Popover, PopoverSurface, PopoverTrigger } from "./ui/Popover";
 import { useQuiet, WindowFooter } from "./ui/Window";
-import { c, uiZoom } from "./theme";
+import { c } from "./theme";
 import { PreSpeedFlyout } from "./downloadwindow";
-import { useIsMobile } from "./responsive";
 
 
 const useStyles = makeStyles({
   open: { backgroundColor: c.segmentOn },
-  // Figma split button (94:13907): one button with a thin line between its two parts (owner, 2026-11-28: they looked
-  // like two buttons). No gap; the halves carry `data-split`, and controls.ts squares the inner corners and draws the
-  // line (it has to: its button hook runs after these classes and would round every corner again).
-  split: { display: "flex", gap: 0, maxWidth: "100%" },
-  // The ▾ half: 28 × 28 (Figma "Queue menu ▾").
-  arrow: { width: "28px", maxWidth: "28px", paddingInline: 0 },
-  arrowMobile: { width: "40px", maxWidth: "40px", minWidth: "40px", paddingInline: 0 },
-  // "Download later · <queue>": a long queue name is cut short (owner, 2026-11-28 late), the full name on hover.
-  laterText: { whiteSpace: "nowrap" },
-  queueName: { display: "inline-block", maxWidth: "90px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" },
-  // The queue flyout (the When done flyout's look: rows 30 px, 8 px corners, white-5 % hover).
-  queues: { width: "240px", maxWidth: "calc(100vw - 24px)", boxSizing: "border-box", padding: "4px", display: "flex", flexDirection: "column" },
-  queueRow: {
-    height: "30px",
-    flexShrink: 0,
-    paddingInline: "10px",
-    borderRadius: "8px",
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    border: "none",
-    background: "transparent",
-    color: c.text,
-    font: "inherit",
-    fontSize: "13px",
-    lineHeight: "18px",
-    textAlign: "left",
-    cursor: "default",
-    ":hover": { backgroundColor: c.hover },
-  },
-  queueRowMobile: { height: "auto", minHeight: "40px" },
-  queueRowName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  queueLine: { height: "1px", margin: "4px 6px", backgroundColor: c.divider },
 });
-
-// ---------------------------------------------------------------- the queue used last (one for every window)
-
-const LAST_QUEUE = "windm-last-queue";
-export function lastQueue(queues: Queue[]) {
-  let id: string | null = null;
-  try {
-    id = localStorage.getItem(LAST_QUEUE);
-  } catch {
-    /* Main queue */
-  }
-  return id && queues.some((q) => q.id === id) ? id : MAIN_QUEUE;
-}
-function rememberQueue(id: string) {
-  try {
-    localStorage.setItem(LAST_QUEUE, id);
-  } catch {
-    /* only a convenience */
-  }
-}
 
 // ---------------------------------------------------------------- Speed before the download starts
 
@@ -142,190 +86,28 @@ function SpeedButton({ id, url, inApp, appLimitKbps = 0 }: { id: string; url: st
   );
 }
 
-// ---------------------------------------------------------------- Download later | ▾
-
-/** The queue picked in a start window's ▾ (the flyout is another window): kept under the window's id. */
-const pickKey = (id: string) => `windm-later-pick-${id}`;
-function readPick(id: string) {
-  try {
-    return localStorage.getItem(pickKey(id));
-  } catch {
-    return null;
-  }
-}
-function writePick(id: string, queue: string) {
-  try {
-    localStorage.setItem(pickKey(id), queue);
-  } catch {
-    /* this window only */
-  }
-}
-
-const QUEUES_WIDTH = 240;
-const queuesHeight = (n: number) => 4 + n * 30 + 9 + 30 + 4; // queues, a line, New queue
-
-/** "Download later | ▾" (Figma 94:13907; owner, 2026-11-28 late): ▾ opens the queue list as a window of its own (like
- *  Speed ▾, so the window's edge can't cut it). Picking a queue only picks it: the button then says "Download later ·
- *  <queue>" (a long name is cut short, the full name on hover), and pressing it puts the download there. Starts with
- *  the queue used last. `id`: the start window's id; torrents (no start window) get one of their own. */
-export function DownloadLater({ id: windowId, queues, disabled, onLater, inApp }: { id?: string; queues?: Queue[]; disabled?: boolean; onLater: (queue: string) => void; inApp?: boolean }) {
-  const s = useStyles();
-  void inApp;
-  const mobile = useIsMobile();
-  const [ownId] = useState(() => `later${Math.random().toString(36).slice(2, 10)}`);
-  const id = windowId ?? ownId;
-  const [extraQueues, setExtraQueues] = useState<Queue[]>([]);
-  const baseList = queues?.length ? queues : [{ id: MAIN_QUEUE, name: "Main queue" } as Queue];
-  const list = [...baseList, ...extraQueues.filter((e) => !baseList.some((b) => b.id === e.id))];
-  const [picked, setPicked] = useState(() => readPick(id) ?? lastQueue(list));
-  const current = list.some((q) => q.id === picked) ? picked : lastQueue(list);
-  const name = list.find((q) => q.id === current)?.name ?? "Main queue";
-  const arrow = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  // The flyout writes the pick; follow it (storage events come from the other window).
-  useEffect(() => {
-    writePick(id, current);
-    const sync = (e: StorageEvent) => e.key === pickKey(id) && e.newValue && setPicked(e.newValue);
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-  const arrowButton = (
-    <Button
-      ref={arrow}
-      data-split="end"
-      data-flyout-button=""
-      className={mergeClasses(mobile ? s.arrowMobile : s.arrow, open && s.open)}
-      aria-label="Pick a queue"
-      title="Pick a queue"
-      disabled={disabled}
-      icon={open ? <I.ChevronUp size={14} /> : <I.ChevronDown size={14} />}
-    />
-  );
-  return (
-    <div className={s.split}>
-      <Button data-split="start" disabled={disabled} icon={<I.Queue size={14} />} title={`Download later in ${name}`} onClick={() => (rememberQueue(current), onLater(current))}>
-        <span className={s.laterText}>
-          Download later · <span className={s.queueName}>{name}</span>
-        </span>
-      </Button>
-      <Popover
-          open={open}
-          onOpenChange={(o) => {
-            if (o) writePick(id, current);
-            setOpen(o);
-          }}
-        >
-          <PopoverTrigger>{arrowButton}</PopoverTrigger>
-          <PopoverSurface className="p-0 overflow-hidden max-w-[calc(100vw-16px)]">
-            <QueuesFlyout
-              id={id}
-              queues={list}
-              inApp
-              onPick={(qId, created) => {
-                if (created) setExtraQueues((xs) => (xs.some((x) => x.id === created.id) ? xs : [...xs, created]));
-                setPicked(qId);
-                writePick(id, qId);
-                setOpen(false);
-              }}
-            />
-          </PopoverSurface>
-        </Popover>
-    </div>
-  );
-}
-
-/** The queue list under Download later ▾ (a flyout window, kind "queues"): every queue (the picked one ticked), a line,
- *  then New queue (named right here). Picking writes the pick for the start window and closes the flyout. */
-export function QueuesFlyout({ id, queues, inApp, onPick }: { id: string; queues: Queue[]; inApp?: boolean; onPick?: (queueId: string, created?: Queue) => void }) {
-  const s = useStyles();
-  const mobile = useIsMobile();
-  const [picked, setPicked] = useState(() => readPick(id) ?? lastQueue(queues));
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState("");
-  // The start window writes its pick before showing the flyout.
-  useEffect(() => {
-    const sync = (e: StorageEvent) => e.key === pickKey(id) && e.newValue && setPicked(e.newValue);
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, [id]);
-  const pick = (q: string, created?: Queue) => {
-    setPicked(q);
-    writePick(id, q);
-    setNaming(false);
-    void inApp;
-    onPick?.(q, created);
-  };
-  const create = async () => {
-    const n = name.trim();
-    if (!n) return setNaming(false);
-    const q = await api.putQueue({ ...queues[0], id: "", name: n, running: false, nextRun: null, startEnabled: false, stopEnabled: false, repeatEnabled: false, onDone: "nothing" }).catch(() => null);
-    setName("");
-    if (q) pick(q.id, q);
-  };
-  return (
-    <div className={s.queues} role="menu" aria-label="Queues">
-      {queues.map((q) => (
-        <button key={q.id} type="button" role="menuitemradio" aria-checked={q.id === picked} className={mergeClasses(s.queueRow, mobile && s.queueRowMobile)} onClick={() => pick(q.id)}>
-          <span className={s.queueRowName} title={q.name}>
-            {q.name}
-          </span>
-          {q.id === picked && <I.Done size={16} />}
-        </button>
-      ))}
-      <div className={s.queueLine} />
-      {naming ? (
-        <Field
-          autoFocus
-          placeholder="New queue name"
-          aria-label="New queue name"
-          value={name}
-          onChange={(_, d) => setName(d.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") create();
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              setNaming(false);
-            }
-          }}
-          contentAfter={<Button look="icon" label="Create queue" icon={<I.Done size={14} />} onMouseDown={(e) => e.preventDefault()} onClick={create} />}
-        />
-      ) : (
-        <button type="button" role="menuitem" className={mergeClasses(s.queueRow, mobile && s.queueRowMobile)} onClick={() => setNaming(true)}>
-          <I.Add size={16} />
-          <span className={s.queueRowName}>New queue</span>
-        </button>
-      )}
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------- the footer
 
 /** `id`: the start window's id (Speed ▾ keeps its choice under it); no `id` = no Speed button (torrents). */
 export function StartFooter({
   id,
   url,
-  queues,
   busy,
   ready = true,
   startLabel = "Start download",
   inApp,
   appLimitKbps,
   onCancel,
-  onLater,
   onStart,
 }: {
   id?: string;
   url?: string;
-  queues?: Queue[];
   busy: boolean;
   ready?: boolean;
   startLabel?: ReactNode;
   inApp?: boolean;
   appLimitKbps?: number;
   onCancel: () => void;
-  onLater: (queue: string) => void;
   onStart: () => void;
 }) {
   const quiet = useQuiet();
@@ -336,7 +118,6 @@ export function StartFooter({
         Cancel
       </Button>
       {id && <SpeedButton id={id} url={url ?? ""} inApp={inApp} appLimitKbps={appLimitKbps} />}
-      <DownloadLater id={id} queues={queues} disabled={busy || !ready} inApp={inApp} onLater={onLater} />
       <Button look="primary" disabled={busy || !ready} icon={<I.Download size={14} />} onClick={onStart}>
         {startLabel}
       </Button>

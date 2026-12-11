@@ -36,12 +36,11 @@ pub fn add_media(
     source: Option<String>,
     directory: Option<String>,
     start: bool,
-    queue: Option<String>,
     extras: Option<media::VideoExtras>,
 ) -> Task {
     let directory = directory.filter(|d| !d.trim().is_empty()).map(PathBuf::from);
     let extras = engine.music_default(&quality, extras.unwrap_or_default());
-    engine.add_media(kind, url, quality, title, thumbnail, source, directory, start, queue, extras)
+    engine.add_media(kind, url, quality, title, thumbnail, source, directory, start, extras)
 }
 
 #[tauri::command]

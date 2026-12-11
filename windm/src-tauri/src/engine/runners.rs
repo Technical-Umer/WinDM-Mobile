@@ -504,9 +504,6 @@ impl Engine {
             let engine = self.clone();
             let t = finished.clone();
             tauri::async_runtime::spawn(async move { engine.after_download(t).await });
-            if let Some(q) = finished.queue.clone() {
-                self.check_queue_done(&q);
-            }
             return;
         }
         if finished.status == Status::Completed {
@@ -518,9 +515,6 @@ impl Engine {
             if finished.shutdown_when_done {
                 self.pending_action(format!("{} finished", finished.file_name), "shutdown");
             }
-        }
-        if let Some(q) = finished.queue.clone() {
-            self.check_queue_done(&q);
         }
     }
 

@@ -11,7 +11,6 @@ pub enum Event {
     Finished,
     Failed,
     TorrentFinished,
-    QueueFinished,
 }
 
 /// Title for each event (the body says which file, torrent or queue).
@@ -20,7 +19,6 @@ fn title(e: Event) -> &'static str {
         Event::Finished => "Download finished",
         Event::Failed => "Download failed",
         Event::TorrentFinished => "Torrent finished",
-        Event::QueueFinished => "Queue finished",
     }
 }
 
@@ -30,7 +28,6 @@ fn wanted(s: &Settings, e: Event) -> bool {
             Event::Finished => s.notify_finished,
             Event::Failed => s.notify_failed,
             Event::TorrentFinished => s.notify_torrent,
-            Event::QueueFinished => s.notify_queue,
         }
 }
 
@@ -61,8 +58,8 @@ mod tests {
         assert!(wanted(&s, Event::Finished));
         s.notify_failed = false;
         assert!(!wanted(&s, Event::Failed));
-        assert!(wanted(&s, Event::QueueFinished));
+        assert!(wanted(&s, Event::TorrentFinished));
         s.notify_windows = false;
-        assert!(!wanted(&s, Event::QueueFinished));
+        assert!(!wanted(&s, Event::TorrentFinished));
     }
 }

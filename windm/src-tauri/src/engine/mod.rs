@@ -174,53 +174,6 @@ pub struct TaskOptions {
     pub shutdown_when_done: bool,
 }
 
-/// A download queue with its own schedule (owner's request): start/stop times on chosen days, how many
-/// files at once, what to do when it finishes, and an optional repeat.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Queue {
-    pub id: String,
-    pub name: String,
-    pub max_concurrent: usize,
-    pub start_enabled: bool,
-    pub start_time: String,
-    pub stop_enabled: bool,
-    pub stop_time: String,
-    /// Days the schedule runs on: 0 = Monday … 6 = Sunday.
-    pub days: Vec<u8>,
-    /// Start the queue again this many minutes after it finishes (re-checks
-    /// finished files and downloads them again when they changed on the server).
-    pub repeat_enabled: bool,
-    pub repeat_minutes: u32,
-    /// "nothing", "exit" (close WinDM), "sleep" or "shutdown".
-    pub on_done: String,
-    /// Being processed right now.
-    pub running: bool,
-    /// When a repeating queue starts again (ms since 1970).
-    pub next_run: Option<u64>,
-}
-
-impl Default for Queue {
-    fn default() -> Self {
-        Self {
-            id: MAIN_QUEUE.into(),
-            name: "Main queue".into(),
-            max_concurrent: 2,
-            start_enabled: false,
-            start_time: "02:00".into(),
-            stop_enabled: false,
-            stop_time: "08:00".into(),
-            days: (0..7).collect(),
-            repeat_enabled: false,
-            repeat_minutes: 60,
-            on_done: "nothing".into(),
-            running: false,
-            next_run: None,
-        }
-    }
-}
-
-pub const MAIN_QUEUE: &str = "main";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -236,10 +189,6 @@ pub struct Settings {
     pub category_folders: bool,
     /// KB/s for all downloads together; 0 = no limit.
     pub speed_limit_kbps: u64,
-    pub schedule_start_enabled: bool,
-    pub schedule_start: String,
-    pub schedule_stop_enabled: bool,
-    pub schedule_stop: String,
     /// "dark", "glass" (see-through), "light", "system" or "custom" (owner, 2026-11-27: Appearance page).
     pub theme: String,
     /// The Custom theme's three inputs (Linear-style): accent and background colors (#RRGGBB) and contrast 0–100.
@@ -251,15 +200,10 @@ pub struct Settings {
     pub clipboard_watch: bool,
     /// Torrent upload limit in KiB/s; 0 = no limit.
     pub upload_limit_kbps: u64,
-    /// qBittorrent-style alternative limits (KiB/s), on now or on a schedule.
+    /// The slower speed (qBittorrent-style alternative limits, KiB/s), switched on by hand.
     pub alt_enabled: bool,
     pub alt_down_kbps: u64,
     pub alt_up_kbps: u64,
-    pub alt_schedule_enabled: bool,
-    pub alt_from: String,
-    pub alt_to: String,
-    /// "every", "weekdays" or "weekends".
-    pub alt_days: String,
     /// Add the public tracker lists to torrents.
     pub public_trackers: bool,
     /// Per-site speed limits remembered from the download window (host → KiB/s).
@@ -302,7 +246,6 @@ pub struct Settings {
     pub notify_finished: bool,
     pub notify_failed: bool,
     pub notify_torrent: bool,
-    pub notify_queue: bool,
     /// Downloads › Wait for a server: seconds without data before a connection is tried again (30 s).
     pub server_wait_secs: u64,
     /// Downloads › When all downloads finish: "nothing", "sleep", "shutdown" or "exit" (Close WinDM).
@@ -349,10 +292,6 @@ impl Default for Settings {
             retry_minutes: 5,
             category_folders: false,
             speed_limit_kbps: 0,
-            schedule_start_enabled: false,
-            schedule_start: "02:00".into(),
-            schedule_stop_enabled: false,
-            schedule_stop: "08:00".into(),
             theme: "dark".into(),
             custom_accent: "#575AC6".into(),
             custom_background: "#191A22".into(),
@@ -364,10 +303,6 @@ impl Default for Settings {
             alt_enabled: false,
             alt_down_kbps: 10,
             alt_up_kbps: 10,
-            alt_schedule_enabled: false,
-            alt_from: "08:00".into(),
-            alt_to: "20:00".into(),
-            alt_days: "every".into(),
             public_trackers: true,
             site_limits: HashMap::new(),
             show_download_window: true,
@@ -394,7 +329,6 @@ impl Default for Settings {
             notify_finished: true,
             notify_failed: true,
             notify_torrent: true,
-            notify_queue: true,
             server_wait_secs: 30,
             all_done_action: "nothing".into(),
             remove_finished: "never".into(),
@@ -425,9 +359,6 @@ pub struct Engine {
     limiter: Arc<windm_core::RateLimiter>,
     /// Connections per server, shared by every file download, with the limits learned from sites (Round J).
     servers: Arc<windm_core::ServerLimits>,
-    queues: Mutex<Vec<Queue>>,
-    /// Last minute each queue's start/stop fired ("<queue>:<start|stop>" → "YYYY-MM-DD HH:MM").
-    fired: Mutex<HashMap<String, String>>,
     /// Each running file download's own limiter (its download-window limit).
     task_limiters: Mutex<HashMap<String, Arc<windm_core::RateLimiter>>>,
     /// What each small window shows (Download file / Download video), by its id.
@@ -585,14 +516,6 @@ fn write_json<T: Serialize>(name: &str, value: &T) {
     }
 }
 
-/// One save of `name` at a time, holding the lock from copying the data to the rename, so an older copy never lands
-/// after a newer one (queues).
-fn save_in_order<T: Serialize>(name: &str, data: impl FnOnce() -> T) {
-    static ORDER: Mutex<()> = Mutex::new(());
-    let _one = ORDER.locked();
-    write_json(name, &data());
-}
-
 fn write_bytes(name: &str, bytes: &[u8]) {
     write_bytes_in(&data_dir(), name, bytes);
 }
@@ -746,9 +669,12 @@ impl Engine {
             }
             write_json("settings.json", &settings);
         }
-        let settings_for_queues = settings.clone();
         set_proxy(&settings);
         let mut tasks: Vec<Task> = read_json("tasks.json").unwrap_or_default();
+        // Queues were removed (2026-12-11): a download from an older list belongs to none.
+        for t in &mut tasks {
+            t.queue = None;
+        }
         // A download started behind a Download file / video window that was never answered (WinDM quit first):
         // nobody confirmed it, so it goes, with its part file.
         tasks.retain(|t| {
@@ -795,8 +721,6 @@ impl Engine {
             servers: windm_core::ServerLimits::new(settings.connections_per_server, Some(data_dir().join("server-limits.json")), Duration::from_secs(24 * 3600)),
             settings: Mutex::new(settings),
             dirty: AtomicBool::new(true),
-            queues: Mutex::new(Self::load_queues(&settings_for_queues)),
-            fired: Mutex::new(HashMap::new()),
             action_cancelled: AtomicBool::new(false),
             task_limiters: Mutex::new(HashMap::new()),
             in_order: Mutex::new(HashMap::new()),
@@ -812,14 +736,6 @@ impl Engine {
         tauri::async_runtime::spawn(async move { tor.torrent_loop().await });
         engine.apply_limits();
         engine.ensure_folders();
-        let sched = engine.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(15));
-            loop {
-                interval.tick().await;
-                sched.check_schedule();
-            }
-        });
         let ticker = engine.clone();
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_millis(500));
@@ -1005,12 +921,7 @@ impl Engine {
     /// Stopping a file takes a moment (it saves where it was), so each is put back in line once it has stopped.
     fn over_limit_wait(self: &Arc<Self>) {
         let max = self.settings().max_concurrent.max(1);
-        let running: Vec<String> = self.queues().into_iter().filter(|q| q.running).map(|q| q.id).collect();
-        let mut busy: Vec<Task> = self
-            .tasks()
-            .into_iter()
-            .filter(|t| t.status == Status::Downloading && !t.queue.as_ref().is_some_and(|q| running.contains(q)))
-            .collect();
+        let mut busy: Vec<Task> = self.tasks().into_iter().filter(|t| t.status == Status::Downloading).collect();
         if busy.len() <= max {
             return;
         }
@@ -1170,7 +1081,6 @@ impl Engine {
         directory: Option<PathBuf>,
         connections: Option<usize>,
         start: bool,
-        queue: Option<String>,
         checksum: Option<String>,
     ) -> Task {
         // A Giphy WebP is saved as its GIF version, whichever way it arrives (GIF button, browser download, pasted
@@ -1207,7 +1117,7 @@ impl Engine {
             connections: connections.unwrap_or_else(|| self.settings().connections).clamp(1, 32),
             added_at: now_ms(),
             completed_at: None,
-            queue: if start { None } else { queue },
+            queue: None, // queues were removed (2026-12-11); the field stays so older lists still load
             speed_limit_kbps: site_limit,
             open_when_done: false,
             reveal_when_done: false,
@@ -1277,7 +1187,6 @@ impl Engine {
         source: Option<String>,
         directory: Option<PathBuf>,
         start: bool,
-        queue: Option<String>,
         extras: crate::media::VideoExtras,
     ) -> Task {
         let dir = directory.unwrap_or_else(|| self.sorted_dir(if quality.starts_with("audio") { "Music" } else { "Video" }, &url));
@@ -1318,7 +1227,7 @@ impl Engine {
             connections: 1,
             added_at: now_ms(),
             completed_at: None,
-            queue: if start { None } else { queue },
+            queue: None, // queues were removed (2026-12-11); the field stays so older lists still load
             speed_limit_kbps: 0,
             open_when_done: false,
             reveal_when_done: false,
@@ -1386,16 +1295,6 @@ impl Engine {
                 self.save();
                 let engine = self.clone();
                 tauri::async_runtime::spawn(async move { engine.torrent_start(&t).await });
-                return;
-            }
-            if matches!(t.status, Status::Paused | Status::Failed) && self.queues().iter().any(|q| q.running && t.queue.as_ref() == Some(&q.id)) {
-                // Its queue is running: it waits for the queue's turn like a file (`schedule`).
-                self.update(id, |t| {
-                    t.status = Status::Queued;
-                    t.error = None;
-                });
-                self.save();
-                self.schedule();
                 return;
             }
             if matches!(t.status, Status::Paused | Status::Failed) {
@@ -1468,11 +1367,7 @@ impl Engine {
                     let _ = tor.pause(&hash).await;
                 });
             }
-            // A torrent stopped: the next waiting download gets its slot; a queue's next item gets its turn, or the
-            // queue ends (owner's v1.9.10 test).
-            if let Some(q) = &t.queue {
-                self.check_queue_done(q);
-            }
+            // A torrent stopped: the next waiting download gets its slot.
             self.schedule();
             return;
         }
@@ -1560,7 +1455,6 @@ impl Engine {
         self.save();
     }
 
-    // ------------------------------------------------------------ queues
 
     /// Give a stopped download a new address (an expired or moved link). The
     /// downloaded part is kept when the server still has the same file.

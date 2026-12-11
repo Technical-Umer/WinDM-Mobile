@@ -90,7 +90,7 @@ Test links (all free, legal content):
     password shows as saved. Set the proxy back to None.
 
 ## 7. Other screens
-33. More › Scheduler: open; create a queue with a time; close. **Pass:** no layout problems.
+33. More: only Error log and Settings (no Scheduler); Add download has no "Download later". **Pass:** nothing about queues anywhere.
 34. More › Error log: Open / Solved / Activity tabs; **Copy all**; **Export**. **Pass:** export saves a text file
     (report where).
 35. Search (magnifier): search a file name. **Pass:** the list filters.

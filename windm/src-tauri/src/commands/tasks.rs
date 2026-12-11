@@ -1,4 +1,4 @@
-//! Commands for downloads, queues and settings.
+//! Commands for downloads and settings.
 
 use std::path::PathBuf;
 
@@ -13,7 +13,6 @@ use crate::*;
 pub struct Snapshot {
     tasks: Vec<Task>,
     settings: Settings,
-    queues: Vec<engine::Queue>,
     platform: &'static str,
 }
 
@@ -22,7 +21,6 @@ pub fn get_state(engine: State<Shared>) -> Snapshot {
     Snapshot {
         tasks: engine.visible_tasks(),
         settings: engine.settings(),
-        queues: engine.queues(),
         platform: std::env::consts::OS,
     }
 }
@@ -46,7 +44,6 @@ pub fn add_task(
     directory: Option<String>,
     connections: Option<usize>,
     start: bool,
-    queue: Option<String>,
     checksum: Option<String>,
     confirm_id: Option<String>,
     overwrite: Option<bool>,
@@ -58,8 +55,8 @@ pub fn add_task(
     let _ = confirm_id; // a browser download's id (the add-on): none on Android
     // A GoFile file link carries the account token as its cookie (links.rs), saved with the download, encrypted.
     let task = match links::gofile_session(&url) {
-        Some(session) => engine.add_with_session(url, file_name, directory, start, queue, Some(session)),
-        None => engine.add(url, file_name, directory, connections, start, queue, checksum),
+        Some(session) => engine.add_with_session(url, file_name, directory, start, Some(session)),
+        None => engine.add(url, file_name, directory, connections, start, checksum),
     };
     engine.replace_when_done(&task.id, old);
     engine.task(&task.id).unwrap_or(task)
@@ -121,36 +118,6 @@ pub async fn video_target(engine: State<'_, Shared>, url: String, quality: Strin
 #[tauri::command]
 pub fn set_task_url(engine: State<Shared>, id: String, url: String) -> Result<(), String> {
     engine.set_url(&id, &url)
-}
-
-#[tauri::command]
-pub fn put_queue(engine: State<Shared>, queue: engine::Queue) -> engine::Queue {
-    engine.put_queue(queue)
-}
-
-#[tauri::command]
-pub fn delete_queue(engine: State<Shared>, id: String) {
-    engine.delete_queue(&id)
-}
-
-#[tauri::command]
-pub fn start_queue(engine: State<Shared>, id: String) -> bool {
-    engine.start_queue(&id)
-}
-
-#[tauri::command]
-pub fn stop_queue(engine: State<Shared>, id: String) {
-    engine.stop_queue(&id)
-}
-
-#[tauri::command]
-pub fn set_task_queue(engine: State<Shared>, ids: Vec<String>, queue: Option<String>) {
-    engine.set_task_queue(&ids, queue)
-}
-
-#[tauri::command]
-pub fn move_task(engine: State<Shared>, id: String, delta: i32) {
-    engine.move_task(&id, delta)
 }
 
 #[tauri::command]

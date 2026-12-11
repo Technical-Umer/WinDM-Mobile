@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openOrSay } from "./opener";
-import { QueueConfirm } from "./queuemove";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
@@ -21,7 +20,7 @@ import {
 } from "@fluentui/react-components";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
-import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, MAIN_QUEUE, normalizeUrl, routeLink, sureRoute, Queue, SavedSite, Settings, Task } from "./api";
+import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, SavedSite, Settings, Task } from "./api";
 import { accentVars, applyRootTheme, applyText, buildTheme, captionCloseHover, Mode as ThemeMode, resolveTheme, themeVars, winui } from "./theme";
 import { SettingsPopup as SettingsPopupInner } from "./settings";
 // Settings shows no download progress: it renders again only when its own props change (launch review M6).
@@ -32,7 +31,6 @@ import { SpeedPanel } from "./speedpanel";
 import type { SvgGrab } from "./svggrabber";
 import { HandedLinks } from "./grabber";
 import { SiteGrabber } from "./sitegrabber";
-import { SchedulerPopup } from "./scheduler";
 import { TorrentsPage } from "./torrents";
 import { startSpeedSampler } from "./speedstore";
 import { taskStore, useLiveNumber } from "./taskstore";
@@ -70,7 +68,7 @@ function LiveSpeedPanel(p: { compact: boolean; limitKbps: number; platform?: str
   return <SpeedPanel {...p} speed={useLiveNumber(downSpeed)} upSpeed={useLiveNumber(upSpeedOf)} showUp={useLiveNumber(torrentsActive) > 0} />;
 }
 
-export type Page = "home" | "settings" | "scheduler" | "grabber" | "svgs" | "gifs";
+export type Page = "home" | "settings" | "grabber" | "svgs" | "gifs";
 type Nav = { section: Section; page: "home"; site: "links" | "svgs" | "gifs" | string };
 /** Below this window width the sidebar hides by itself and opens over the page (owner: the window shrinks far). */
 const NARROW = 720;
@@ -172,7 +170,7 @@ const useStyles = makeStyles({
   // Error log (Open, Solved, Activity): its entries are cards, so no gray panel around them (owner, 2026-11-28).
   mainPlain: { backgroundColor: "transparent" },
   mainMobile: { borderTopLeftRadius: 0 },
-  // Settings and Scheduler: frosted pop-ups over WinDM (owner's reference)
+  // Settings: a frosted pop-up over WinDM (owner's reference)
   dim: { position: "absolute", inset: 0, zIndex: 30, backgroundColor: "var(--windm-smoke)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" },
   dimMobile: { padding: 0 },
 });
@@ -190,7 +188,7 @@ export interface Prefill {
   nonce: number;
 }
 
-type Popup = "settings" | "scheduler" | null;
+type Popup = "settings" | null;
 
 /** An error toast's line: the file (a link becomes its site), then the message's first sentence, without links. */
 function toastText(place: string, message: string) {
@@ -258,13 +256,13 @@ export function App() {
     });
   }, []);
   const mode: Mode = nav.section === "torrents" ? "torrents" : "downloader";
-  // Settings and Scheduler are pop-ups over the page now (owner, v1.5).
+  // Settings is a pop-up over the page (owner, v1.5).
   const [popup, setPopup] = useState<Popup>(null);
   const [settingsPage, setSettingsPage] = useState<string | undefined>(undefined);
   const setPage = useCallback(
     (p: Page) => {
       if (p === "grabber" || p === "svgs" || p === "gifs") go({ section: "site", site: p === "grabber" ? "links" : p });
-      else if (p === "settings" || p === "scheduler") setPopup(p);
+      else if (p === "settings") setPopup(p);
       else setPopup(null);
     },
     [go],
@@ -330,8 +328,6 @@ export function App() {
       return next;
     });
   const [dlFilter, setDlFilter] = useState("all");
-  /** The queue the Scheduler opens on (More → Queue settings…). */
-  const [schedulerQueue, setSchedulerQueue] = useState<string | undefined>(undefined);
   const [tFilter, setTFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [shownCount, setShownCount] = useState<number | null>(null);
@@ -374,23 +370,6 @@ export function App() {
     setMobileModal({ kind: "video", url: a.url });
   };
   const [pending, setPending] = useState<{ title: string; action: string; until: number } | null>(null);
-  // "New queue" makes one ("Queue N", like the Scheduler's own New queue) and opens the Scheduler on it; it only
-  // opened the Scheduler on Main queue (adb test 2026-12-11).
-  const newQueue = async () => {
-    const queues = state?.queues ?? [];
-    const base = queues.find((q) => q.id === MAIN_QUEUE) ?? queues[0];
-    if (!base) return setPopup("scheduler");
-    let n = 1;
-    while (queues.some((x) => x.name === `Queue ${n}`)) n++;
-    try {
-      const created = await api.putQueue({ ...base, id: "", name: `Queue ${n}`, running: false, nextRun: null, startEnabled: false, stopEnabled: false, repeatEnabled: false, onDone: "nothing" });
-      refresh();
-      setSchedulerQueue(created.id);
-    } catch {
-      /* the Scheduler still opens */
-    }
-    setPopup("scheduler");
-  };
   // A download's window (owner, v1.4), over the page.
   const setWindowId = (id: string | null) => {
     if (id) setMobileModal({ kind: "dl", taskId: id });
@@ -423,8 +402,7 @@ export function App() {
     const subs = [
       // The extension's "Download video" button / right-click: open the video window.
       safeListen<string>("open-video", (e) => openVideo(normalizeUrl(e.payload))),
-      safeListen<Queue[]>("queues", (e) => setState((st) => (st ? { ...st, queues: e.payload } : st))),
-      // A queue or a download finished and WinDM will close / sleep / shut down: show a countdown with Cancel.
+      // All downloads finished and WinDM will close: show a countdown with Cancel.
       safeListen<{ title: string; action: string; seconds: number }>("pending-action", (e) =>
         setPending({ title: e.payload.title, action: e.payload.action, until: Date.now() + e.payload.seconds * 1000 }),
       ),
@@ -482,7 +460,7 @@ export function App() {
   const settingsState = useMemo(
     () => (state ? { ...state, tasks: [] } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state?.settings, state?.platform, state?.queues],
+    [state?.settings, state?.platform],
   );
   const closeSettings = useCallback(() => {
     setPopup(null);
@@ -653,7 +631,7 @@ export function App() {
           .catch(() => {}),
       );
   });
-  // Esc closes Settings / Scheduler wherever the focus is (owner, 2026-11-28 late: opened with Ctrl+, the focus wasn't
+  // Esc closes Settings wherever the focus is (owner, 2026-11-28 late: opened with Ctrl+, the focus wasn't
   // inside, so Esc did nothing). An open drop-down or menu inside closes first; editing a shortcut catches Esc itself.
   useEffect(() => {
     if (!popup) return;
@@ -722,7 +700,6 @@ export function App() {
   const title = showErrors ? "Error log" : nav.section === "downloader" ? "Downloader" : nav.section === "torrents" ? "Torrents" : siteTitle;
   const closeSide = () => setPeek(false);
   const errorCount = errors.filter((x) => !x.solvedIn).length;
-  const runningQueues = (state?.queues ?? []).filter((q) => q.running).length;
   const searchPlaceholder = nav.section === "torrents" ? "Search torrents" : nav.section === "site" ? "Search sites" : "Search downloads";
   const searchHere = nav.section === "site" || showErrors ? null : shownCount;
   // The opened link field covers the title bar (FEEDBACK #105).
@@ -858,14 +835,10 @@ export function App() {
     nav.section === "downloader" ? (
       <DownloaderLists
         tasks={tasks}
-        queues={state?.queues ?? []}
         value={dlFilter}
         onSelect={(v) => {
-          if (v === "new-queue") newQueue();
-          else {
-            setDlFilter(v);
-            setShowErrors(false); // a list picked while the Error log is open shows that list (owner, v1.9.5 test #3)
-          }
+          setDlFilter(v);
+          setShowErrors(false); // a list picked while the Error log is open shows that list (owner, v1.9.5 test #3)
           closeSide();
         }}
       />
@@ -894,7 +867,6 @@ export function App() {
     <FluentProvider theme={theme} customStyleHooks_unstable={winuiStyleHooks} style={{ ...vars, background, height: "100dvh" }}>
       <MotionConfig reducedMotion="user">
       <Toaster />
-      <QueueConfirm />
       <div
         className={s.shell}
         data-mobile-shell={isMobile ? "" : undefined}
@@ -924,10 +896,6 @@ export function App() {
               onSearchPick={onSearchPick}
               onSettings={() => {
                 setPopup("settings");
-                closeSide();
-              }}
-              onScheduler={() => {
-                setPopup("scheduler");
                 closeSide();
               }}
               errorCount={errorCount}
@@ -1208,17 +1176,10 @@ export function App() {
                 filter={dlFilter}
                 onFilter={setDlFilter}
                 query={query}
-                queues={state.queues}
                 showPanel={panels.downloader}
                 onAdd={() => openAdd("")}
                 openWindow={setWindowId}
                 onCount={setShownCount}
-                onNewQueue={newQueue}
-                onQueueSettings={(id) => {
-                  setSchedulerQueue(id);
-                  setPopup("scheduler");
-                }}
-                onQueueDeleted={() => setDlFilter("all")}
               />
             ) : (
               <TorrentsPage
@@ -1244,14 +1205,12 @@ export function App() {
             moreOpen={moreOpen}
             onMoreOpenChange={setMoreOpen}
             errorCount={errorCount}
-            runningQueues={runningQueues}
             theme={state?.settings.theme ?? "dark"}
             onSection={switchSection}
             onErrors={() => {
               setPopup(null);
               setShowErrors(true);
             }}
-            onScheduler={() => setPopup("scheduler")}
             onSettings={() => setPopup("settings")}
             onTheme={saveTheme}
           />
@@ -1264,14 +1223,7 @@ export function App() {
             }}
             onKeyDown={(e) => e.key === "Escape" && setPopup(null)}
           >
-            {popup === "settings" ? (
-              <SettingsPopup state={settingsState ?? state} refresh={refresh} initialPage={settingsPage} onClose={closeSettings} save={saveSettings} />
-            ) : (
-              <SchedulerPopup state={state} refresh={refresh} initialQueue={schedulerQueue} onClose={() => {
-                setPopup(null);
-                setSchedulerQueue(undefined);
-              }} />
-            )}
+            <SettingsPopup state={settingsState ?? state} refresh={refresh} initialPage={settingsPage} onClose={closeSettings} save={saveSettings} />
           </div>
         )}
       </div>
