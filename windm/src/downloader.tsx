@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, hostOf, phonePath, shortError, Task, timeLeft, canPlay } from "./api";
+import { api, formatBytes, hostOf, phonePath, shortError, Task, timeLeft } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -34,10 +34,6 @@ import { pressed } from "./shortcuts";
 let notice: (text: string) => void = () => {};
 function openFile(id: string, reveal: boolean) {
   api.open(id, reveal).catch((e) => notice(String(e)));
-}
-
-function playFile(id: string) {
-  api.play(id).catch((e) => notice(String(e)));
 }
 
 const types = [
@@ -249,20 +245,20 @@ function Details({ task, openWindow, sheet }: { task: Task; openWindow: (id: str
       status={<StatusLabel tone={tone}>{label}</StatusLabel>}
       actions={
         <>
-          {canPlay(t) && (
-            <Button icon={<I.PlayNow size={14} />} onClick={() => playFile(t.id)}>
-              Play
+          {/* Two buttons on one row (owner, 2026-12-11): Open once it's finished, Download window until then. No
+              "Play while downloading": it confused more than it helped on a phone. */}
+          {t.status === "completed" ? (
+            <Button icon={<I.Open size={14} />} onClick={() => openFile(t.id, false)}>
+              Open
+            </Button>
+          ) : (
+            <Button icon={<I.Window size={14} />} onClick={() => openWindow(t.id)}>
+              Download window
             </Button>
           )}
           <Button icon={<I.Folder size={14} />} onClick={() => openFile(t.id, true)}>
             Show in folder
           </Button>
-          {/* Only while it isn't finished (owner, FEEDBACK #24). */}
-          {t.status !== "completed" && (
-            <Button icon={<I.Window size={14} />} onClick={() => openWindow(t.id)}>
-              Download window
-            </Button>
-          )}
         </>
       }
       groups={[
@@ -551,6 +547,9 @@ export function DownloaderHome({
                   setActive(next.size ? t.id : null);
                 }}
                 onOpenDetails={() => {
+                  // Unfinished (running, waiting, paused, failed): its Download window, with Stop / Resume / Retry.
+                  // Finished: Download details (owner, 2026-12-11).
+                  if (t.status !== "completed") return openWindow(t.id);
                   setSelected(new Set([t.id]));
                   setActive(t.id);
                   setDetailOpen(true);
@@ -766,8 +765,6 @@ function MobileDownloadCard({
           <Button look="icon" data-mobile-touch="" label="Resume" icon={<I.Play />} onClick={() => api.resume(t.id)} />
         ) : stoppable ? (
           <Button look="icon" data-mobile-touch="" label="Stop" icon={<I.Pause />} onClick={() => api.pause(t.id)} />
-        ) : canPlay(t) ? (
-          <Button look="icon" data-mobile-touch="" label="Play" icon={<I.PlayNow />} onClick={() => playFile(t.id)} />
         ) : (
           <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => openFile(t.id, true)} />
         )}
@@ -819,11 +816,6 @@ function RowMenu({
       {!many && done && (
         <MenuItem icon={<I.Open />} onClick={run(() => openFile(task.id, false))}>
           Open
-        </MenuItem>
-      )}
-      {!many && canPlay(task) && (
-        <MenuItem icon={<I.PlayNow />} onClick={run(() => playFile(task.id))}>
-          Play
         </MenuItem>
       )}
       {!many && (

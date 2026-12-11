@@ -107,6 +107,7 @@ const ROWS = {
   proxy: { page: "advanced", title: "Proxy", desc: "Most people don't need one", words: "socks http network" },
   proxyUser: { page: "advanced", title: "Proxy user name", desc: "Only if your proxy asks for a login", words: "proxy login password" },
   proxyPassword: { page: "advanced", title: "Proxy password", desc: "Kept encrypted on this device, not in WinDM's settings", words: "proxy login" },
+  browserData: { page: "advanced", title: "Browser data", desc: "WinDM's browser keeps cookies (so sites keep you signed in), a page cache and site storage, only on this phone. It keeps no list of visited pages", words: "browser cookies cache history clear privacy" },
   gofile: { page: "advanced", title: "GoFile account token", desc: "For GoFile premium accounts: GoFile lets only those download through apps. From gofile.io › My profile. Kept encrypted on this device", words: "gofile token premium file host api" },
   userAgent: { page: "advanced", title: "Browser name", desc: "What WinDM tells servers it is", words: "user agent ua edge chrome firefox" },
   rpc: { page: "advanced", title: "Let other apps send downloads", desc: "For apps made for aria2. Only apps on this device can", words: "aria2 rpc api json ariang" },
@@ -192,6 +193,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   const [gofileText, setGofileText] = useState("");
   const [gofileSaved, setGofileSaved] = useState(false);
   const [gofileNote, setGofileNote] = useState("");
+  const [browserNote, setBrowserNote] = useState("");
   useEffect(() => {
     if (page !== "advanced") return;
     api.proxyLogin().then((v) => {
@@ -534,6 +536,9 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
               </R>
             </>
           )}
+          <R id="browserData" desc={browserNote || undefined}>
+            <Button onClick={() => api.clearBrowserData().then(() => setBrowserNote("Cleared: cookies, cache and site storage"), (e) => setBrowserNote(String(e)))}>Clear</Button>
+          </R>
           <R id="gofile" desc={gofileNote || undefined}>
             <Field
               style={{ width: compact ? "100%" : 200, flex: compact ? "1 1 160px" : undefined, maxWidth: "100%" }}

@@ -444,6 +444,16 @@ pub fn open_browser(url: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Settings › Advanced › Browser data › Clear: cookies, cache and site storage of WinDM's browser
+/// (`MainActivity.clearBrowserData`). It keeps no list of visited pages.
+#[tauri::command]
+pub fn clear_browser_data() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return if jvm::call_bool("clearBrowserData", "()Z", &[]) { Ok(()) } else { Err("Couldn't clear the browser's data".into()) };
+    #[cfg(not(target_os = "android"))]
+    Err("The browser is part of the Android app".into())
+}
+
 /// Opens WinDM's own browser, at `url` (http/https) or empty. Downloads it catches come back through
 /// `take_captured`.
 #[tauri::command]

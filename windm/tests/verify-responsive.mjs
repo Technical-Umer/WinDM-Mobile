@@ -1274,30 +1274,35 @@ async function runViewportScenario(browser, vp) {
       if ((await page.locator('[role="dialog"]').count()) > 0) {
         failures.push(`[${vp.name} / Downloader] Details sheet auto-opened on mount; should open only on explicit tap.`);
       }
-      // Tap first card body to open Details sheet
+      // A running download's card opens its Download window (owner, 2026-12-11).
       await dlCards.first().getByText("ubuntu-24.04.1-desktop-amd64.iso").click();
       await page.waitForTimeout(250);
-      await assertLayout(page, failures, `${vp.name} / Downloader Details sheet`, { isMobile: true, expectBottomNav: false });
-      // Open DownloadWindow via "Download window" button inside Details sheet (MobileWindowHost)
-      if (await clickIfVisible(page.getByRole("button", { name: "Download window" }))) {
-        await page.waitForTimeout(250);
-        await assertLayout(page, failures, `${vp.name} / MobileWindowHost DownloadWindow`, { isMobile: true, expectBottomNav: false });
-        // Test inline Speed & When done popovers inside DownloadWindow
-        const dlWin = page.locator('[role="dialog"]').last();
-        if (await clickIfVisible(dlWin.getByRole("button", { name: /Speed/i }))) {
-          await page.waitForTimeout(150);
-          await assertLayout(page, failures, `${vp.name} / DownloadWindow Speed popover`, { isMobile: true, expectBottomNav: false });
-          await page.keyboard.press("Escape");
-          await page.waitForTimeout(100);
-        }
-        if (await clickIfVisible(dlWin.getByRole("button", { name: /When done/i }))) {
-          await page.waitForTimeout(150);
-          await assertLayout(page, failures, `${vp.name} / DownloadWindow WhenDone popover`, { isMobile: true, expectBottomNav: false });
-          await page.keyboard.press("Escape");
-          await page.waitForTimeout(100);
-        }
-        await closeActiveDialog();
+      await assertLayout(page, failures, `${vp.name} / MobileWindowHost DownloadWindow`, { isMobile: true, expectBottomNav: false });
+      if (!(await page.getByRole("button", { name: "Stop" }).last().isVisible().catch(() => false))) {
+        failures.push(`[${vp.name} / Downloader] Tapping a running download should open its Download window (with Stop).`);
       }
+      const dlWin = page.locator('[role="dialog"]').last();
+      if (await clickIfVisible(dlWin.getByRole("button", { name: /Speed/i }))) {
+        await page.waitForTimeout(150);
+        await assertLayout(page, failures, `${vp.name} / DownloadWindow Speed popover`, { isMobile: true, expectBottomNav: false });
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+      }
+      // Its own ✕ (the Speed pop-up may still be fading out as the "last" dialog).
+      await dlWin.getByRole("button", { name: "Close", exact: true }).first().click().catch(() => closeActiveDialog());
+      await page.waitForTimeout(250);
+      // A finished download's card opens Download details, with Open and Show in folder on one row.
+      await dlCards.getByText("design-system-assets-v2.zip").first().click();
+      await page.waitForTimeout(250);
+      await assertLayout(page, failures, `${vp.name} / Downloader Details sheet`, { isMobile: true, expectBottomNav: false });
+      const openBox = await page.getByRole("button", { name: "Open", exact: true }).last().boundingBox().catch(() => null);
+      const folderBox = await page.getByRole("button", { name: "Show in folder" }).last().boundingBox().catch(() => null);
+      if (!openBox || !folderBox) {
+        failures.push(`[${vp.name} / Downloader] Download details of a finished download should have Open and Show in folder.`);
+      } else if (Math.abs(openBox.y - folderBox.y) > 2) {
+        failures.push(`[${vp.name} / Downloader] Open and Show in folder should sit on one row.`);
+      }
+      await closeActiveDialog();
       // Close the underlying Details sheet if still open. Up to three layers can be open here (a popover, the
       // download window, the Details sheet) and an Escape can be spent on a popover, so allow a few more tries.
       for (let guard = 0; guard < 6 && (await page.locator('[role="dialog"]').count()) > 0; guard++) {

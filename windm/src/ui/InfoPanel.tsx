@@ -102,14 +102,16 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     wordBreak: "break-word",
   },
+  // Phones: the buttons share one row in equal columns (owner, 2026-12-11: three buttons took two rows).
   actionsMobile: {
     marginLeft: 0,
     width: "100%",
-    display: "flex",
-    flexWrap: "wrap",
+    display: "grid",
+    gridAutoFlow: "column",
+    gridAutoColumns: "minmax(0, 1fr)",
     alignItems: "center",
     gap: "8px",
-    "& > button, & > a": { minHeight: "40px" },
+    "& > button, & > a": { minHeight: "40px", minWidth: 0, width: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   },
   // Phones: groups two to a row (Progress beside Connection), a `wide` group (File) across both; the sheet was a tall
   // list of single rows (owner, 2026-12-11).

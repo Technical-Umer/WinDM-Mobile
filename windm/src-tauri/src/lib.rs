@@ -161,6 +161,7 @@ pub fn run() {
             commands::tasks::proxy_login,
             commands::tasks::set_proxy_login,
             android::open_browser_cmd,
+            android::clear_browser_data,
             commands::tasks::gofile_token,
             commands::tasks::set_gofile_token,
             commands::tasks::rpc_state,

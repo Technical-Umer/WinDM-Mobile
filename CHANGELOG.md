@@ -4,6 +4,13 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-11): tapping a download, details buttons, browser data
+- **Tapping a download that isn't finished** (running, waiting, paused or failed) opens its Download window, with Stop / Resume / Retry. A finished one opens Download details.
+- **Download details:** its buttons share one row in equal columns. A finished download has Open and Show in folder; an unfinished one (from ⋮ › Details) has Download window and Show in folder.
+- **"Play while downloading" is removed** from the details, the download windows, the card and the ⋮ menu. A finished file opens with Open.
+- **Settings › Advanced › Browser data › Clear:** removes the browser's cookies, page cache, site storage and saved HTTP logins. WinDM's own page storage stays, since some of WinDM's choices live there. The browser never keeps a list of visited pages, and doesn't save form entries or passwords.
+- `tests/verify-responsive.mjs`: tapping a running download must open its Download window (with Stop), and a finished one Download details with Open and Show in folder on one row.
+
 ### Added (2026-12-11): WinDM's own browser
 - **More › Browser:** a browser inside WinDM, on Android's WebView (the Chromium engine Chrome uses). It has an address bar (a link or words to search), back, forward, reload / stop and a loading bar; pages keep their cookies.
 - **It catches downloads.** When a page starts a download (a site's own Download button, after a countdown or captcha), WinDM adds it with the page's cookies, browser name and address. The session is saved with the download, encrypted, so the download resumes. A short "WinDM: downloading …" message shows and you keep browsing. The engine picks caught downloads up about once a second, also while the browser covers WinDM. Each one is noted in Activity ("Caught in the browser").

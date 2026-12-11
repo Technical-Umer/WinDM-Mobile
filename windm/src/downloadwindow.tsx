@@ -6,7 +6,7 @@ import { TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Checkbox, Switch } from "./ui/Toggles";
-import { api, canPlay, formatBytes, hostOf, normalizeUrl, phonePath, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
+import { api, formatBytes, hostOf, normalizeUrl, phonePath, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { Field, NumberField } from "./ui/Field";
@@ -363,11 +363,6 @@ function TorrentWindow({ task, onClose }: { task: Task; onClose: () => void }) {
           Cancel
         </Button>
         <span className={s.footRight}>
-          {canPlay(task) && (
-            <Button icon={<I.PlayNow size={14} />} onClick={() => api.play(task.id).catch(() => {})}>
-              Play
-            </Button>
-          )}
           <MainButton task={task} running={running} />
         </span>
       </WindowFooter>
@@ -525,11 +520,6 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
           Cancel
         </Button>
         <span className={s.footRight}>
-          {canPlay(task) && (
-            <Button icon={<I.PlayNow size={14} />} onClick={() => api.play(task.id).catch(() => {})}>
-              Play
-            </Button>
-          )}
           <Popover open={flyout === "speed"} onOpenChange={(o) => setFlyout(o ? "speed" : "")}>
             <PopoverTrigger>
               <Button ref={speedBtn} className={mergeClasses(flyout === "speed" && s.open)} icon={<I.Speed size={14} />} data-flyout-button="">

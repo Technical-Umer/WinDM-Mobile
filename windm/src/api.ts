@@ -295,6 +295,8 @@ export const api = {
   openInBrowser: (url: string) => invoke("open_in_browser", { url }),
   /** WinDM's own browser (Android BrowserActivity): downloads its pages start come back to WinDM with their cookies. */
   openBrowser: (url?: string) => invoke("open_browser_cmd", { url: url ?? null }),
+  /** Settings › Advanced › Browser data: cookies, cache and site storage of WinDM's browser. */
+  clearBrowserData: () => invoke("clear_browser_data"),
   speedStats: () => invoke<SpeedStats>("speed_stats"),
   listFolderGrabs: (kind: "Link Grabber" | "SVG Grabber" | "GIFs") => invoke<FolderGrab[]>("list_folder_grabs", { kind }),
   listGrabFiles: (kind: "Link Grabber" | "SVG Grabber" | "GIFs", site: string) => invoke<{ path: string; name: string; size: number; at: number }[]>("list_grab_files", { kind, site }),

@@ -270,6 +270,33 @@ class MainActivity : TauriActivity() {
       return out.toString()
     }
 
+    /**
+     * Clears what WinDM's browser keeps: cookies, the page cache, site storage and saved HTTP logins. WinDM's own page
+     * (tauri.localhost) keeps its storage: some of WinDM's own choices live there. No list of visited pages is ever
+     * kept, so there's no history to clear. Runs on the main thread; returns at once.
+     */
+    @JvmStatic
+    fun clearBrowserData(): Boolean {
+      val ctx = appContext ?: return false
+      android.os.Handler(android.os.Looper.getMainLooper()).post {
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.CookieManager.getInstance().flush()
+        android.webkit.WebStorage.getInstance().getOrigins { origins ->
+          for (origin in (origins ?: emptyMap<String, Any>()).keys) {
+            if (!origin.toString().contains("tauri.localhost")) android.webkit.WebStorage.getInstance().deleteOrigin(origin.toString())
+          }
+        }
+        @Suppress("DEPRECATION")
+        android.webkit.WebViewDatabase.getInstance(ctx).clearHttpAuthUsernamePassword()
+        try {
+          val w = WebView(ctx)
+          w.clearCache(true)
+          w.destroy()
+        } catch (_: Exception) {}
+      }
+      return true
+    }
+
     /** Opens WinDM's own browser (`BrowserActivity`), at `url` when it isn't empty. */
     @JvmStatic
     fun openBrowser(url: String): Boolean {
