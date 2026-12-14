@@ -207,9 +207,6 @@ export function SearchBox({
                 <I.Close size={12} />
               </button>
             </span>
-          ) : !focused ? (
-            // A small hint of the shortcut, nothing more (owner, 2026-11-28 late: "make it minimal").
-            <Keys keys={keysOf("search")} hint />
           ) : undefined
         }
       />

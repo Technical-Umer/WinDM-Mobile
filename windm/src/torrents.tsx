@@ -20,7 +20,6 @@ import { Highlight, useReveal } from "./search";
 import { Button } from "./ui/Button";
 import { CardToolbar, Grow, ToolbarSep, useMobile } from "./ui/Card";
 import { Dialog, DialogRow } from "./ui/Dialog";
-import { DownloadLater } from "./startfooter";
 import { Field, linkFieldProps } from "./ui/Field";
 import { Column, StatusLabel, Table, usePageKeys } from "./ui/Table";
 import { Checkbox } from "./ui/Toggles";
@@ -32,7 +31,9 @@ import { c } from "./theme";
 export type { SpeedSample } from "./speedgraph";
 
 const useStyles = makeStyles({
-  toolbar: { margin: "-8px -12px 0" },
+  // Pulled out to the page edges like the cards: the toolbar's own maxWidth: 100% stopped it 24 px short on the right,
+  // and the type switcher with it (device test 2026-12-11).
+  toolbar: { margin: "-8px -12px 0", maxWidth: "none" },
   tableArea: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, margin: "0 -4px" },
   name: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 },
   ell: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -174,6 +175,21 @@ const sorters: Record<SortKey, (a: Task, b: Task) => number> = {
   ratio: (a, b) => ratio(a) - ratio(b),
 };
 
+/** A .torrent file picked on Android shows as its name, not its `content://…` address (adb test 2026-12-11); the
+ *  address stays the source. Links and magnets show as they are. */
+function fileShown(src: string): string {
+  if (!/^content:\/\//i.test(src)) return src;
+  let last = src.split("/").pop() ?? src;
+  try {
+    last = decodeURIComponent(last);
+  } catch {
+    /* keep it as it is */
+  }
+  const name = last.split(/[/:]/).pop() ?? "";
+  // Some providers give only a number (Downloads: "msf:1000123").
+  return /\.torrent$/i.test(name) ? name : "Picked .torrent file";
+}
+
 export function TorrentsPage({
   state,
   prefill,
@@ -199,7 +215,7 @@ export function TorrentsPage({
 }) {
   const s = useStyles();
   const isMobile = useMobile(state.platform);
-  const openWindow = openWindowProp ?? ((id: string) => void api.openDownloadWindow(id).catch(() => {}));
+  const openWindow = openWindowProp ?? (() => {});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -499,15 +515,13 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
   useEffect(() => {
     if (initial) inspect(initial);
   }, []);
-  // Download later puts it in a queue like a file (owner, 2026-11-28, pop-ups plan part 2).
-  const add = async (start: boolean, queue?: string) => {
+  const add = async (start: boolean) => {
     if (!info && !bare) return;
     try {
       const t = info
         ? await api.addTorrent({ src: src.trim(), name: info.name, onlyFiles: sel.size === info.files.length ? undefined : [...sel], directory: dir || undefined, start })
         : // No file list (no peer answered in time): add the magnet as it is; it gets its files once peers are found.
           await api.addTorrent({ src: src.trim(), name: magnetName(src) ?? undefined, directory: dir || undefined, start });
-      if (!start && queue) await api.setTaskQueue([t.id], queue);
       // Like files: its download window opens when "Show the download window" is on (owner, v1.9.2 #89).
       if (start && state.settings.showDownloadWindow) openWindow(t.id);
       onClose();
@@ -527,10 +541,10 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
       width={620}
       footer={
         <>
-          <Button look="subtle" style={{ color: c.text2 }} onClick={onClose}>
+          {/* Cancel on the left, Download on the right, like the other download windows (owner, 2026-12-11). */}
+          <Button look="subtle" style={{ color: c.text2, marginRight: "auto" }} onClick={onClose}>
             Cancel
           </Button>
-          <DownloadLater queues={state.queues} disabled={!ready} onLater={(q) => add(false, q)} />
           <Button look="primary" icon={<I.Download size={14} />} disabled={!ready} onClick={() => add(true)}>
             Download
           </Button>
@@ -540,11 +554,11 @@ function AddTorrentDialog({ state, initial, openWindow, onClose }: { state: AppS
       <div className={s.row}>
         <Field
           style={{ flex: "1 1 180px", minWidth: 0 }}
-          value={src}
+          value={fileShown(src)}
           placeholder="magnet:?xt=urn:btih:…"
           {...linkFieldProps}
           contentBefore={<I.Magnet size={14} />}
-          onChange={(_, d) => setSrc(d.value)}
+          onChange={(_, d) => setSrc(d.value === fileShown(src) ? src : d.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -704,7 +718,7 @@ function TorrentMenu({
         </MenuItem>
       )}
       {!many && done && (
-        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openOrSay(task.id, false).catch(() => {}))}>
+        <MenuItem icon={<I.Open />} onClick={run(() => openOrSay(task.id, false).catch(() => {}))}>
           Open
         </MenuItem>
       )}
@@ -714,7 +728,7 @@ function TorrentMenu({
         </MenuItem>
       )}
       {!many && !done && (
-        <MenuItem icon={<I.Window />} secondaryContent="Enter" onClick={run(() => openWindow(task.id))}>
+        <MenuItem icon={<I.Window />} onClick={run(() => openWindow(task.id))}>
           Download window
         </MenuItem>
       )}
@@ -730,11 +744,11 @@ function TorrentMenu({
         </MenuItem>
       )}
       <MenuDivider />
-      <MenuItem icon={<I.Copy />} secondaryContent="Ctrl+C" onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
+      <MenuItem icon={<I.Copy />} onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
         {many ? "Copy magnet links" : "Copy magnet link"}
       </MenuItem>
       <MenuDivider />
-      <MenuItem icon={<I.Delete />} secondaryContent="Delete" onClick={run(() => onDelete(tasks))}>
+      <MenuItem icon={<I.Delete />} onClick={run(() => onDelete(tasks))}>
         Delete
       </MenuItem>
     </ExplorerMenu>

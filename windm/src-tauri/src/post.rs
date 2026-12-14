@@ -77,7 +77,8 @@ pub async fn extract(path: &Path) -> String {
     if std::fs::create_dir_all(&dest).is_err() {
         return "Couldn't extract".into();
     }
-    let mut cmd = crate::tools::command(Path::new(if cfg!(windows) { "tar.exe" } else { "tar" }));
+    // Android's own `tar` (toybox, in /system/bin) unpacks .tar, .tar.gz / .tgz, .tar.bz2 and .tar.xz.
+    let mut cmd = tokio::process::Command::new("tar");
     cmd.arg("-xf").arg(path).arg("-C").arg(&dest);
     match cmd.output().await {
         Ok(out) if out.status.success() => format!("Extracted to {stem}"),

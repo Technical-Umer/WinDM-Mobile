@@ -64,6 +64,14 @@
             </intent-filter>
         </activity>
 
+        <!-- WinDM's own browser: catches downloads with the page's cookies (BrowserActivity.kt). Not exported: only
+             WinDM opens it. Rotating doesn't reload the page. -->
+        <activity
+            android:name=".BrowserActivity"
+            android:exported="false"
+            android:label="Browser"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:windowSoftInputMode="adjustResize" />
         <service
             android:name=".DownloadService"
             android:exported="false"

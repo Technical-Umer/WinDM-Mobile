@@ -1,36 +1,6 @@
-//! Small secrets kept on disk (a download's browser cookies, owner's §21): encrypted with
-//! Windows' own per-user protection (DPAPI, `CryptProtectData`): only this Windows user on
-//! this PC can read them back. https://learn.microsoft.com/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata
-//! On Android: AES-256-GCM with a key kept in the Android Keystore (`SecureStore.kt`), so the files are useless off
-//! the device. On other systems (development only) the file is written readable only by its owner.
-
-#[cfg(windows)]
-pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
-    use windows::Win32::Foundation::{LocalFree, HLOCAL};
-    use windows::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
-    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
-    let mut out = CRYPT_INTEGER_BLOB::default();
-    unsafe {
-        CryptProtectData(&input, windows::core::PCWSTR::null(), None, None, None, 0, &mut out).ok()?;
-        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(Some(HLOCAL(out.pbData as _)));
-        Some(bytes)
-    }
-}
-
-#[cfg(windows)]
-pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
-    use windows::Win32::Foundation::{LocalFree, HLOCAL};
-    use windows::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
-    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
-    let mut out = CRYPT_INTEGER_BLOB::default();
-    unsafe {
-        CryptUnprotectData(&input, None, None, None, None, 0, &mut out).ok()?;
-        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(Some(HLOCAL(out.pbData as _)));
-        Some(bytes)
-    }
-}
+//! Small secrets kept on disk (a download's browser cookies, the proxy login): AES-256-GCM with a key kept in the
+//! Android Keystore (`SecureStore.kt`), so the files are useless off the device. In tests on a PC the file is written
+//! readable only by its owner.
 
 /// Marks an Android Keystore-encrypted file; files without it were written by builds before encryption.
 #[cfg(any(target_os = "android", test))]
@@ -58,17 +28,18 @@ fn split_sealed(data: &[u8]) -> Option<&[u8]> {
     data.strip_prefix(KEYSTORE_MAGIC)
 }
 
-#[cfg(all(not(windows), not(target_os = "android")))]
+/// Tests on a PC: no Keystore there; the file is written readable only by its owner (`save`).
+#[cfg(not(target_os = "android"))]
 pub fn protect(data: &[u8]) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
-#[cfg(all(not(windows), not(target_os = "android")))]
+#[cfg(not(target_os = "android"))]
 pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
-/// Write a secret to `path` (encrypted on Windows and Android; owner-only permissions elsewhere).
+/// Write a secret to `path`: encrypted with the Android Keystore, and readable only by WinDM.
 pub fn save(path: &std::path::Path, data: &[u8]) -> Option<()> {
     std::fs::create_dir_all(path.parent()?).ok()?;
     std::fs::write(path, protect(data)?).ok()?;

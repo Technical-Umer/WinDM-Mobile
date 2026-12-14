@@ -55,6 +55,11 @@ const useStyles = makeStyles({
     border: `1px solid ${c.divider}`,
   },
   holder: { position: "relative", display: "flex", flexShrink: 0 },
+  // `fill`: the whole width, the options sharing it (they scroll when they don't fit). Phones' Downloads types were a
+  // box that ended short of the right edge (device test 2026-12-11).
+  rootFill: { display: "flex", width: "100%", flexShrink: 1 },
+  holderFill: { flexGrow: 1 },
+  itemFill: { width: "100%" },
   label: { position: "relative", whiteSpace: "nowrap" },
 });
 
@@ -64,22 +69,24 @@ export function Switcher<T extends string>({
   onChange,
   label,
   className,
+  fill,
 }: {
   items: { value: T; label: ReactNode }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   className?: string;
+  fill?: boolean;
 }) {
   const s = useStyles();
   return (
-    <div className={mergeClasses(s.root, className)} role="tablist" aria-label={label}>
+    <div className={mergeClasses(s.root, fill && s.rootFill, className)} role="tablist" aria-label={label}>
       <Highlight controlledItems value={value} className={s.pill}>
         {items.map((it) => {
           const on = it.value === value;
           return (
-            <HighlightItem key={it.value} value={it.value} className={s.holder}>
-              <Button appearance="transparent" role="tab" aria-selected={on} className={mergeClasses(s.item, on && s.on)} onClick={() => onChange(it.value)}>
+            <HighlightItem key={it.value} value={it.value} className={mergeClasses(s.holder, fill && s.holderFill)}>
+              <Button appearance="transparent" role="tab" aria-selected={on} className={mergeClasses(s.item, fill && s.itemFill, on && s.on)} onClick={() => onChange(it.value)}>
                 <span className={s.label}>{it.label}</span>
               </Button>
             </HighlightItem>

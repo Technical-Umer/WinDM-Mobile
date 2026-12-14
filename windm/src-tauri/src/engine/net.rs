@@ -39,29 +39,8 @@ fn user_agent() -> String {
     if ua.is_empty() { concat!("WinDM/", env!("CARGO_PKG_VERSION")).to_string() } else { ua }
 }
 
-/// The proxy URL to give yt-dlp ("" = use none, None = its own default).
-pub fn proxy_arg() -> Option<String> {
-    let (mode, url) = PROXY.locked().clone();
-    match mode.as_str() {
-        "none" => Some(String::new()),
-        "custom" if !url.trim().is_empty() => Some(url.trim().to_string()),
-        _ => None,
-    }
-}
-
 pub fn client() -> reqwest::Client {
     client_with(None)
-}
-
-/// A client for tool downloads (yt-dlp, FFmpeg, Deno): gives up when the server stops answering, so a stalled
-/// download can't hold the tools lock forever (launch review M3).
-pub fn tools_client() -> reqwest::Client {
-    let (mode, url) = PROXY.locked().clone();
-    let b = reqwest::Client::builder()
-        .user_agent(concat!("WinDM/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(std::time::Duration::from_secs(20))
-        .read_timeout(std::time::Duration::from_secs(60));
-    with_proxy(b, &mode, &url)
 }
 
 /// A client that sends the browser's session for one download (cookie, page it came from,
@@ -145,7 +124,7 @@ pub(super) fn with_proxy(mut b: reqwest::ClientBuilder, mode: &str, url: &str) -
                 b = b.proxy(p);
             }
         }
-        _ => {} // system: Windows proxy settings (reqwest "system-proxy")
+        _ => {} // system: the system's proxy settings (reqwest "system-proxy")
     }
     b.build().unwrap_or_else(|_| reqwest::Client::new())
 }

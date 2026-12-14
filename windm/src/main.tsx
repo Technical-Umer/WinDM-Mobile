@@ -2,24 +2,18 @@
 import "./lib/motion-defaults";
 import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
-import type { SmallKind } from "./smallwindow";
-// The main window and the small windows load only their own code (phase 8: smaller start).
 const App = lazy(() => import("./App").then((m) => ({ default: m.App })));
-const SmallWindow = lazy(() => import("./smallwindow").then((m) => ({ default: m.SmallWindow })));
 import "./global.css";
 import { watchScrollBars } from "./scrollnear";
 import { watchPress } from "./press";
 import "./tailwind.css";
 import { AnimateUIProvider } from "@animate-ui/react/provider";
 
-// The same page serves WinDM's small windows: index.html?w=<kind>&id=<id>.
-const params = new URLSearchParams(location.search);
-const small = params.get("w") as SmallKind | null;
 watchScrollBars();
 watchPress();
 
-// No browser menu or browser keys in any WinDM window (owner, 2026-11-28: right-click showed WebView2's Back, Refresh,
-// Save as, Print, More tools). Text fields keep their Cut / Copy / Paste menu. Blocked keys: reload (F5, Ctrl+R),
+// No browser menu or browser keys in WinDM's page (owner, 2026-11-28: a long press or right-click showed the WebView's
+// Back, Refresh, Save as, Print). Text fields keep their Cut / Copy / Paste menu. Blocked keys: reload (F5, Ctrl+R),
 // print (Ctrl+P), back / forward (Alt+arrows, mouse back keys) and the find bar (Ctrl+F, F3), which would reload or
 // break the app page.
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, [contenteditable="true"]');
@@ -49,10 +43,12 @@ window.addEventListener("mouseup", (e) => {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {/* Animate UI's motion settings for every window: ticks draw in like on animate-ui.com; Windows' "Animation
-        effects" off is followed (reducedMotion "user"). */}
+    {/* Animate UI's motion settings: ticks draw in like on animate-ui.com; Android's "Remove animations" is followed
+        (reducedMotion "user"). */}
     <AnimateUIProvider checkAnimation="draw" reducedMotion="user">
-      <Suspense fallback={null}>{small ? <SmallWindow kind={small} id={params.get("id") ?? ""} /> : <App />}</Suspense>
+      <Suspense fallback={null}>
+        <App />
+      </Suspense>
     </AnimateUIProvider>
   </React.StrictMode>,
 );

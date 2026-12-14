@@ -16,7 +16,7 @@ const VIEWPORTS = [
   { name: "mobile-384-s23", width: 384, height: 823, platform: "android", isMobile: true },
   { name: "mobile-412", width: 412, height: 915, platform: "android", isMobile: true },
   { name: "mobile-823-land", width: 823, height: 384, platform: "android", isMobile: true },
-  { name: "desktop-1280", width: 1280, height: 820, platform: "windows", isMobile: false },
+  { name: "tablet-1280-land", width: 1280, height: 800, platform: "android", isMobile: false },
 ];
 
 function findBrowserExecutable() {
@@ -34,9 +34,6 @@ function findBrowserExecutable() {
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
   ].filter(Boolean);
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
@@ -110,47 +107,8 @@ function installTauriMock({ platform }) {
 
   const state = {
     platform,
-    accent: ["#002642", "#004275", "#005a9e", "#0078d4", "#429ce3", "#76b9ed", "#a6d8ff"],
-    tools: {
-      ytDlp: true,
-      ffmpeg: true,
-      deno: true,
-      folder: platform === "android" ? "/data/user/0/app.windm.desktop/files/tools" : "C:\\Users\\Test\\AppData\\Local\\WinDM\\tools",
-    },
-    queues: [
-      {
-        id: "main",
-        name: "Main queue",
-        maxConcurrent: 3,
-        startEnabled: false,
-        startTime: "02:00",
-        stopEnabled: false,
-        stopTime: "06:00",
-        days: [0, 1, 2, 3, 4, 5, 6],
-        repeatEnabled: false,
-        repeatMinutes: 60,
-        onDone: "nothing",
-        running: false,
-        nextRun: null,
-      },
-      {
-        id: "q-night",
-        name: "Night downloads",
-        maxConcurrent: 2,
-        startEnabled: true,
-        startTime: "23:00",
-        stopEnabled: true,
-        stopTime: "07:00",
-        days: [0, 1, 2, 3, 4],
-        repeatEnabled: false,
-        repeatMinutes: 120,
-        onDone: "sleep",
-        running: false,
-        nextRun: now + 3600_000,
-      },
-    ],
     settings: {
-      downloadDir: platform === "android" ? "/storage/emulated/0/Download" : "C:\\Users\\Test\\Downloads",
+      downloadDir: "/storage/emulated/0/Download",
       connections: 8,
       connectionsPerServer: 8,
       maxConcurrent: 3,
@@ -229,9 +187,6 @@ function installTauriMock({ platform }) {
       torrentDht: true,
       torrentLsd: true,
       torrentPeerLimit: 60,
-      toolsAutoUpdate: true,
-      appAutoUpdate: true,
-      ytdlpUpdated: "2026-12-01",
     },
     tasks: [
       {
@@ -250,7 +205,7 @@ function installTauriMock({ platform }) {
         peersSeen: null,
         url: "https://releases.ubuntu.com/24.04/ubuntu-24.04.1-desktop-amd64.iso",
         fileName: "ubuntu-24.04.1-desktop-amd64.iso",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Downloader\\Programs\\ubuntu-24.04.1-desktop-amd64.iso",
+        path: "/storage/emulated/0/Download/WinDM/Downloader/Programs/ubuntu-24.04.1-desktop-amd64.iso",
         category: "programs",
         status: "downloading",
         downloaded: 2147483648,
@@ -287,7 +242,7 @@ function installTauriMock({ platform }) {
         peersSeen: null,
         url: "https://cdn.example.com/design-system-assets-v2.zip",
         fileName: "design-system-assets-v2.zip",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Downloader\\Compressed\\design-system-assets-v2.zip",
+        path: "/storage/emulated/0/Download/WinDM/Downloader/Compressed/design-system-assets-v2.zip",
         category: "compressed",
         status: "completed",
         downloaded: 154829100,
@@ -297,7 +252,7 @@ function installTauriMock({ platform }) {
         connections: 4,
         addedAt: now - 600_000,
         completedAt: now - 300_000,
-        queue: "q-night",
+        queue: null,
         speedLimitKbps: 0,
         openWhenDone: false,
         revealWhenDone: false,
@@ -324,7 +279,7 @@ function installTauriMock({ platform }) {
         peersSeen: null,
         url: "https://reports.example.org/quarterly-report-2026-final.pdf",
         fileName: "quarterly-report-2026-final.pdf",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Downloader\\Documents\\quarterly-report-2026-final.pdf",
+        path: "/storage/emulated/0/Download/WinDM/Downloader/Documents/quarterly-report-2026-final.pdf",
         category: "documents",
         status: "failed",
         downloaded: 4200000,
@@ -361,7 +316,7 @@ function installTauriMock({ platform }) {
         peersSeen: null,
         url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         fileName: "Rust Conf 2026 Keynote.mp4",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Downloader\\Video\\Rust Conf 2026 Keynote.mp4",
+        path: "/storage/emulated/0/Download/WinDM/Downloader/Video/Rust Conf 2026 Keynote.mp4",
         category: "video",
         status: "paused",
         downloaded: 180000000,
@@ -371,7 +326,7 @@ function installTauriMock({ platform }) {
         connections: 1,
         addedAt: now - 1_500_000,
         completedAt: null,
-        queue: "main",
+        queue: null,
         speedLimitKbps: 1024,
         openWhenDone: false,
         revealWhenDone: false,
@@ -399,7 +354,7 @@ function installTauriMock({ platform }) {
         peersSeen: 65,
         url: "magnet:?xt=urn:btih:abcdef1234567890abcdef1234567890abcdef12&dn=Fedora-Workstation-Live-41",
         fileName: "Fedora-Workstation-Live-x86_64-41",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Torrents\\Fedora-Workstation-Live-x86_64-41",
+        path: "/storage/emulated/0/Download/WinDM/Torrents/Fedora-Workstation-Live-x86_64-41",
         category: "programs",
         status: "downloading",
         downloaded: 950000000,
@@ -437,7 +392,7 @@ function installTauriMock({ platform }) {
         peersSeen: 21,
         url: "magnet:?xt=urn:btih:1234567890abcdef1234567890abcdef12345678&dn=Blender-4.3-Open-Movie-Assets",
         fileName: "Blender-4.3-Open-Movie-Assets",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Torrents\\Blender-4.3-Open-Movie-Assets",
+        path: "/storage/emulated/0/Download/WinDM/Torrents/Blender-4.3-Open-Movie-Assets",
         category: "video",
         status: "seeding",
         downloaded: 4100000000,
@@ -475,7 +430,7 @@ function installTauriMock({ platform }) {
         peersSeen: 12,
         url: "magnet:?xt=urn:btih:fedcba0987654321fedcba0987654321fedcba09&dn=ArchLinux-2026.12.01-x86_64.iso",
         fileName: "ArchLinux-2026.12.01-x86_64.iso",
-        path: "C:\\Users\\Test\\Downloads\\WinDM\\Torrents\\ArchLinux-2026.12.01-x86_64.iso",
+        path: "/storage/emulated/0/Download/WinDM/Torrents/ArchLinux-2026.12.01-x86_64.iso",
         category: "programs",
         status: "paused",
         downloaded: 250000000,
@@ -558,11 +513,6 @@ function installTauriMock({ platform }) {
   const savedSites = [
     { site: "example.com", count: 3, size: 425000, at: now - 1_200_000 },
     { site: "github.com", count: 2, size: 128000, at: now - 7_200_000 },
-  ];
-
-  const gifs = [
-    { path: "C:\\Users\\Test\\Downloads\\WinDM\\GIFs & Stickers\\giphy.com\\party.gif", name: "party.gif", site: "giphy.com", size: 48200, modified: now - 500_000 },
-    { path: "C:\\Users\\Test\\Downloads\\WinDM\\GIFs & Stickers\\tenor.com\\wave.gif", name: "wave.gif", site: "tenor.com", size: 31400, modified: now - 1_500_000 },
   ];
 
   const svgGrab = {
@@ -709,31 +659,25 @@ function installTauriMock({ platform }) {
         return null;
       }
       case "export_log":
-        return "C:\\Users\\Test\\Downloads\\WinDM-log.txt";
+        return "/storage/emulated/0/Download/WinDM-log.txt";
       case "log_error":
         return null;
       case "missing_files":
         return [];
-      case "last_svgs":
-        return structuredClone(svgGrab);
       case "saved_sites":
         return structuredClone(savedSites);
       case "site_files":
         return [
-          { path: "C:\\Users\\Test\\Downloads\\WinDM\\Link Grabber\\example.com\\example.com-page.png", name: "example.com-page.png", size: 120400, at: now - 100_000, kind: "Link Grabber" },
-          { path: "C:\\Users\\Test\\Downloads\\WinDM\\SVG Grabber\\example.com\\logo.svg", name: "logo.svg", size: 1240, at: now - 200_000, kind: "SVG Grabber" },
-          { path: "C:\\Users\\Test\\Downloads\\WinDM\\Link Grabber\\example.com\\handbook.pdf", name: "handbook.pdf", size: 303360, at: now - 300_000, kind: "Link Grabber" },
+          { path: "/storage/emulated/0/Download/WinDM/Link Grabber/example.com/example.com-page.png", name: "example.com-page.png", size: 120400, at: now - 100_000, kind: "Link Grabber" },
+          { path: "/storage/emulated/0/Download/WinDM/SVG Grabber/example.com/logo.svg", name: "logo.svg", size: 1240, at: now - 200_000, kind: "SVG Grabber" },
+          { path: "/storage/emulated/0/Download/WinDM/Link Grabber/example.com/handbook.pdf", name: "handbook.pdf", size: 303360, at: now - 300_000, kind: "Link Grabber" },
         ];
       case "hide_site":
         return null;
-      case "list_gifs":
-        return structuredClone(gifs);
       case "read_media":
         return String(args.path || "").toLowerCase().endsWith(".svg")
           ? `data:image/svg+xml;base64,${btoa(TINY_SVG)}`
           : TINY_PNG_DATA_URL;
-      case "page_shot":
-        return TINY_PNG_DATA_URL;
       case "grab_page":
         return { pages: 2, links: structuredClone(grabbedLinks) };
       case "describe_links":
@@ -741,11 +685,11 @@ function installTauriMock({ platform }) {
       case "grab_svgs":
         return structuredClone(svgGrab);
       case "grab_folder":
-        return `C:\\Users\\Test\\Downloads\\WinDM\\${args.kind || "Link Grabber"}\\${args.site || "example.com"}`;
+        return `/storage/emulated/0/Download/WinDM/${args.kind || "Link Grabber"}\\${args.site || "example.com"}`;
       case "save_page":
-        return `C:\\Users\\Test\\Downloads\\WinDM\\Link Grabber\\example.com\\page.${args.format || "png"}`;
+        return `/storage/emulated/0/Download/WinDM/Link Grabber/example.com/page.html`;
       case "save_files":
-        return "C:\\Users\\Test\\Downloads\\WinDM\\SVG Grabber\\example.com";
+        return "/storage/emulated/0/Download/WinDM/SVG Grabber/example.com";
       case "existing_names":
         return [];
       case "list_svg_grabs":
@@ -753,11 +697,9 @@ function installTauriMock({ platform }) {
       case "get_svg_grab":
         return structuredClone(svgGrab);
       case "delete_svg_grab":
-      case "copy_files":
       case "copy_files_to":
       case "open_folder":
       case "open_log_folder":
-      case "open_extension_folder":
       case "open_in_browser":
       case "open_task":
       case "play_task":
@@ -822,7 +764,7 @@ function installTauriMock({ platform }) {
       case "torrent_details":
         return {
           infoHash: "abcdef1234567890abcdef1234567890abcdef12",
-          savePath: "C:\\Users\\Test\\Downloads\\WinDM\\Torrents\\Fedora-Workstation-Live-x86_64-41",
+          savePath: "/storage/emulated/0/Download/WinDM/Torrents/Fedora-Workstation-Live-x86_64-41",
           state: "Downloading",
           error: null,
           total: 2450000000,
@@ -1078,12 +1020,6 @@ function installTauriMock({ platform }) {
         state.tasks = state.tasks.map((t) => (t.status === "paused" || t.status === "failed" ? { ...t, status: "downloading", speed: 1_000_000 } : t));
         emitEvent("tasks", structuredClone(state.tasks));
         return null;
-      case "set_task_queue": {
-        const ids = new Set(args.ids || []);
-        state.tasks = state.tasks.map((t) => (ids.has(t.id) ? { ...t, queue: args.queue ?? null } : t));
-        emitEvent("tasks", structuredClone(state.tasks));
-        return null;
-      }
       case "set_task_options":
         state.tasks = state.tasks.map((t) => (t.id === args.id ? { ...t, ...args.options } : t));
         emitEvent("tasks", structuredClone(state.tasks));
@@ -1092,39 +1028,6 @@ function installTauriMock({ platform }) {
         state.tasks = state.tasks.map((t) => (t.id === args.id ? { ...t, url: args.url } : t));
         emitEvent("tasks", structuredClone(state.tasks));
         return null;
-      case "put_queue": {
-        const q = args.queue;
-        const id = q.id || `q-${Date.now()}`;
-        const savedQ = { ...q, id };
-        const exists = state.queues.some((x) => x.id === id);
-        state.queues = exists ? state.queues.map((x) => (x.id === id ? savedQ : x)) : [...state.queues, savedQ];
-        emitEvent("queues", structuredClone(state.queues));
-        return structuredClone(savedQ);
-      }
-      case "delete_queue":
-        state.queues = state.queues.filter((q) => q.id !== args.id);
-        emitEvent("queues", structuredClone(state.queues));
-        return null;
-      case "start_queue":
-        state.queues = state.queues.map((q) => (q.id === args.id ? { ...q, running: true } : q));
-        emitEvent("queues", structuredClone(state.queues));
-        return true;
-      case "stop_queue":
-        state.queues = state.queues.map((q) => (q.id === args.id ? { ...q, running: false } : q));
-        emitEvent("queues", structuredClone(state.queues));
-        return null;
-      case "list_fonts":
-        return ["Segoe UI", "Inter", "Consolas", "Arial", "Roboto"];
-      case "app_update_state":
-        return { state: "latest" };
-      case "check_tools":
-        return [
-          { tool: "yt-dlp", version: "2026.11.18", error: null },
-          { tool: "ffmpeg", version: "7.1", error: null },
-          { tool: "deno", version: "2.1.0", error: null },
-        ];
-      case "addon_status":
-        return ["Microsoft Edge", 12];
       case "rpc_state":
         return "";
       case "proxy_login":
@@ -1139,6 +1042,12 @@ function installTauriMock({ platform }) {
  * Checks layout invariants at the current page state.
  */
 async function assertLayout(page, failures, contextLabel, vpOrOpts, extraOpts = {}) {
+  // SHOTS_DIR=folder saves a picture at every check, named after it (to look at a layout without a phone).
+  if (process.env.SHOTS_DIR) {
+    fs.mkdirSync(process.env.SHOTS_DIR, { recursive: true });
+    const name = contextLabel.replace(/[^\w.-]+/g, "_").slice(0, 120);
+    await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `${name}.png`) }).catch(() => {});
+  }
   const isMobile = typeof vpOrOpts === "boolean" ? vpOrOpts : !!vpOrOpts?.isMobile;
   const opts = typeof vpOrOpts === "object" && vpOrOpts !== null && "expectBottomNav" in vpOrOpts ? vpOrOpts : extraOpts;
   const expectBottomNav = opts.expectBottomNav ?? isMobile;
@@ -1171,7 +1080,7 @@ async function assertLayout(page, failures, contextLabel, vpOrOpts, extraOpts = 
           problems.push("Expected [data-testid='mobile-bottom-nav'] to be visible on mobile.");
         }
         if (sidebar && isVisible(sidebar)) {
-          problems.push("Desktop sidebar <nav aria-label='Sidebar'> should be hidden on mobile.");
+          problems.push("The wide-layout sidebar <nav aria-label='Sidebar'> should be hidden on phones.");
         }
         for (const capLabel of ["Minimize", "Maximize", "Restore"]) {
           const capBtn = document.querySelector(`button[aria-label="${capLabel}"]`);
@@ -1181,10 +1090,10 @@ async function assertLayout(page, failures, contextLabel, vpOrOpts, extraOpts = 
         }
       } else {
         if (!isVisible(sidebar)) {
-          problems.push("Expected desktop sidebar <nav aria-label='Sidebar'> to be visible on desktop.");
+          problems.push("Expected the sidebar <nav aria-label='Sidebar'> to be visible in the wide layout.");
         }
         if (bottomNav && isVisible(bottomNav)) {
-          problems.push("Mobile bottom nav should be absent/hidden on desktop.");
+          problems.push("Phone bottom nav should be absent/hidden in the wide layout.");
         }
       }
 
@@ -1301,10 +1210,10 @@ async function runViewportScenario(browser, vp) {
     isMobile: vp.isMobile,
     // Sizes are measured right after a window opens: without motion they are final (a scale-in showed 40 px as 39).
     reducedMotion: "reduce",
-    // What the Android app's WebView calls itself, so the page knows it runs on Android (responsive.ts).
-    ...(vp.platform === "android"
-      ? { userAgent: "Mozilla/5.0 (Linux; Android 13; SM-S918B Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36" }
-      : {}),
+    // What the Android app's WebView calls itself on a phone and on a tablet.
+    userAgent: vp.isMobile
+      ? "Mozilla/5.0 (Linux; Android 13; SM-S918B Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36"
+      : "Mozilla/5.0 (Linux; Android 14; SM-X710 Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Safari/537.36",
   });
   const page = await context.newPage();
 
@@ -1365,30 +1274,35 @@ async function runViewportScenario(browser, vp) {
       if ((await page.locator('[role="dialog"]').count()) > 0) {
         failures.push(`[${vp.name} / Downloader] Details sheet auto-opened on mount; should open only on explicit tap.`);
       }
-      // Tap first card body to open Details sheet
+      // A running download's card opens its Download window (owner, 2026-12-11).
       await dlCards.first().getByText("ubuntu-24.04.1-desktop-amd64.iso").click();
       await page.waitForTimeout(250);
-      await assertLayout(page, failures, `${vp.name} / Downloader Details sheet`, { isMobile: true, expectBottomNav: false });
-      // Open DownloadWindow via "Download window" button inside Details sheet (MobileWindowHost)
-      if (await clickIfVisible(page.getByRole("button", { name: "Download window" }))) {
-        await page.waitForTimeout(250);
-        await assertLayout(page, failures, `${vp.name} / MobileWindowHost DownloadWindow`, { isMobile: true, expectBottomNav: false });
-        // Test inline Speed & When done popovers inside DownloadWindow
-        const dlWin = page.locator('[role="dialog"]').last();
-        if (await clickIfVisible(dlWin.getByRole("button", { name: /Speed/i }))) {
-          await page.waitForTimeout(150);
-          await assertLayout(page, failures, `${vp.name} / DownloadWindow Speed popover`, { isMobile: true, expectBottomNav: false });
-          await page.keyboard.press("Escape");
-          await page.waitForTimeout(100);
-        }
-        if (await clickIfVisible(dlWin.getByRole("button", { name: /When done/i }))) {
-          await page.waitForTimeout(150);
-          await assertLayout(page, failures, `${vp.name} / DownloadWindow WhenDone popover`, { isMobile: true, expectBottomNav: false });
-          await page.keyboard.press("Escape");
-          await page.waitForTimeout(100);
-        }
-        await closeActiveDialog();
+      await assertLayout(page, failures, `${vp.name} / MobileWindowHost DownloadWindow`, { isMobile: true, expectBottomNav: false });
+      if (!(await page.getByRole("button", { name: "Stop" }).last().isVisible().catch(() => false))) {
+        failures.push(`[${vp.name} / Downloader] Tapping a running download should open its Download window (with Stop).`);
       }
+      const dlWin = page.locator('[role="dialog"]').last();
+      if (await clickIfVisible(dlWin.getByRole("button", { name: /Speed/i }))) {
+        await page.waitForTimeout(150);
+        await assertLayout(page, failures, `${vp.name} / DownloadWindow Speed popover`, { isMobile: true, expectBottomNav: false });
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+      }
+      // Its own ✕ (the Speed pop-up may still be fading out as the "last" dialog).
+      await dlWin.getByRole("button", { name: "Close", exact: true }).first().click().catch(() => closeActiveDialog());
+      await page.waitForTimeout(250);
+      // A finished download's card opens Download details, with Open and Show in folder on one row.
+      await dlCards.getByText("design-system-assets-v2.zip").first().click();
+      await page.waitForTimeout(250);
+      await assertLayout(page, failures, `${vp.name} / Downloader Details sheet`, { isMobile: true, expectBottomNav: false });
+      const openBox = await page.getByRole("button", { name: "Open", exact: true }).last().boundingBox().catch(() => null);
+      const folderBox = await page.getByRole("button", { name: "Show in folder" }).last().boundingBox().catch(() => null);
+      if (!openBox || !folderBox) {
+        failures.push(`[${vp.name} / Downloader] Download details of a finished download should have Open and Show in folder.`);
+      } else if (Math.abs(openBox.y - folderBox.y) > 2) {
+        failures.push(`[${vp.name} / Downloader] Open and Show in folder should sit on one row.`);
+      }
+      await closeActiveDialog();
       // Close the underlying Details sheet if still open. Up to three layers can be open here (a popover, the
       // download window, the Details sheet) and an Escape can be spent on a popover, so allow a few more tries.
       for (let guard = 0; guard < 6 && (await page.locator('[role="dialog"]').count()) > 0; guard++) {
@@ -1562,12 +1476,8 @@ async function runViewportScenario(browser, vp) {
     }
   }
 
-  // Navigate to GIFs & Saved site
+  // Saved sites
   if (vp.isMobile) {
-    if (await clickIfVisible(page.getByRole("button", { name: /GIFs/i }))) {
-      await page.waitForTimeout(250);
-      await assertLayout(page, failures, `${vp.name} / GIFs`, vp);
-    }
     if (await clickIfVisible(page.getByRole("button", { name: /Saved sites/i }))) {
       await page.waitForTimeout(200);
       await assertLayout(page, failures, `${vp.name} / Saved sites picker`, { isMobile: true, expectBottomNav: false });
@@ -1577,9 +1487,6 @@ async function runViewportScenario(browser, vp) {
       }
     }
   } else {
-    await page.locator('nav[aria-label="Sidebar"]').getByText("GIFs & stickers", { exact: true }).click();
-    await page.waitForTimeout(250);
-    await assertLayout(page, failures, `${vp.name} / GIFs`, vp);
     await page.locator('nav[aria-label="Sidebar"]').getByText("example.com", { exact: true }).click();
     await page.waitForTimeout(250);
     await assertLayout(page, failures, `${vp.name} / Saved site view`, vp);
@@ -1603,29 +1510,7 @@ async function runViewportScenario(browser, vp) {
     }
   }
 
-  // 7. Scheduler popup
-  if (vp.isMobile) {
-    await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
-    await page.waitForTimeout(200);
-    await page.getByText("Scheduler", { exact: true }).first().click();
-  } else {
-    await page.locator('nav[aria-label="Sidebar"]').getByText("Scheduler", { exact: true }).click();
-  }
-  await page.waitForTimeout(250);
-  const schedDlg = page.locator('[role="dialog"]').last();
-  await assertLayout(page, failures, `${vp.name} / Scheduler`, { isMobile: vp.isMobile, expectBottomNav: false });
-  if (vp.isMobile && (await clickIfVisible(schedDlg.getByRole("button", { name: /Show queues/i })))) {
-    await page.waitForTimeout(150);
-    await clickIfVisible(schedDlg.getByText("Night downloads").first());
-    await page.waitForTimeout(150);
-  }
-  if (await clickIfVisible(schedDlg.getByRole("radio", { name: /Files in the queue/i }).or(schedDlg.getByRole("tab", { name: /Files in the queue/i })))) {
-    await page.waitForTimeout(150);
-    await assertLayout(page, failures, `${vp.name} / Scheduler Files`, { isMobile: vp.isMobile, expectBottomNav: false });
-  }
-  await closeActiveDialog();
 
-  // 8. Settings popup
   if (vp.isMobile) {
     await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
     await page.waitForTimeout(200);
@@ -1637,7 +1522,7 @@ async function runViewportScenario(browser, vp) {
   const setDlg = page.locator('[role="dialog"]').last();
   await assertLayout(page, failures, `${vp.name} / Settings (General)`, { isMobile: vp.isMobile, expectBottomNav: false });
 
-  for (const sPage of ["Speed", "Torrents", "Appearance", "Keyboard shortcuts"]) {
+  for (const sPage of ["Speed", "Torrents", "Appearance", "Notifications", "About"]) {
     if (vp.isMobile) {
       await clickIfVisible(setDlg.getByRole("button", { name: /Show pages/i }));
       await page.waitForTimeout(150);
@@ -1645,12 +1530,6 @@ async function runViewportScenario(browser, vp) {
     if (await clickIfVisible(setDlg.getByText(sPage, { exact: true }).first())) {
       await page.waitForTimeout(200);
       await assertLayout(page, failures, `${vp.name} / Settings (${sPage})`, { isMobile: vp.isMobile, expectBottomNav: false });
-      if (sPage === "Appearance" && (await clickIfVisible(setDlg.getByText("Font", { exact: true }).first()))) {
-        await page.waitForTimeout(200);
-        await assertLayout(page, failures, `${vp.name} / Settings (Font)`, { isMobile: vp.isMobile, expectBottomNav: false });
-        await clickIfVisible(setDlg.getByRole("button", { name: "Back" }));
-        await page.waitForTimeout(150);
-      }
     }
   }
   await closeActiveDialog();
@@ -1668,10 +1547,10 @@ async function runViewportScenario(browser, vp) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const desktopOnly = args.includes("--desktop-only");
+  const wideOnly = args.includes("--wide-only");
   const vpFlag = args.find((a) => a.startsWith("--viewport="))?.split("=")[1];
 
-  const targets = desktopOnly
+  const targets = wideOnly
     ? VIEWPORTS.filter((v) => !v.isMobile)
     : vpFlag
       ? VIEWPORTS.filter((v) => v.name === vpFlag)

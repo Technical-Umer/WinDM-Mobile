@@ -4,13 +4,119 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-11): tapping a download, details buttons, browser data
+- **Tapping a download that isn't finished** (running, waiting, paused or failed) opens its Download window, with Stop / Resume / Retry. A finished one opens Download details.
+- **Download details:** its buttons share one row in equal columns. A finished download has Open and Show in folder; an unfinished one (from ⋮ › Details) has Download window and Show in folder.
+- **"Play while downloading" is removed** from the details, the download windows, the card and the ⋮ menu. A finished file opens with Open.
+- **Settings › Advanced › Browser data › Clear:** removes the browser's cookies, page cache, site storage and saved HTTP logins. WinDM's own page storage stays, since some of WinDM's choices live there. The browser never keeps a list of visited pages, and doesn't save form entries or passwords.
+- `tests/verify-responsive.mjs`: tapping a running download must open its Download window (with Stop), and a finished one Download details with Open and Show in folder on one row.
+
+### Added (2026-12-11): WinDM's own browser
+- **More › Browser:** a browser inside WinDM, on Android's WebView (the Chromium engine Chrome uses). It has an address bar (a link or words to search), back, forward, reload / stop and a loading bar; pages keep their cookies.
+- **It catches downloads.** When a page starts a download (a site's own Download button, after a countdown or captcha), WinDM adds it with the page's cookies, browser name and address. The session is saved with the download, encrypted, so the download resumes. A short "WinDM: downloading …" message shows and you keep browsing. The engine picks caught downloads up about once a second, also while the browser covers WinDM. Each one is noted in Activity ("Caught in the browser").
+- **Magnets and .torrent links** tapped in the browser open Add torrent. App links (`intent:`, `market:`, …) go to their app.
+- **Links that need their own page** open there from Add download instead of failing: a free GoFile link (instead of the premium message), and a Drive file that needs a sign-in (before, the system browser).
+- **Kept apart from the app:** the browser is its own Android screen (`BrowserActivity`, not exported). Pages get no JavaScript bridge and aren't WinDM's own WebView, so they can't reach WinDM's commands. Mixed http content on https pages is blocked. Files a page makes inside itself (`blob:`, `data:`) can't be caught, and the browser says so.
+- Not a full Chrome: no tabs, bookmarks, extensions or ad blocking. Google blocks its own sign-in inside apps.
+
+### Changed (2026-12-11): download window buttons
+- **The running download window** (files and torrents): ⌃ and Cancel on the left; Speed and Stop / Resume / Retry together on the right (Play too, for a video that can play while downloading). Everything fits on one row at 360 px: a spacer's extra gap made the row 1 px too wide, so the right group now sits there with `margin-left: auto`.
+- **"When done" is removed** from the download windows (owner: not needed on a phone): its menu ("Open the file", "Close this window") and the window closing itself. "When all downloads finish" in Settings stays.
+- A waiting download says "Waiting for a free place" instead of "Waiting in the queue".
+- Add download, Download video and Add torrent: **Cancel on the left**, **Speed and the download button together on the right**, on one row. On phones the button says "Download" so all three fit at 360 px.
+
+### Removed (2026-12-11): queues and the scheduler
+- **The phone app stays simple** (owner): downloads, YouTube, file hosts, the Site grabber and torrents. Gone are:
+  - Main queue and all other queues
+  - the Scheduler (start and stop times, days, repeat, "when the queue finishes")
+  - "Download later" in Add download, Download video and Add torrent
+  - the queue chips and "New queue" on Downloads, and "Add to queue" / "Move to queue" in the toolbar and row menus
+  - the queue section of the ⋮ menu, and the Scheduler in More and in the sidebar
+  - the "Queue finished" notification
+  - the slower speed's "On a schedule" (days and times); its switch stays
+- **Engine:** the queue list, its commands (`put_queue`, `delete_queue`, `start_queue`, `stop_queue`, `set_task_queue`, `move_task`), the per-minute schedule check and the schedule settings are removed. Waiting downloads start in order up to "Downloads at the same time", and "Download limit reached" and "when all finish → close WinDM" stay. Downloads saved with a queue load as before, with the queue cleared.
+
+### Changed (2026-12-11): smaller dialogs
+- **Download and Torrent details on phones:** groups sit two to a row (Progress beside Connection, Transfer beside Peers), with labels over their values in the half columns. A long group (File) spans the width, and rows that only say "—" are left out. A finished download's sheet is about half as tall.
+- **File names in dialogs** show their first 5 words, "…" and the extension. A tap shows the whole name, and another tap shortens it again (`ui/TapName`). This applies to the details sheets, the download and torrent windows, Download complete, Add download and Download video.
+- **Paths read from `Download/…`** instead of `/storage/emulated/0/Download/…`. "Save to" shows the folder, since the name is at the top already. The download windows show the site in Address, and Copy still copies the whole link.
+
+### Added (2026-12-11): file host links
+- **GoFile** (`gofile.io/d/…`). GoFile's API answers free accounts "error-notPremium": reading a folder from an app is a premium feature, and its website's way around that is an obfuscated token made to stop automated access, which WinDM doesn't work around. With a premium account token (new **Settings › Advanced › GoFile account token**, kept encrypted with the Android Keystore and never shown again), WinDM reads the folder through GoFile's API. A folder with one file goes straight to Add download; a bigger folder lists its files in the Site grabber. GoFile's file links get the token as their `accountToken` cookie, saved with the download (encrypted) so it resumes. Without a token, WinDM says so plainly instead of saving GoFile's page as a file.
+- **Pixeldrain lists** (`pixeldrain.com/l/…`), through Pixeldrain's public API: one file goes to Add download, more are listed in the Site grabber. Single files (`/u/…`) and **Google Drive** links (including the big-file "can't scan for viruses" step) already worked; the desktop WinDM had them.
+- Pasted or shared Pixeldrain and GoFile links open Add download instead of the Site grabber.
+
+### Changed (device test of build 100495210)
+- **Speed button on phones:** it only opens for a tap that starts on it, not in its first 0.4 s after it comes back, and it has no hover highlight on touch screens. The link bar's and search's ✕ sits exactly where the speed button comes back, so the rest of that tap could open the panel, which dropped down and closed again.
+- **Equal margins on phones.** Android's WebView kept 10 px for scrollbars on the right of every scroll area, so the right margin was wider than the left. Phones keep no space for scrollbars now (touch scrolling needs none).
+- **The Downloads type switcher (All, Video, Music, …) fills the width.** The toolbar it sits in is pulled out to the page edges like the cards, but its own `maxWidth: 100%` stopped it 24 px short on the right. On phones the options share the width (`Switcher` `fill`).
+- **Downloads toolbar on phones:** the actions fill one row across the width, with the overflow menu as a vertical ⋮ at its end. The ⋯ button had wrapped to a row of its own.
+- **Saved messages (SVGs, Site grabber):** rounded corners. On phones the text wraps, the folder is shown from `WinDM/…`, and Open folder and a close button sit under it. The full path had run over a clipped "Open folder" button.
+- `tests/verify-responsive.mjs`: `SHOTS_DIR=<folder>` saves a picture at every check.
+
+### Fixed (full adb test of build 100495102, 2026-12-11: 29 of 37 steps passed)
+- **Magnet links and .torrent links hung on "Reading…" for good.** librqbit's HTTPS client (reqwest 0.13) checks certificates with rustls-platform-verifier, which panics on Android unless it is set up with a Kotlin component WinDM doesn't ship yet. The panic happened inside the request Add torrent waited on, so neither an error nor the 90 s "add without the file list" offer ever came. Now:
+  - WinDM downloads a `.torrent` link itself, with its own HTTP client (at most 20 MB, and it must be a torrent file).
+  - Magnets and the public tracker list use only UDP and `http://` trackers. DHT and those still find the peers; `wss://` is WebTorrent, which librqbit doesn't speak anyway.
+  - Adding a torrent runs in its own task, so a panic inside librqbit becomes an error ("The torrent engine stopped while reading this torrent…") instead of a window that never answers.
+- **Saved sites: Share** is in the file viewer and in the bar for picked files. It was only in the long-press menu.
+- **Site grabber:** nothing starts ticked. Ticking everything offered about 5 GB at one tap on mobile data.
+- **New queue** creates a queue ("Queue N") and opens the Scheduler on it. It only opened the Scheduler on Main queue.
+- **Text fields:** no automatic capitals or autocorrect in any field. The keyboard had turned `http://` into `Http://`, a user name into "Windmtest", and "trailer" into "Trailer" in search.
+- **Add torrent:** a .torrent file picked on the phone shows its name, not its `content://…` address.
+- **Torrent window:** "Save to" shows the torrent's folder (`Torrents/Sintel`). It said `Torrents/Sintel/Sintel`.
+- **Download folder:** the text says Download or Documents, which is what Android allows and what WinDM checks by writing a test file. Folder picker has a Documents shortcut.
+- **"Downloading" list renamed "Unfinished"**, since it holds paused and waiting downloads too.
+- **Desktop leftovers removed:**
+  - keyboard-shortcut hints in menus ("Enter", "Ctrl+C", "F2", "Delete") and in the link and search fields
+  - Settings › General › Help and About › Welcome tour (both said "comes later")
+  - "Windows" heading (now "Download windows")
+  - "point at", "clicks" and "browser" wording
+  - "Browser cookies" (now "Your data stays on this phone")
+  - the Scheduler's "the tray is fine"
+
+### Fixed (adb test of build 100495064, 2026-12-11: Short shared, downloaded at 1080p through VISIONOS, notification prompt shown)
+- Activity's "Download finished" size uses the screens' units (1024 bytes a KB): it said 44.4 MB for a file the screens called 42.4 MB.
+- Activity's stream line names a vertical video by its short side, as the quality list does ("137 1080p", was "137 1920p").
+
+### Fixed (device test of build 100495047: YouTube videos download)
+- The quality list's radio buttons were 40 px circles on phones. The 40 px touch minimum for tabs and segmented buttons (`[role="radio"]`) also caught the radio button's circle, whose row is already the touch area. The circle is back to 16 px.
+- Toasts (Download complete, Download failed, …) show their text on one line, cut with "…". A long file name took three lines.
+
+### Fixed (device test of build 100495018)
+- **YouTube 403s: WinDM now asks as YouTube on Apple Vision Pro (`VISIONOS`) first.** The visitor ID got the Quest app past the bot check, but YouTube refused its stream at once too. yt-dlp's current settings show why: the Android, iOS and Quest apps' stream links all need a PO token now, and without JavaScript yt-dlp uses only `visionos`, whose links need none. It can't read "made for kids" videos, so the other apps stay as fallbacks, now with yt-dlp's current versions (Android 21.26.364, iOS 21.26.4).
+- The automatic retry after a refused stream reused the lookup the Download video window had made, so it got the same refused links. A refusal now forgets that lookup, and the retry asks YouTube again.
+
+### Fixed (device test of build 100494990)
+- **YouTube's bot check on the Quest app.** The log showed the Quest app (`ANDROID_VR`) answered "Sign in to confirm you're not a bot", so WinDM fell back to the Android app. That app's links are refused at once for normal videos (Shorts still download). WinDM now sends YouTube's visitor ID with every lookup, like YouTube's own apps and yt-dlp: it reads it from the video's page, or takes the one YouTube gives in its first answer. After a bot check it asks the Quest app once more with that visitor ID.
+- After a refused stream, the retry now moves on to the next YouTube app. It used to ask the Android app again when the app before it had been passed over.
+
+### Fixed (device test of build 100494973)
+- **The download window showed no progress** while the download's row in the list moved. Progress goes to the task store and the app's state only changes when a download starts, stops or fails, but the in-app download window read the app's state. It now reads the task store (`useLiveTask`), like the list.
+- YouTube videos: Activity now says which YouTube app the streams came from, which streams were picked, and why other apps were passed over. A refused stream's error (Error log) names the app. The request also sends the app's User-Agent in its context, as yt-dlp does. This is to find the cause of the 403s that remain.
+
+### Fixed (device test of build 100494821)
+- **YouTube videos failing with "403 Forbidden"** partway through while Shorts worked. WinDM asked YouTube for the streams as its Android app, whose stream links now need a "PO token": without one, YouTube sends about the first part and then refuses. WinDM now asks as YouTube's Meta Quest app (`ANDROID_VR`) first, whose links don't need one, with the Android and iOS apps as fallbacks (age-restricted videos). When YouTube still refuses a stream, WinDM looks the video up again with the next app and continues from what's downloaded, once by itself, and Retry does the same.
+- **Errors in the download screens are short.** The details sheet, download window and torrent panel show the first line only, with web addresses cut to the site name and at most 160 characters. A YouTube 403 used to fill the screen with a 1,500-character link. The Error log keeps the full text. Video errors now use the same plain words as file downloads.
+
+### Removed (night of 2026-12-10): the repo is Android-only
+- **Everything that only served the Windows app is gone.** The installer (`windm-setup`), the browser add-on and its native helper (`extension-chrome`, `windm-nmhost`), the Windows release workflow, the Windows build config and the desktop docs and screenshots.
+- From the app: the tray icon, app updates, start with Windows, keep the PC awake, Edge page capture (page pictures and PDFs), the yt-dlp / FFmpeg / Deno tools, Spotify and playlist downloads, the GIFs page, font and keyboard-shortcut settings, the window caption buttons, and the separate pop-up windows. Their settings, commands and dependencies (`windows`, updater, single-instance, tray) went with them.
+- Prompts from the engine (a site asks to sign in, the download limit is reached) now open over the page as in-app windows (`open-window` event) instead of their own windows.
+- CI is one "Tests" workflow on Linux: the UI build, `cargo test` for `windm-core` and the app, and the layout test. The "Android build" workflow is unchanged.
+- The layout test's wide size is now an Android tablet (1280 × 800 landscape) instead of a Windows desktop. Tablets keep the wide layout with the sidebar.
+
+### Fixed (night of 2026-12-10)
+- Android picked a 360p YouTube stream when a higher one was there. Without FFmpeg, the stream picker preferred one file with sound and video over a better video joined with sound. It now prefers MP4, then H.264 (which `muxMp4` can join), then the highest resolution.
+- YouTube refusals are explained in plain words: protected (DRM) videos, bot checks, age-restricted, private or sign-in videos, and videos not available in your country.
+
 ### Changed (evening of 2026-12-10)
 - **Android 14+: downloads run as user-initiated data transfer jobs** (`DownloadJobService`, `RUN_USER_INITIATED_JOBS`) when WinDM is on screen as they start. Unlike the foreground service, whose dataSync type gets about 6 hours a day on Android 15+, these jobs have no daily limit. They show the same "Downloading…" notification. The foreground service is still used on older Android, and when a download starts while WinDM is in the background. Pause all now also stops the service that only took the tap.
 - **Phones in landscape** use the phone layout everywhere. Components that didn't pass a platform checked only the width and fell back to the desktop layout at 823 px wide (30 px settings rows, 16 px checkboxes). `isMobileViewport` now detects Android from the WebView itself.
 - The speed panel sits under dialogs and sheets (stacking order 45, was 1000). In landscape, its button covered a sheet's Close button.
 - In a saved site's view on phones, the header, filter bar and files scroll together. In landscape the bar was pushed off-screen.
 - In-app windows on phones (Add download, Download video, playlist, Spotify) no longer mark their content as a second dialog inside the sheet.
-- `tests/verify-responsive.mjs` uses the Android WebView's browser name for phone sizes, turns motion off, and waits for windows to stop moving before measuring. **All five sizes pass** (360, 384, 412, 823 landscape, 1280 desktop). It was 333 failures once the suite first ran to the end.
+- `tests/verify-responsive.mjs` uses the Android WebView's browser name for phone sizes, turns motion off, and waits for windows to stop moving before measuring. **All five sizes pass** (360, 384, 412, 823 landscape, 1280 wide). It was 333 failures once the suite first ran to the end.
 - Docs: README has a "WinDM on Android" section (what works, what doesn't, permissions) and an Android privacy note. CONTRIBUTING covers Android changes; SECURITY asks for the Android version.
 
 ### Changed (storage, later on 2026-12-10)

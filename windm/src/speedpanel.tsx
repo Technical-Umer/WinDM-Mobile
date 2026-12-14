@@ -63,7 +63,8 @@ const useStyles = makeStyles({
     color: c.text2,
     cursor: "pointer",
     flexShrink: 0,
-    ":hover": { backgroundColor: c.hover, color: c.text },
+    // Only where there is a real pointer: on a touch screen :hover sticks after a tap (device test 2026-12-11).
+    "@media (hover: hover)": { ":hover": { backgroundColor: c.hover, color: c.text } },
   },
   body: { padding: "0 12px 12px", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: "14px", flex: 1, minHeight: 0, overflowY: "auto" },
   legend: { display: "flex", gap: "12px", alignItems: "center", marginLeft: "auto", fontWeight: tokens.fontWeightRegular, fontSize: "12px", color: c.text2 },
@@ -151,6 +152,12 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
     if (!stats) api.speedStats().then(setStats).catch(() => {}); // ready by the time it opens
     timer.current = window.setTimeout(() => setOpen(true), 150); // not on a quick pass-over
   };
+  // Phones: the speed button sits exactly where the link bar's and search's ✕ is (336, 6 on a 384 px screen), and it
+  // comes back the moment ✕ closes them. The rest of that tap could land on it and open the panel, which dropped
+  // down and closed again (device test 2026-12-11). It toggles only for a tap that started on it, and not in its
+  // first 0.4 s.
+  const shownAt = useRef(performance.now());
+  const pressed = useRef(false);
   const leave = () => {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOpen(false), 200);
@@ -229,10 +236,13 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
                   cursor: isMobile ? "pointer" : undefined,
                 }
           }
+          onPointerDown={isMobile ? () => (pressed.current = performance.now() - shownAt.current > 400) : undefined}
           onClick={
             isMobile
               ? (e) => {
                   e.stopPropagation();
+                  if (!pressed.current) return;
+                  pressed.current = false;
                   setOpen((o) => !o);
                 }
               : undefined

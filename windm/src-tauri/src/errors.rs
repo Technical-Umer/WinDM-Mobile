@@ -238,33 +238,12 @@ pub fn note(app: &AppHandle, area: &str, place: &str, message: &str) {
     let _ = app.emit("activity-logged", e);
 }
 
-/// The start line: WinDM's and Windows' versions, then one line per tool that is installed (with its version).
+/// The start line: WinDM's and Android's versions and the phone.
 pub async fn note_start(app: AppHandle) {
-    // Android: the Android version and phone (no `cmd /c ver`, and no yt-dlp / FFmpeg / Deno to ask).
-    #[cfg(target_os = "android")]
-    {
-        note(&app, "WinDM", "", &format!("WinDM {VERSION} started on {}", android_version().await));
-        return;
-    }
-    #[cfg(not(target_os = "android"))]
-    let windows = windows_version().await.unwrap_or_else(|| "Windows".into());
-    #[cfg(not(target_os = "android"))]
-    note(&app, "WinDM", "", &format!("WinDM {VERSION} started on {windows}"));
-    #[cfg(not(target_os = "android"))]
-    for tool in [crate::tools::Tool::YtDlp, crate::tools::Tool::Ffmpeg, crate::tools::Tool::Deno] {
-        let Some(path) = crate::tools::exe(tool) else { continue };
-        let flag = if tool == crate::tools::Tool::Ffmpeg { "-version" } else { "--version" };
-        let out = tokio::time::timeout(std::time::Duration::from_secs(30), crate::tools::command(&path).arg(flag).output()).await;
-        let version = match out {
-            Ok(Ok(o)) => String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or_default().trim().to_string(),
-            _ => "didn't answer".into(),
-        };
-        note(&app, "Tools", tool.name(), &version);
-    }
+    note(&app, "WinDM", "", &format!("WinDM {VERSION} started on {}", android_version().await));
 }
 
 /// "Android 13 (Samsung SM-S918B)" from the system properties (`getprop`, in every Android's /system/bin).
-#[cfg(target_os = "android")]
 async fn android_version() -> String {
     async fn prop(name: &str) -> Option<String> {
         let o = tokio::time::timeout(std::time::Duration::from_secs(5), tokio::process::Command::new("getprop").arg(name).output()).await.ok()?.ok()?;
@@ -278,22 +257,6 @@ async fn android_version() -> String {
         _ => String::new(),
     };
     format!("Android {release}{device}")
-}
-
-/// "Windows 10.0.26300" from `cmd /c ver`.
-#[cfg_attr(target_os = "android", allow(dead_code))]
-async fn windows_version() -> Option<String> {
-    if !cfg!(windows) {
-        return None;
-    }
-    let mut cmd = tokio::process::Command::new("cmd");
-    cmd.args(["/c", "ver"]);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // no console window
-    let o = tokio::time::timeout(std::time::Duration::from_secs(10), cmd.output()).await.ok()?.ok()?;
-    let text = String::from_utf8_lossy(&o.stdout);
-    let v = text.split("Version").nth(1)?.trim().trim_end_matches(']').trim().to_string();
-    Some(format!("Windows {v}"))
 }
 
 #[tauri::command]

@@ -3,7 +3,6 @@
 // Settings → "When a file already exists". Asked in the start window when you press Start download or Download later,
 // or in a window of its own for a browser download that starts with no window (kind "exists").
 import { useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { api, Existing, Settings } from "./api";
 import { NameIcon } from "./fileicon";
@@ -15,7 +14,6 @@ import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { c } from "./theme";
 import { useIsMobile } from "./responsive";
 
-const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export type ExistsChoice = "rename" | "overwrite" | "skip";
 
@@ -41,7 +39,7 @@ const useStyles = makeStyles({
 export function ExistsView({ found, settings, onAnswer, many }: { found: Existing; settings: Settings; onAnswer: (choice: ExistsChoice | null) => void; many?: { count: number; total: number } }) {
   const s = useStyles();
   const quiet = useQuiet();
-  const mobile = useIsMobile() && !isSmallWin();
+  const mobile = useIsMobile();
   const [choice, setChoice] = useState<ExistsChoice>("rename");
   const [remember, setRemember] = useState(false);
   const several = !!many && many.total > 1;
@@ -164,19 +162,4 @@ export function useExistsMany(settings?: Settings) {
     </DialogRoot>
   );
   return { decide, view: question, dialog };
-}
-
-/** The window of its own, for a browser download that starts with no window (kind "exists"). */
-export function ExistsWindow({ id, found, settings, inApp: _inApp, onClose }: { id: string; found: Existing; settings: Settings; inApp?: boolean; onClose?: () => void }) {
-  return (
-    <ExistsView
-      found={found}
-      settings={settings}
-      onAnswer={async (choice) => {
-        await api.answerExists(id, choice ?? "skip").catch(() => {});
-        if (onClose) onClose();
-        else getCurrentWindow().destroy();
-      }}
-    />
-  );
 }

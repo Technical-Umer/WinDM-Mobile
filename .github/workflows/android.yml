@@ -1,6 +1,6 @@
 # Builds the Android app (arm64 APK, release, unsigned) on every push to main and every pull request, so the
-# Android-only code (`#[cfg(target_os = "android")]`, the Kotlin in gen/android) is compiled, not just the Windows
-# build. The APK is kept as a build artifact; sign it yourself (apksigner) to install it.
+# Android-only code (`#[cfg(target_os = "android")]`, the Kotlin in gen/android) is compiled and the APK
+# packaged. The APK is kept as a build artifact; sign it yourself (apksigner) to install it.
 name: Android build
 on:
   push:

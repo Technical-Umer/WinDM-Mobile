@@ -6,7 +6,7 @@ import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { Button } from "./ui/Button";
 import { setSound, soundOn } from "./sound";
 import type { Section } from "./sidebar";
-import type { Settings } from "./api";
+import { api, type Settings } from "./api";
 
 const useStyles = makeStyles({
   nav: {
@@ -201,11 +201,9 @@ export function BottomNav({
   moreOpen: controlledMoreOpen,
   onMoreOpenChange,
   errorCount,
-  runningQueues,
   theme,
   onSection,
   onErrors,
-  onScheduler,
   onSettings,
   onTheme,
 }: {
@@ -215,11 +213,9 @@ export function BottomNav({
   moreOpen?: boolean;
   onMoreOpenChange?: (open: boolean) => void;
   errorCount: number;
-  runningQueues: number;
   theme: Settings["theme"];
   onSection: (s: Section) => void;
   onErrors: () => void;
-  onScheduler: () => void;
   onSettings: () => void;
   onTheme: (t: Settings["theme"]) => void;
 }) {
@@ -335,6 +331,19 @@ export function BottomNav({
             <Button look="icon" label="Close" icon={<I.Close size={18} />} onClick={() => setMoreOpen(false)} style={{ minWidth: 40, minHeight: 40 }} />
           </div>
           <div className={s.sheetList}>
+            {/* WinDM's own browser: downloads its pages start come back to WinDM with their cookies (owner, 2026-12-11). */}
+            <button
+              type="button"
+              data-mobile-touch=""
+              className={s.sheetItem}
+              onClick={() => {
+                setMoreOpen(false);
+                api.openBrowser().catch(() => {});
+              }}
+            >
+              <I.Browser size={18} />
+              <span className={s.sheetItemLabel}>Browser</span>
+            </button>
             <button
               type="button"
               data-mobile-touch=""
@@ -347,19 +356,6 @@ export function BottomNav({
               <I.Failed size={18} />
               <span className={s.sheetItemLabel}>Error log</span>
               {errorCount > 0 && <span className={mergeClasses(s.pill, s.pillCritical)}>{errorCount}</span>}
-            </button>
-            <button
-              type="button"
-              data-mobile-touch=""
-              className={s.sheetItem}
-              onClick={() => {
-                setMoreOpen(false);
-                onScheduler();
-              }}
-            >
-              <I.Scheduler size={18} />
-              <span className={s.sheetItemLabel}>Scheduler</span>
-              {runningQueues > 0 && <span className={s.pill}>{runningQueues} running</span>}
             </button>
             <button
               type="button"

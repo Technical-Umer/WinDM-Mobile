@@ -370,7 +370,7 @@ async fn add_uri(engine: &Shared, params: &[Value]) -> RpcResult {
     }
     let url = crate::links::resolve(&url).await.map(|r| r.url).unwrap_or(url);
     let session = (session.cookie.is_some() || session.referrer.is_some() || session.user_agent.is_some()).then_some(session);
-    let t = engine.add_with_session(url, name, None, true, None, session);
+    let t = engine.add_with_session(url, name, None, true, session);
     Ok(json!(gid(&t)))
 }
 

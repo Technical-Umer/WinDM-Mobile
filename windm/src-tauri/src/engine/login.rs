@@ -21,7 +21,7 @@ impl Engine {
         static ASKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let window = format!("{}-{}", task.id, ASKS.fetch_add(1, Ordering::Relaxed));
         self.window_payloads.locked().insert(window.clone(), payload);
-        crate::open_small_window(&self.app, "login", &window, "Sign in · WinDM", 480.0, 300.0);
+        crate::show_window(&self.app, "login", &window);
     }
 
     /// Sign in pressed: keep the login for this download (memory only) and try again.

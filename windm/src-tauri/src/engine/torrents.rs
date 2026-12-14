@@ -108,17 +108,13 @@ impl Engine {
                         _ => {}
                     }
                 });
-                // A torrent that just finished downloading or failed frees a slot: the next waiting download (or the
-                // queue's next item) may start.
+                // A torrent that just finished downloading or failed frees a slot: the next waiting download may start.
                 let freed = finished_now.is_some() || failed_now.is_some();
                 if let Some(f) = failed_now {
                     self.report_error(&f, f.error.as_deref().unwrap_or("Torrent error"));
                     crate::notify::send(&self.app, &self.settings(), crate::notify::Event::Failed, &f.file_name);
                 }
                 if freed {
-                    if let Some(q) = &t.queue {
-                        self.check_queue_done(q);
-                    }
                     self.schedule();
                     self.check_all_done();
                 }
@@ -178,7 +174,7 @@ impl Engine {
 
     /// The status a started torrent gets: Waiting (Queued) when "Downloads at the same time" is full.
     pub(super) fn torrent_start_status(&self) -> Status {
-        if self.busy_outside_queues() >= self.settings().max_concurrent.max(1) { Status::Queued } else { Status::Downloading }
+        if self.busy_downloads() >= self.settings().max_concurrent.max(1) { Status::Queued } else { Status::Downloading }
     }
 
     pub(super) async fn torrent_start(self: &Arc<Self>, t: &Task) {
@@ -193,11 +189,7 @@ impl Engine {
                 task.error = Some(e);
             });
             self.save();
-            // A torrent that couldn't start: the next waiting download gets its slot; a queue goes on (or ends) like
-            // after any failed item.
-            if let Some(q) = &t.queue {
-                self.check_queue_done(q);
-            }
+            // A torrent that couldn't start: the next waiting download gets its slot.
             self.schedule();
         }
     }

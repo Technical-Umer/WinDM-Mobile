@@ -1,13 +1,13 @@
 // Downloader page in v2 (approved v2.2 look, Figma (design reference)):
-// toolbar (add · resume pause stop · delete queue more · file types · columns), the table (no checkboxes: click,
+// toolbar (add · resume pause stop · delete more · file types · columns), the table (no checkboxes: click,
 // Ctrl, Shift, drag select), the information panel in three groups, the frosted right-click menu and the v2 dialogs
 // (Rename, Remove all finished / failed; Delete and Add download live in pages.tsx). The link field is in the title bar (App.tsx).
-import { moveToQueue, startQueue } from "./queuemove";
+import { TapName } from "./ui/TapName";
 import { useEffect, useMemo, useState } from "react";
 import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, ON_ANDROID, hostOf, MAIN_QUEUE, Queue, Task, timeLeft, canPlay } from "./api";
+import { api, formatBytes, hostOf, phonePath, shortError, Task, timeLeft } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -36,10 +36,6 @@ function openFile(id: string, reveal: boolean) {
   api.open(id, reveal).catch((e) => notice(String(e)));
 }
 
-function playFile(id: string) {
-  api.play(id).catch((e) => notice(String(e)));
-}
-
 const types = [
   { value: "all", label: "All" },
   { value: "video", label: "Video" },
@@ -60,7 +56,9 @@ const useStyles = makeStyles({
   // A narrow Speed column ends the word in "…" instead of cutting it ("Connectir", owner 2026-11-29).
   busyText: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   sort: { display: "inline-flex", alignItems: "center", gap: "6px" },
-  toolbar: { margin: "-8px -12px 0" },
+  // Pulled out to the page edges like the cards: the toolbar's own maxWidth: 100% stopped it 24 px short on the right,
+  // and the type switcher with it (device test 2026-12-11).
+  toolbar: { margin: "-8px -12px 0", maxWidth: "none" },
   tableArea: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0, margin: "0 -4px" },
   empty: { padding: "48px 0", textAlign: "center", color: c.text2 },
   note: { color: c.text2, fontSize: tokens.fontSizeBase200 },
@@ -152,6 +150,7 @@ const useStyles = makeStyles({
   mBadges: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" },
   mMeta: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px", fontSize: "12px", lineHeight: "16px", color: c.text2 },
   mActions: { display: "flex", flexDirection: "column", gap: "4px", flexShrink: 0 },
+  mToolbarRow: { display: "flex", alignItems: "center", justifyContent: "space-between", flex: "1 1 100%", minWidth: 0, gap: 0 },
   mSwitcherWrap: { width: "100%", maxWidth: "100%", minWidth: 0, display: "flex" },
 });
 
@@ -205,7 +204,7 @@ const compare: Record<SortKey, (a: Task, b: Task) => number> = {
 };
 
 /** Information panel for the clicked download: Progress / Connection / File. */
-function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queue[]; openWindow: (id: string) => void; sheet?: boolean }) {
+function Details({ task, openWindow, sheet }: { task: Task; openWindow: (id: string) => void; sheet?: boolean }) {
   const t = useLiveTask(task); // progress from the task store (M6 part 2)
   const [segs, setSegs] = useState<{ n: number; done: number } | null>(null);
   useEffect(() => {
@@ -229,11 +228,11 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
     ["Speed", t.status === "downloading" ? `${formatBytes(t.speed)}/s` : "—"],
     ["Time left", timeLeft(t).replace(" left", "") || "—"],
   ];
-  if (t.status === "failed") progress.push(["Error", t.error ?? "unknown error"]);
+  if (t.status === "failed") progress.push(["Error", shortError(t.error)]);
   else if (t.stage) progress.push(["Now", t.stage]);
   const file: [string, React.ReactNode][] = [
-    ["Save to", t.path || "—"],
-    ["Queue", queues.find((q) => q.id === t.queue)?.name ?? "None"],
+    // The folder: the name is at the top already (the whole path took four lines, owner 2026-12-11).
+    ["Save to", phonePath(t.kind === "file" || t.kind === "torrent" ? t.path.replace(/[\\/][^\\/]*$/, "") : t.path) || "—"],
     ["Added", when(t.addedAt)],
   ];
   if (t.post) file.push(["After download", t.post]);
@@ -242,24 +241,24 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
       motionKey={t.id}
       sheet={sheet}
       icon={<FileIcon task={t} size={20} />}
-      title={t.fileName}
+      title={<TapName name={t.fileName} />}
       status={<StatusLabel tone={tone}>{label}</StatusLabel>}
       actions={
         <>
-          {canPlay(t) && (
-            <Button icon={<I.PlayNow size={14} />} onClick={() => playFile(t.id)}>
-              Play
+          {/* Two buttons on one row (owner, 2026-12-11): Open once it's finished, Download window until then. No
+              "Play while downloading": it confused more than it helped on a phone. */}
+          {t.status === "completed" ? (
+            <Button icon={<I.Open size={14} />} onClick={() => openFile(t.id, false)}>
+              Open
+            </Button>
+          ) : (
+            <Button icon={<I.Window size={14} />} onClick={() => openWindow(t.id)}>
+              Download window
             </Button>
           )}
           <Button icon={<I.Folder size={14} />} onClick={() => openFile(t.id, true)}>
             Show in folder
           </Button>
-          {/* Only while it isn't finished (owner, FEEDBACK #24). */}
-          {t.status !== "completed" && (
-            <Button icon={<I.Window size={14} />} onClick={() => openWindow(t.id)}>
-              Download window
-            </Button>
-          )}
         </>
       }
       groups={[
@@ -272,7 +271,7 @@ function Details({ task, queues, openWindow, sheet }: { task: Task; queues: Queu
             ["Source", describe(t) || "—"],
           ],
         },
-        { title: "File", rows: file },
+        { title: "File", rows: file, wide: true },
       ]}
     />
   );
@@ -282,28 +281,18 @@ export function DownloaderHome({
   tasks,
   filter,
   query,
-  queues,
   showPanel,
   onAdd,
   openWindow,
   onCount,
-  onQueueSettings,
-  onQueueDeleted,
   onFilter,
-  onNewQueue,
 }: {
   /** How many rows show (the count in the search box). */
   onCount?: (n: number) => void;
-  /** More → Queue settings…: the Scheduler, on this queue. */
-  onQueueSettings?: (id: string) => void;
-  /** More → Delete queue…: the view goes back to All downloads. */
-  onQueueDeleted?: () => void;
   onFilter?: (filter: string) => void;
-  onNewQueue?: () => void;
   tasks: Task[];
   filter: string;
   query: string;
-  queues: Queue[];
   showPanel: boolean;
   onAdd: () => void;
   openWindow: (id: string) => void;
@@ -342,8 +331,7 @@ export function DownloaderHome({
     const q = query.trim().toLowerCase();
     const list = tasks.filter((t) => test(t) && (type === "all" || t.category === type) && (!q || t.fileName.toLowerCase().includes(q) || t.url.toLowerCase().includes(q)));
     if (sort) return list.sort((a, b) => (sort.desc ? -1 : 1) * compare[sort.key](a, b));
-    // A queue shows its downloads in queue order; everything else newest first.
-    return filter.startsWith("queues/") ? list : list.sort((a, b) => b.addedAt - a.addedAt);
+    return list.sort((a, b) => b.addedAt - a.addedAt); // newest first
   }, [live, filter, query, type, sort]);
   const picked = shown.filter((t) => selected.has(t.id));
   useEffect(() => onCount?.(shown.length), [shown.length]);
@@ -355,17 +343,11 @@ export function DownloaderHome({
   });
   const resumable = picked.filter((t) => t.status === "paused" || t.status === "failed");
   const stoppable = picked.filter((t) => t.status === "downloading" || t.status === "queued");
-  // Start/Stop queue act on the queue picked in the sidebar.
-  const activeQueue = filter.startsWith("queues/") ? queues.find((q) => q.id === filter.split("/")[1]) : undefined;
-  // More → Empty queue… / Delete queue… ask first (owner, 2026-11-28).
-  const [queueAsk, setQueueAsk] = useState<"empty" | "delete" | null>(null);
-  const inQueue = activeQueue ? tasks.filter((t) => t.queue === activeQueue.id) : [];
-  // In a queue's view the "all" actions (More, Stop all) act on that queue only (owner, 2026-11-28).
-  const scope = activeQueue ? tasks.filter((t) => t.queue === activeQueue.id) : tasks;
+  const scope = tasks;
   const completed = scope.filter((t) => t.kind !== "torrent" && t.status === "completed");
   const failed = scope.filter((t) => t.kind !== "torrent" && t.status === "failed");
-  const stopAll = () => (activeQueue ? scope.filter((t) => t.status === "downloading" || t.status === "queued").forEach((t) => api.pause(t.id)) : api.pauseAll());
-  const resumeAll = () => (activeQueue ? scope.filter((t) => t.status === "paused" || t.status === "failed").forEach((t) => api.resume(t.id)) : api.resumeAll());
+  const stopAll = () => api.pauseAll();
+  const resumeAll = () => api.resumeAll();
   const clearList = clearing === "failed" ? failed : completed;
   const activeTask = shown.find((t) => t.id === active) ?? (picked.length === 1 ? picked[0] : undefined);
   useEffect(() => {
@@ -392,7 +374,7 @@ export function DownloaderHome({
             <Highlight text={t.fileName} q={query} />
           </span>
           {missing.has(t.id) && (
-            <Tooltip content={`Not on your ${ON_ANDROID ? "device" : "PC"} any more (moved or deleted)`} relationship="label" withArrow>
+            <Tooltip content="Not on your device any more (moved or deleted)" relationship="label" withArrow>
               <span className={s.gone}>
                 <I.Failed size={14} />
               </span>
@@ -469,71 +451,22 @@ export function DownloaderHome({
           }
         }}
       >
+        {/* Phones: the actions in one row across the width, the overflow menu (⋮) at its end. It wrapped to a row of
+            its own (device test 2026-12-11). Wider screens: as before (display: contents). */}
+        <div className={isMobile ? s.mToolbarRow : undefined} style={isMobile ? undefined : { display: "contents" }}>
         <Button look="icon" label="Add download" icon={<I.Add />} onClick={onAdd} />
         <ToolbarSep />
         <Button look="icon" label="Resume" icon={<I.Play />} onClick={() => resumable.forEach((t) => api.resume(t.id))} disabled={resumable.length === 0} />
         <Button look="icon" label="Stop" icon={<I.Pause />} onClick={() => stoppable.forEach((t) => api.pause(t.id))} disabled={stoppable.length === 0} />
-        <Button look="icon" label={activeQueue ? `Stop all in ${activeQueue.name}` : "Stop all"} icon={<I.Stop />} onClick={stopAll} />
+        <Button look="icon" label="Stop all" icon={<I.Stop />} onClick={stopAll} />
         <ToolbarSep />
         <Button look="icon" label="Delete" icon={<I.Delete />} onClick={() => setRemoving(picked)} disabled={picked.length === 0} />
         <Menu>
           <MenuTrigger disableButtonEnhancement>
-            <Button look="icon" label={picked.some((t) => t.queue) ? "Move to queue" : "Add to queue"} icon={<I.Queue />} disabled={picked.length === 0} />
+            <Button look="icon" label="More" icon={isMobile ? <I.MoreVertical size={20} /> : <I.More size={18} />} />
           </MenuTrigger>
           <MenuSurface>
             <MenuList>
-              {queues.map((q) => {
-                const here = picked.length > 0 && picked.every((t) => t.queue === q.id);
-                return (
-                  <MenuItem key={q.id} icon={here ? <I.Done /> : <span style={{ width: 16 }} />} disabled={here} onClick={() => moveToQueue(picked, q.id, queues)}>
-                    {q.name}
-                  </MenuItem>
-                );
-              })}
-              {picked.some((t) => t.queue) && <MenuDivider />}
-              {picked.some((t) => t.queue) && (
-                <MenuItem icon={<I.Close />} onClick={() => moveToQueue(picked, null, queues)}>
-                  Take out of the queue
-                </MenuItem>
-              )}
-            </MenuList>
-          </MenuSurface>
-        </Menu>
-        {activeQueue && (
-          <>
-            <ToolbarSep />
-            <Button look="icon" label={`Start queue: ${activeQueue.name}`} icon={<I.QueueStart />} onClick={() => startQueue(activeQueue.id)} disabled={activeQueue.running} />
-            <Button look="icon" label={`Stop queue: ${activeQueue.name}`} icon={<I.QueueStop />} onClick={() => api.stopQueue(activeQueue.id)} disabled={!activeQueue.running} />
-          </>
-        )}
-        <Menu>
-          <MenuTrigger disableButtonEnhancement>
-            <Button look="icon" label="More" icon={<I.More size={18} />} />
-          </MenuTrigger>
-          <MenuSurface>
-            <MenuList>
-              {/* A queue's own view: the queue's commands first (owner, 2026-11-28). */}
-              {activeQueue && (
-                <>
-                  <MenuGroupHeader>{activeQueue.name}</MenuGroupHeader>
-                  <MenuItem icon={<I.QueueStart />} disabled={activeQueue.running} onClick={() => startQueue(activeQueue.id)}>
-                    Start queue
-                  </MenuItem>
-                  <MenuItem icon={<I.QueueStop />} disabled={!activeQueue.running} onClick={() => api.stopQueue(activeQueue.id)}>
-                    Stop queue
-                  </MenuItem>
-                  <MenuItem icon={<I.Scheduler />} onClick={() => onQueueSettings?.(activeQueue.id)}>
-                    Queue settings
-                  </MenuItem>
-                  <MenuItem icon={<I.Close />} disabled={inQueue.length === 0} onClick={() => setQueueAsk("empty")}>
-                    Empty queue
-                  </MenuItem>
-                  <MenuItem icon={<I.Delete />} disabled={activeQueue.id === MAIN_QUEUE} onClick={() => setQueueAsk("delete")}>
-                    Delete queue
-                  </MenuItem>
-                  <MenuDivider />
-                </>
-              )}
               {/* Owner, FEEDBACK #162 / docs/WORDING.md: short names, plus Resume all and Pause all. */}
               <MenuItem icon={<I.Play />} onClick={resumeAll}>
                 Resume all
@@ -554,9 +487,10 @@ export function DownloaderHome({
             </MenuList>
           </MenuSurface>
         </Menu>
+        </div>
         {!isMobile && <Grow />}
         <div className={isMobile ? s.mSwitcherWrap : undefined}>
-          <Switcher label="File types" items={types} value={type} onChange={setType} />
+          <Switcher label="File types" items={types} value={type} onChange={setType} fill={isMobile} />
         </div>
         {!isMobile && (
           <>
@@ -570,10 +504,9 @@ export function DownloaderHome({
         <div className={s.filterStrip} role="tablist" aria-label="Download filters">
           {[
             { id: "all", label: "All" },
-            { id: "downloading", label: "Downloading" },
+            { id: "downloading", label: "Unfinished" },
             { id: "finished", label: "Finished" },
             { id: "failed", label: "Failed" },
-            ...queues.map((q) => ({ id: `queues/${q.id}`, label: q.running ? `${q.name} (running)` : q.name })),
           ].map((item) => {
             const on = filter === item.id;
             const cnt = tasks.filter(downloaderFilter(item.id)).length;
@@ -591,12 +524,6 @@ export function DownloaderHome({
               </button>
             );
           })}
-          {onNewQueue && (
-            <button type="button" className={s.filterChip} onClick={onNewQueue}>
-              <I.Add size={14} />
-              <span>New queue</span>
-            </button>
-          )}
         </div>
       )}
 
@@ -609,7 +536,6 @@ export function DownloaderHome({
               <MobileDownloadCard
                 key={t.id}
                 task={t}
-                queues={queues}
                 query={query}
                 isMissing={missing.has(t.id)}
                 isSelected={selected.has(t.id)}
@@ -621,6 +547,9 @@ export function DownloaderHome({
                   setActive(next.size ? t.id : null);
                 }}
                 onOpenDetails={() => {
+                  // Unfinished (running, waiting, paused, failed): its Download window, with Stop / Resume / Retry.
+                  // Finished: Download details (owner, 2026-12-11).
+                  if (t.status !== "completed") return openWindow(t.id);
                   setSelected(new Set([t.id]));
                   setActive(t.id);
                   setDetailOpen(true);
@@ -690,14 +619,14 @@ export function DownloaderHome({
         (picked.length > 1 ? (
           <SelectionPanel tasks={picked} />
         ) : activeTask ? (
-          <Details task={activeTask} queues={queues} openWindow={openWindow} />
+          <Details task={activeTask} openWindow={openWindow} />
         ) : (
           <InfoPanel empty="Click a download to see its details." />
         ))}
 
       {isMobile && detailOpen && (picked.length > 1 || activeTask) && (
         <Dialog open onClose={() => setDetailOpen(false)} title={picked.length > 1 ? `${picked.length} items selected` : "Download details"} width={560}>
-          {picked.length > 1 ? <SelectionPanel tasks={picked} sheet /> : activeTask && <Details task={activeTask} queues={queues} openWindow={openWindow} sheet />}
+          {picked.length > 1 ? <SelectionPanel tasks={picked} sheet /> : activeTask && <Details task={activeTask} openWindow={openWindow} sheet />}
         </Dialog>
       )}
 
@@ -708,7 +637,6 @@ export function DownloaderHome({
           y={menu.y}
           // Acts on all selected rows when the right-clicked row is one of them.
           tasks={selected.has(menu.task.id) && picked.length > 1 ? picked : [menu.task]}
-          queues={queues}
           openWindow={openWindow}
           onDetails={
             isMobile
@@ -722,40 +650,6 @@ export function DownloaderHome({
           onRename={setRenaming}
           onClose={() => setMenu(null)}
         />
-      )}
-      {activeQueue && (
-        <Dialog
-          open={queueAsk !== null}
-          onClose={() => setQueueAsk(null)}
-          // Empty: the wording of "Empty and stop …?" (owner's decision 6) when it runs; Delete: the Scheduler's question.
-          title={queueAsk === "delete" ? `Delete ${activeQueue.name}?` : activeQueue.running ? `Empty and stop ${activeQueue.name}?` : `Empty ${activeQueue.name}?`}
-          width={440}
-          footer={
-            <>
-              <Button onClick={() => setQueueAsk(null)}>Cancel</Button>
-              <Button
-                look="primary"
-                onClick={async () => {
-                  const ask = queueAsk;
-                  setQueueAsk(null);
-                  if (ask === "delete") {
-                    await api.deleteQueue(activeQueue.id).catch(() => {});
-                    onQueueDeleted?.();
-                  } else {
-                    if (activeQueue.running) await api.stopQueue(activeQueue.id).catch(() => {});
-                    await api.setTaskQueue(inQueue.map((t) => t.id), null).catch(() => {});
-                  }
-                }}
-              >
-                {queueAsk === "delete" ? "Delete queue" : activeQueue.running ? "Take out and stop" : "Take out"}
-              </Button>
-            </>
-          }
-        >
-          {inQueue.length === 0
-            ? "It has no downloads in it."
-            : `${inQueue.length === 1 ? "Its download stays in your list and just leaves" : `Its ${inQueue.length} downloads stay in your list and just leave`} the queue. Downloads that are running keep going.`}
-        </Dialog>
       )}
       <Dialog open={message !== null} onClose={() => setMessage(null)} title="File not found" width={420} footer={<Button look="primary" onClick={() => setMessage(null)}>OK</Button>}>
         {message}
@@ -792,7 +686,6 @@ export function DownloaderHome({
 
 function MobileDownloadCard({
   task: given,
-  queues,
   query,
   isMissing,
   isSelected,
@@ -801,7 +694,6 @@ function MobileDownloadCard({
   onMore,
 }: {
   task: Task;
-  queues: Queue[];
   query: string;
   isMissing: boolean;
   isSelected: boolean;
@@ -825,7 +717,6 @@ function MobileDownloadCard({
           ? "Waiting"
           : null;
   const eta = timeLeft(t).replace(" left", "");
-  const queueName = t.queue ? queues.find((q) => q.id === t.queue)?.name : null;
   const sizeNode = sizeCell(t);
 
   return (
@@ -858,7 +749,6 @@ function MobileDownloadCard({
             <div className={s.mBadges}>
               <StatusLabel tone={tone}>{statusText}</StatusLabel>
               {isMissing && <StatusLabel tone="critical">Missing</StatusLabel>}
-              {queueName && <StatusLabel tone="neutral">{queueName}</StatusLabel>}
             </div>
           </div>
         </div>
@@ -875,8 +765,6 @@ function MobileDownloadCard({
           <Button look="icon" data-mobile-touch="" label="Resume" icon={<I.Play />} onClick={() => api.resume(t.id)} />
         ) : stoppable ? (
           <Button look="icon" data-mobile-touch="" label="Stop" icon={<I.Pause />} onClick={() => api.pause(t.id)} />
-        ) : canPlay(t) ? (
-          <Button look="icon" data-mobile-touch="" label="Play" icon={<I.PlayNow />} onClick={() => playFile(t.id)} />
         ) : (
           <Button look="icon" data-mobile-touch="" label="Show in folder" icon={<I.Folder />} onClick={() => openFile(t.id, true)} />
         )}
@@ -892,7 +780,6 @@ function RowMenu({
   tasks,
   x,
   y,
-  queues,
   openWindow,
   onDetails,
   onDelete,
@@ -903,7 +790,6 @@ function RowMenu({
   tasks: Task[];
   x: number;
   y: number;
-  queues: Queue[];
   openWindow: (id: string) => void;
   onDetails?: () => void;
   onDelete: (t: Task[]) => void;
@@ -928,13 +814,8 @@ function RowMenu({
         </MenuItem>
       )}
       {!many && done && (
-        <MenuItem icon={<I.Open />} secondaryContent="Enter" onClick={run(() => openFile(task.id, false))}>
+        <MenuItem icon={<I.Open />} onClick={run(() => openFile(task.id, false))}>
           Open
-        </MenuItem>
-      )}
-      {!many && canPlay(task) && (
-        <MenuItem icon={<I.PlayNow />} onClick={run(() => playFile(task.id))}>
-          Play
         </MenuItem>
       )}
       {!many && (
@@ -943,7 +824,7 @@ function RowMenu({
         </MenuItem>
       )}
       {!many && !done && (
-        <MenuItem icon={<I.Window />} secondaryContent="Enter" onClick={run(() => openWindow(task.id))}>
+        <MenuItem icon={<I.Window />} onClick={run(() => openWindow(task.id))}>
           Download window
         </MenuItem>
       )}
@@ -964,39 +845,14 @@ function RowMenu({
         </MenuItem>
       )}
       <MenuDivider />
-      <MenuItem icon={<I.Copy />} secondaryContent="Ctrl+C" onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
+      <MenuItem icon={<I.Copy />} onClick={run(() => writeText(tasks.map((t) => t.url).join("\n")))}>
         {many ? "Copy links" : "Copy link"}
       </MenuItem>
       {!many && done && (
-        <MenuItem icon={<I.Rename />} secondaryContent="F2" onClick={run(() => onRename(task))}>
+        <MenuItem icon={<I.Rename />} onClick={run(() => onRename(task))}>
           Rename
         </MenuItem>
       )}
-      {/* Already in a queue: "Move to queue", the current queue ticked, then "Take out of the queue" after a line
-          (owner, 2026-11-28 late). Not in one: "Add to queue". */}
-      <Menu>
-        <MenuTrigger disableButtonEnhancement>
-          <MenuItem icon={<I.Queue />}>{tasks.some((t) => t.queue) ? "Move to queue" : "Add to queue"}</MenuItem>
-        </MenuTrigger>
-        <MenuSurface>
-          <MenuList>
-            {queues.map((q) => {
-              const here = tasks.every((t) => t.queue === q.id);
-              return (
-                <MenuItem key={q.id} icon={here ? <I.Done /> : <span style={{ width: 16 }} />} disabled={here} onClick={run(() => moveToQueue(tasks, q.id, queues))}>
-                  {q.name}
-                </MenuItem>
-              );
-            })}
-            {tasks.some((t) => t.queue) && <MenuDivider />}
-            {tasks.some((t) => t.queue) && (
-              <MenuItem icon={<I.Close />} onClick={run(() => moveToQueue(tasks, null, queues))}>
-                Take out of the queue
-              </MenuItem>
-            )}
-          </MenuList>
-        </MenuSurface>
-      </Menu>
       {!many && done && (
         <MenuItem
           icon={<I.Refresh />}
@@ -1010,7 +866,7 @@ function RowMenu({
         </MenuItem>
       )}
       <MenuDivider />
-      <MenuItem icon={<I.Delete />} secondaryContent="Delete" onClick={run(() => onDelete(tasks))}>
+      <MenuItem icon={<I.Delete />} onClick={run(() => onDelete(tasks))}>
         Delete
       </MenuItem>
     </ExplorerMenu>

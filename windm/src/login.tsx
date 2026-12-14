@@ -2,7 +2,6 @@
 // password. In the Download file window's look (same head, FormRow fields and footer; no new design). The login is
 // kept in memory for that download until WinDM closes, never saved (engine/login.rs).
 import { useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { api } from "./api";
 import { NameIcon } from "./fileicon";
@@ -13,7 +12,6 @@ import { FormRow, Note, useQuiet, WindowBody, WindowFooter } from "./ui/Window";
 import { c } from "./theme";
 import { useIsMobile } from "./responsive";
 
-const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 export interface PendingLogin {
   taskId: string;
@@ -39,13 +37,13 @@ const useStyles = makeStyles({
 export function LoginWindow({ pending, inApp: _inApp, onClose }: { pending: PendingLogin; inApp?: boolean; onClose?: () => void }) {
   const s = useStyles();
   const quiet = useQuiet();
-  const mobile = useIsMobile() && !isSmallWin();
+  const mobile = useIsMobile();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const where = pending.kind === "site" ? pending.host : `${pending.kind} server ${pending.host}`;
-  const close = () => (onClose ? onClose() : getCurrentWindow().destroy());
+  const close = () => onClose?.();
   const submit = async () => {
     if (!user.trim() || busy) return;
     setBusy(true);

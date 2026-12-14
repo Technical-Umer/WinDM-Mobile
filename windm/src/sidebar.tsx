@@ -1,7 +1,7 @@
 // The v2 sidebar (Figma "Sidebar", WinDM components: (design reference)):
 // no card; from the top: logo + "WinDM" + sidebar button (no back / forward, owner V2_UI_CHANGES §6); search; the three
 // sections with colored tiles; the section's lists (30 px rows, accent bar on the picked list); Error log (count),
-// Scheduler and Settings at the bottom. Fluent Nav / NavItem (restyled in controls.ts), SearchBox; Hugeicons.
+// Error log and Settings at the bottom. Fluent Nav / NavItem (restyled in controls.ts), SearchBox; Hugeicons.
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { Button, Image, makeStyles, mergeClasses, Nav, NavItem, Text, tokens, Tooltip } from "@fluentui/react-components";
@@ -281,7 +281,6 @@ export function Sidebar({
   children,
   bottom,
   onSettings,
-  onScheduler,
   onErrors,
   errorCount,
   errorsOpen,
@@ -299,7 +298,6 @@ export function Sidebar({
   children: React.ReactNode;
   bottom?: React.ReactNode;
   onSettings: () => void;
-  onScheduler: () => void;
   onErrors: () => void;
   errorCount: number;
   errorsOpen: boolean;
@@ -319,10 +317,9 @@ export function Sidebar({
       <SideNav
         label="More"
         value={errorsOpen ? "errors" : ""}
-        onSelect={(v) => (v === "errors" ? onErrors() : v === "scheduler" ? onScheduler() : onSettings())}
+        onSelect={(v) => (v === "errors" ? onErrors() : onSettings())}
       >
         <SideItem value="errors" icon={<I.Failed />} label="Error log" count={errorCount || undefined} />
-        <SideItem value="scheduler" icon={<I.Scheduler />} label="Scheduler" />
         <SideItem value="settings" icon={<I.Settings />} label="Settings" />
       </SideNav>
     </nav>

@@ -16,18 +16,11 @@ tracing = "0.1"
 tokio-util = "0.7"
 futures-core = "0.3"
 dirs = "5"
-# control-port handshake (launch review M2); both already in Cargo.lock
-sha2 = "0.10"
-getrandom = "0.3"
 # AES-128 pieces of HLS streams (Round M1, RFC 8216 §4.3.2.4); both already in Cargo.lock
 aes = "0.9"
 cbc = "0.2"
 # DASH playlists (.mpd, XML; Round M2); already in Cargo.lock
 quick-xml = "0.42"
-
-[target.'cfg(windows)'.dependencies]
-# sparse files (FEEDBACK #14); already in Cargo.lock through tokio/mio
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Storage_FileSystem"] }
 
 
 [dev-dependencies]

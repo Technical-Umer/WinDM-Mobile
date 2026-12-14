@@ -173,13 +173,80 @@ fn read_content_uri(uri: &str) -> Result<Vec<u8>, String> {
     bytes.ok_or_else(|| format!("Couldn't read {uri}"))
 }
 
+/// A tracker librqbit can use without HTTPS. librqbit's HTTPS client (reqwest 0.13) checks certificates with
+/// rustls-platform-verifier, which panics on Android unless set up with a Kotlin component WinDM doesn't ship yet
+/// ("Expect rustls-platform-verifier to be initialized", adb test 2026-12-11): a magnet with an https:// tracker sat
+/// on "Reading…" for good. UDP and http:// trackers and DHT find the peers; wss:// is WebTorrent, which librqbit
+/// doesn't speak anyway.
+fn tracker_ok(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    u.starts_with("udp://") || u.starts_with("http://")
+}
+
+/// A magnet link without its https:// and wss:// trackers (`tracker_ok`); everything else as it was.
+fn magnet_without_https(magnet: &str) -> String {
+    let Some((head, query)) = magnet.split_once('?') else { return magnet.to_string() };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|part| match part.split_once('=') {
+            Some((k, v)) if k.eq_ignore_ascii_case("tr") => {
+                let v = urlencoding_decode(v);
+                tracker_ok(&v)
+            }
+            _ => true,
+        })
+        .collect();
+    format!("{head}?{}", kept.join("&"))
+}
+
+/// `%3A` → `:` (enough to read a tracker's scheme).
+fn urlencoding_decode(v: &str) -> String {
+    url::form_urlencoded::parse(format!("x={v}").as_bytes()).next().map(|(_, v)| v.into_owned()).unwrap_or_else(|| v.to_string())
+}
+
+/// A .torrent link, downloaded with WinDM's own HTTP client (librqbit's can't do HTTPS on Android, see
+/// `tracker_ok`). At most 20 MB, and it must look like a torrent file (a bencoded dictionary).
+async fn fetch_torrent(url: &str) -> Result<Vec<u8>, String> {
+    const MAX: usize = 20 * 1024 * 1024;
+    let resp = crate::engine::client()
+        .get(url)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't get the torrent file: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Couldn't get the torrent file: the site answered {}", resp.status().as_u16()));
+    }
+    if resp.content_length().is_some_and(|n| n as usize > MAX) {
+        return Err("That link isn't a torrent file (it is too big)".into());
+    }
+    let bytes = resp.bytes().await.map_err(|e| format!("Couldn't get the torrent file: {e}"))?;
+    if bytes.len() > MAX || bytes.first() != Some(&b'd') {
+        return Err("That link isn't a torrent file".into());
+    }
+    Ok(bytes.to_vec())
+}
+
 /// A magnet link, an http(s) link to a .torrent, or a local .torrent file path.
-fn source(src: &str) -> Result<AddTorrent<'static>, String> {
+async fn source(src: &str) -> Result<AddTorrent<'static>, String> {
     let s = src.trim();
-    if s.starts_with("magnet:") || s.starts_with("http://") || s.starts_with("https://") {
-        Ok(AddTorrent::from_url(s.to_string()))
+    if s.starts_with("magnet:") {
+        Ok(AddTorrent::from_url(magnet_without_https(s)))
+    } else if s.starts_with("http://") || s.starts_with("https://") {
+        Ok(AddTorrent::from_bytes(fetch_torrent(s).await?))
     } else {
         Ok(AddTorrent::from_bytes(read_file(s)?))
+    }
+}
+
+/// Runs librqbit's add in its own task, so a panic inside librqbit becomes an error here instead of a request that
+/// never answers (Add torrent stayed on "Reading…", and the 90 s timeout never fired: adb test 2026-12-11).
+async fn add_in_task(api: &Api, source: AddTorrent<'static>, opts: AddTorrentOptions) -> Result<librqbit::api::ApiAddTorrentResponse, String> {
+    let api = api.clone();
+    match tokio::spawn(async move { api.api_add_torrent(source, Some(opts)).await.map_err(|e| format!("{e:#}")) }).await {
+        Ok(r) => r,
+        Err(e) if e.is_panic() => Err("The torrent engine stopped while reading this torrent. Try again, or use the .torrent file instead.".into()),
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -213,7 +280,7 @@ impl Torrents {
                     if list.is_empty() {
                         list = refresh_trackers(true).await;
                     }
-                    list.iter().filter_map(|t| url::Url::parse(t).ok()).collect()
+                    list.iter().filter(|t| tracker_ok(t)).filter_map(|t| url::Url::parse(t).ok()).collect()
                 } else {
                     HashSet::new()
                 };
@@ -318,8 +385,8 @@ impl Torrents {
         let opts = AddTorrentOptions { list_only: true, ..Default::default() };
         // A magnet's file list comes from peers. When none answers (mobile networks, magnets whose peers are only
         // WebTorrent browsers) librqbit waits forever and Add torrent sat on "Reading…" (device test 2026-12-10).
-        let r = match tokio::time::timeout(INSPECT_TIMEOUT, api.api_add_torrent(source(src)?, Some(opts))).await {
-            Ok(r) => r.map_err(|e| format!("{e:#}"))?,
+        let r = match tokio::time::timeout(INSPECT_TIMEOUT, add_in_task(api, source(src).await?, opts)).await {
+            Ok(r) => r?,
             Err(_) => return Err(format!("{NO_FILE_LIST} No peer sent the file list within {} seconds. You can add it anyway: it starts once peers are found.", INSPECT_TIMEOUT.as_secs())),
         };
         let files: Vec<TorrentFile> = r
@@ -350,7 +417,7 @@ impl Torrents {
             overwrite,
             ..Default::default()
         };
-        let r = api.api_add_torrent(source(src)?, Some(opts)).await.map_err(|e| format!("{e:#}"))?;
+        let r = add_in_task(api, source(src).await?, opts).await?;
         Ok(r.details.info_hash)
     }
 
@@ -628,5 +695,28 @@ mod tests {
         let text = "udp://tracker.example.org:1337/announce\n\nhttps://t.example.com:443/announce\nnot a url\nudp://tracker.example.org:1337/announce\nwss://w.example.net/announce";
         let list = super::parse_trackers(text);
         assert_eq!(list, vec!["udp://tracker.example.org:1337/announce", "https://t.example.com:443/announce", "wss://w.example.net/announce"]);
+    }
+}
+
+#[cfg(test)]
+mod https_free_tests {
+    use super::*;
+
+    #[test]
+    fn magnets_lose_only_their_https_and_wss_trackers() {
+        let m = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel&tr=udp%3A%2F%2Fexplodie.org%3A6969&tr=https%3A%2F%2Ft.example%2Fannounce&tr=wss%3A%2F%2Ftracker.webtorrent.dev&tr=http%3A%2F%2Fopen.example%3A80%2Fannounce&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F";
+        assert_eq!(
+            magnet_without_https(m),
+            "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel&tr=udp%3A%2F%2Fexplodie.org%3A6969&tr=http%3A%2F%2Fopen.example%3A80%2Fannounce&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+        );
+        assert_eq!(magnet_without_https("magnet:?xt=urn:btih:abc"), "magnet:?xt=urn:btih:abc");
+    }
+
+    #[test]
+    fn only_udp_and_http_trackers_are_used() {
+        assert!(tracker_ok("udp://tracker.opentrackr.org:1337/announce"));
+        assert!(tracker_ok("http://tracker.example:80/announce"));
+        assert!(!tracker_ok("https://tracker.example/announce"));
+        assert!(!tracker_ok("wss://tracker.webtorrent.dev"));
     }
 }

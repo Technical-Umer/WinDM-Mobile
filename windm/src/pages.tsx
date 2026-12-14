@@ -1,22 +1,14 @@
 import { useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Body1 } from "@fluentui/react-components";
 import { Checkbox } from "./ui/Toggles";
 import { api, formatBytes, hostOf, Kind, statusLabel, Task, timeLeft } from "./api";
-import { isFolderPickerAndroid, requestAndroidFolder } from "./FolderPicker";
+import { requestAndroidFolder } from "./FolderPicker";
 import { Dialog as V2Dialog } from "./ui/Dialog";
 import { Button as V2Button } from "./ui/Button";
 
+/** Choose folder: WinDM's own folder browser (Android's system picker gives content:// links, not folders). */
 export async function pickFolder(current: string) {
-  if (isFolderPickerAndroid()) {
-    return requestAndroidFolder(current);
-  }
-  try {
-    const dir = await openDialog({ directory: true, defaultPath: current || undefined });
-    return typeof dir === "string" ? dir : null;
-  } catch {
-    return null;
-  }
+  return requestAndroidFolder(current);
 }
 
 function pct(t: Task) {

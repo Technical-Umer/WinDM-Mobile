@@ -44,17 +44,14 @@ russh-sftp = "4.0.0"
 webpki-roots = "1"
 percent-encoding = "2"
 
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri = { version = "2.12.7", features = ["tray-icon"] }
-tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-updater = "2"
-
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
 ndk-context = "0.1"
-
-[target."cfg(windows)".dependencies]
-windows = { version = "0.62", features = ["UI_ViewManagement", "Win32_Foundation", "Win32_Graphics_DirectWrite", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Power", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# librqbit's HTTPS client (reqwest 0.13) checks certificates with rustls-platform-verifier, which must be handed the
+# JVM and app context at startup on Android (android::init_tls_verifier). Same 0.7 as librqbit's, so it's one crate
+# and one setup; it speaks jni 0.22, hence the second jni under another name.
+rustls-platform-verifier = { version = "0.7", default-features = false }
+jni22 = { package = "jni", version = "0.22", default-features = false }

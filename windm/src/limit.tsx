@@ -2,7 +2,6 @@
 // already exists style): a download was added while "Downloads at the same time" is full. It waits in the list and
 // starts by itself when one finishes; this window only says so. Cancel closes it; Change download limit opens Settings
 // at Speed. The list of what is running is live.
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { api, AppState, Task } from "./api";
 import { FileIcon } from "./fileicon";
@@ -12,7 +11,6 @@ import { useQuiet, WindowBody, WindowFooter } from "./ui/Window";
 import { c } from "./theme";
 import { useIsMobile } from "./responsive";
 
-const isSmallWin = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("w");
 
 const useStyles = makeStyles({
   head: { display: "flex", alignItems: "center", gap: "12px", minWidth: 0 },
@@ -27,21 +25,19 @@ const useStyles = makeStyles({
   where: { flexShrink: 0, color: c.text2, fontVariantNumeric: "tabular-nums" },
 });
 
-/** What "Downloads at the same time" counts: running downloads that aren't in a running queue (engine
- *  `busy_outside_queues`). */
-export function runningOutsideQueues(state: AppState): Task[] {
-  const running = new Set(state.queues.filter((q) => q.running).map((q) => q.id));
-  return state.tasks.filter((t) => t.status === "downloading" && !(t.queue && running.has(t.queue)));
+/** What "Downloads at the same time" counts: running downloads (engine `busy_downloads`). */
+export function runningDownloads(state: AppState): Task[] {
+  return state.tasks.filter((t) => t.status === "downloading");
 }
 
 export function LimitWindow({ taskId, state, inApp, onClose, onOpenSettings }: { taskId: string; state: AppState; inApp?: boolean; onClose?: () => void; onOpenSettings?: (page: string) => void }) {
   const s = useStyles();
   const quiet = useQuiet();
-  const mobile = useIsMobile() && !isSmallWin();
+  const mobile = useIsMobile();
   const task = state.tasks.find((t) => t.id === taskId);
-  const running = runningOutsideQueues(state);
+  const running = runningDownloads(state);
   const limit = state.settings.maxConcurrent;
-  const close = () => (onClose ? onClose() : getCurrentWindow().destroy());
+  const close = () => onClose?.();
   return (
     <WindowBody role="dialog" aria-label="Download limit reached">
       <div className={s.head}>

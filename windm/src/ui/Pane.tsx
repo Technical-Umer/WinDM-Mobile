@@ -1,4 +1,4 @@
-// v2 pop-up pane (Figma "§2 Settings" and "§5 Scheduler" frames): a frost pop-up with a header (title + close, a line
+// v2 pop-up pane (Figma "§2 Settings" frame): a frost pop-up with a header (title + close, a line
 // under it), a 240 px list on the left (line on its right) and pages of rows on the right. Rows: title (13 px) and
 // one grey line (12 px) on the left, the control on the right, a line between rows. Used by Settings and Scheduler.
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
@@ -88,9 +88,6 @@ const useStyles = makeStyles({
   bodySettings: { gridTemplateColumns: "220px minmax(0, 1fr)" },
   navSettings: { padding: "12px 8px" },
   contentSettings: { padding: "20px 24px 24px", display: "flex", flexDirection: "column", gap: "12px" },
-  // Scheduler in the same look (owner's Figma "Scheduler (#169)", 45-14694): a 250 px queue list, page padding 16 / 20.
-  bodyScheduler: { gridTemplateColumns: "250px minmax(0, 1fr)" },
-  contentScheduler: { padding: "16px 20px 20px" },
   // A card of rows (Figma "Card"): white 5 %, 8 px corners, 16 px sides; rows 12 px top and bottom, a line between them.
   group: {
     backgroundColor: c.card,
@@ -112,10 +109,9 @@ const useStyles = makeStyles({
 /** Below this window width the pop-up shows one page with a ☰ page list (FEEDBACK #107). */
 const NARROW = 640;
 
-/** `listName`: what the left list holds, for the ☰ button's name ("pages", "queues"). */
-export function Pane({ title, onClose, nav, listName = "pages", look, children }: { title: string; onClose: () => void; nav: ReactNode; listName?: string; look?: "settings" | "scheduler"; children: ReactNode }) {
-  const settingsLook = look === "settings" || look === "scheduler";
-  const schedulerLook = look === "scheduler";
+/** `listName`: what the left list holds, for the ☰ button's name ("pages"). */
+export function Pane({ title, onClose, nav, listName = "pages", look, children }: { title: string; onClose: () => void; nav: ReactNode; listName?: string; look?: "settings"; children: ReactNode }) {
+  const settingsLook = look === "settings";
   const s = useStyles();
   const isMobile = useIsMobile();
   const narrow = useNarrower(NARROW);
@@ -170,7 +166,7 @@ export function Pane({ title, onClose, nav, listName = "pages", look, children }
             />
           )}
         </div>
-        <div className={mergeClasses(s.body, settingsLook && s.bodySettings, schedulerLook && s.bodyScheduler, compact && s.bodyNarrow)}>
+        <div className={mergeClasses(s.body, settingsLook && s.bodySettings, compact && s.bodyNarrow)}>
           {/* Long lists and pages fade out at the edge they scroll past: Animate UI's scroll fade
               (https://animate-ui.com/docs/primitives/animate-ui/scroll-fade), its demo's values (owner, v1.9.2 phase 3). */}
           {!compact && (
@@ -178,7 +174,7 @@ export function Pane({ title, onClose, nav, listName = "pages", look, children }
               {nav}
             </ScrollFade>
           )}
-          <ScrollFade className={mergeClasses(s.content, settingsLook && s.contentSettings, schedulerLook && s.contentScheduler, compact && s.contentMobile)} size={40} shrink={0.03} blur={0} onMouseDown={() => navOpen && setNavOpen(false)}>
+          <ScrollFade className={mergeClasses(s.content, settingsLook && s.contentSettings, compact && s.contentMobile)} size={40} shrink={0.03} blur={0} onMouseDown={() => navOpen && setNavOpen(false)}>
             {children}
           </ScrollFade>
           <AnimatePresence>
