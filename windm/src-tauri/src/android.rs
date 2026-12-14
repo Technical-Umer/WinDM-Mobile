@@ -166,6 +166,24 @@ pub fn parse_incoming(text: &str) -> Vec<Incoming> {
         .collect()
 }
 
+/// Sets up the HTTPS certificate checker librqbit's web client uses (reqwest 0.13 → rustls-platform-verifier). On
+/// Android it asks the system's trust store over JNI and panics with "Expect rustls-platform-verifier to be
+/// initialized" until it is given the JVM and the app context (adb test 2026-12-11: magnet links and .torrent links sat
+/// on "Reading…"). Needs the verifier's small Kotlin part in the APK (gen/android/app/build.gradle.kts). Call once at
+/// startup, before any torrent is added; later calls do nothing.
+#[cfg(target_os = "android")]
+pub fn init_tls_verifier() -> Result<(), String> {
+    let ctx = ndk_context::android_context();
+    // SAFETY: ndk_context keeps the process's JavaVM and a global reference to the app context for the whole process.
+    let vm = unsafe { jni22::JavaVM::from_raw(ctx.vm().cast()) };
+    vm.attach_current_thread(|env| -> jni22::errors::Result<()> {
+        // Not owned: init_with_env takes its own global reference to the context.
+        let context = unsafe { jni22::objects::JObject::from_raw(env, ctx.context().cast()) };
+        rustls_platform_verifier::android::init_with_env(env, context)
+    })
+    .map_err(|e| e.to_string())
+}
+
 // ------------------------------------------------------------------ JNI (Android only)
 
 #[cfg(target_os = "android")]

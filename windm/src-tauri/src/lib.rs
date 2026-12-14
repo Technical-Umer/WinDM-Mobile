@@ -56,6 +56,10 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "android")]
             {
+                // Before the engine: torrents fetch over HTTPS (trackers, .torrent links, web seeds).
+                if let Err(e) = android::init_tls_verifier() {
+                    tracing::error!("HTTPS certificate checker not set up: {e}");
+                }
                 let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm.desktop/files"));
                 let cache = app.path().app_cache_dir().unwrap_or_else(|_| data.join("cache"));
                 engine::init_dirs(data, cache);
