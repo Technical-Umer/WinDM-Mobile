@@ -203,6 +203,7 @@ export function SpeedPanel({ speed, upSpeed = 0, showUp = upSpeed > 0, limitKbps
   return (
     <div
       ref={slotRef}
+      data-tour="speed"
       className={s.slot}
       data-mobile-touch={isMobile && compact ? "" : undefined}
       style={{ width: w, height: collapsedH }}

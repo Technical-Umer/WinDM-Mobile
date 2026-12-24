@@ -4,7 +4,8 @@
 // (Rename, Remove all finished / failed; Delete and Add download live in pages.tsx). The link field is in the title bar (App.tsx).
 import { TapName } from "./ui/TapName";
 import { useEffect, useMemo, useState } from "react";
-import { makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
+import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
 import { api, formatBytes, hostOf, phonePath, shortError, Task, timeLeft } from "./api";
@@ -501,7 +502,7 @@ export function DownloaderHome({
       </CardToolbar>
 
       {isMobile && (
-        <div className={s.filterStrip} role="tablist" aria-label="Download filters">
+        <div className={s.filterStrip} role="tablist" aria-label="Download filters" data-tour="lists">
           {[
             { id: "all", label: "All" },
             { id: "downloading", label: "Unfinished" },

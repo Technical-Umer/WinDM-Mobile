@@ -1,23 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openOrSay } from "./opener";
+import { Tour, TOUR_EVENT, tourDone } from "./tour";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
-import {
-  Button,
-  FluentProvider,
-  Image,
-  makeStyles,
-  mergeClasses,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-  Text,
-  tokens,
-  Tooltip,
-  useId,
-} from "@fluentui/react-components";
+import { Button, FluentProvider, Image, makeStyles, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Text, tokens, useId } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
 import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, SavedSite, Settings, Task } from "./api";
@@ -651,6 +639,27 @@ export function App() {
     setPeek(false);
   };
 
+  // The first-time tour (tour.tsx): once, on the Downloads page with nothing else open; again from Settings › About.
+  const [tourOpen, setTourOpen] = useState(false);
+  const startTour = () => {
+    switchSection("downloader");
+    setShowErrors(false);
+    setMoreOpen(false);
+    setMobileModal(null);
+    setTourOpen(true);
+  };
+  const tourWaiting = !!state && !tourOpen && !tourDone() && !mobileModal && !popup;
+  useEffect(() => {
+    if (!tourWaiting) return;
+    const t = window.setTimeout(startTour, 700); // after the first screen has settled
+    return () => window.clearTimeout(t);
+  }, [tourWaiting]);
+  useEffect(() => {
+    const again = () => startTour();
+    window.addEventListener(TOUR_EVENT, again);
+    return () => window.removeEventListener(TOUR_EVENT, again);
+  });
+
   const w = { ...winui[themeMode], ...(resolved.custom?.winui ?? {}) };
   const vars = themeVars(themeMode, resolved.custom);
   // Dialogs, menus and tooltips render outside the FluentProvider's element (in a portal), so the WinUI colors
@@ -1000,6 +1009,7 @@ export function App() {
                       <V2Button
                         look="icon"
                         className={s.mobileIconBtn}
+                        data-tour="add"
                         label={nav.section === "torrents" ? "Paste magnet or .torrent link" : "Paste link"}
                         icon={nav.section === "torrents" ? <I.Magnet size={18} /> : <I.Link size={18} />}
                         onClick={() => {
@@ -1227,6 +1237,7 @@ export function App() {
           </div>
         )}
       </div>
+      <Tour open={tourOpen} onClose={() => setTourOpen(false)} />
       <MobileWindowHost
         modal={mobileModal}
         state={state}

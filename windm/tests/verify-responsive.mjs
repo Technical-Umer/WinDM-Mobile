@@ -1241,6 +1241,12 @@ async function runViewportScenario(browser, vp) {
   await page.route("**/favicon.ico", (route) => route.fulfill({ status: 204, body: "" }));
 
   await page.addInitScript(installTauriMock, { platform: vp.platform });
+  // The first-time tour would cover every screen: marked as seen; its own step below shows it on purpose.
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("windm-tour-done", "1");
+    } catch {}
+  });
   await page.goto(PREVIEW_URL, { waitUntil: "domcontentloaded" });
 
   // Wait for app state to mount (Downloader content visible)
@@ -1263,6 +1269,27 @@ async function runViewportScenario(browser, vp) {
 
   // 1. Downloader main view
   await assertLayout(page, failures, `${vp.name} / Downloader`, vp);
+
+  // The first-time tour (tour.tsx): six cards, each on screen, Next through to Done, then gone.
+  await page.evaluate(() => window.dispatchEvent(new Event("windm-tour")));
+  await page.waitForTimeout(400);
+  for (let n = 1; n <= 6; n++) {
+    const card = page.locator('[aria-labelledby="windm-tour-title"]');
+    if (!(await card.isVisible().catch(() => false))) {
+      failures.push(`[${vp.name} / Tour] Step ${n} isn't showing.`);
+      break;
+    }
+    await assertLayout(page, failures, `${vp.name} / Tour step ${n}`, { isMobile: vp.isMobile, expectBottomNav: vp.isMobile });
+    const box = await page.locator("#windm-tour-title").evaluate((el) => el.closest("div").getBoundingClientRect().toJSON());
+    if (box.left < 0 || box.top < 0 || box.right > vp.width || box.bottom > vp.height) {
+      failures.push(`[${vp.name} / Tour] Step ${n}'s card is off screen: ${JSON.stringify(box)}`);
+    }
+    await page.getByRole("button", { name: n === 1 ? "Start" : n === 6 ? "Done" : "Next", exact: true }).click();
+    await page.waitForTimeout(500); // the old card fades out and the new one in (0.16 s each)
+  }
+  if (await page.locator('[aria-labelledby="windm-tour-title"]').isVisible().catch(() => false)) {
+    failures.push(`[${vp.name} / Tour] Still showing after Done.`);
+  }
 
   if (vp.isMobile) {
     // Check mobile download cards & explicit-only Details sheet

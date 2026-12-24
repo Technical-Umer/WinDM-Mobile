@@ -297,6 +297,7 @@ export function BottomNav({
               className={mergeClasses(s.tab, active && s.tabActive)}
               aria-current={active ? "page" : undefined}
               onClick={tab.onClick}
+              data-tour={tab.id === "more" ? "more" : "tab"}
               data-cuelume-select=""
               data-cuelume-emphasis="subtle"
             >

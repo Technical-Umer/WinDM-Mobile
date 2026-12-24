@@ -5,6 +5,7 @@
 // Every row's words live in ROWS below, so the page and the search can't say different things.
 // Built in rounds (docs/plans/settings-build-plan.md): a row shows up only in the round that makes it work.
 import { c } from "./theme";
+import { TOUR_EVENT } from "./tour";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Slider } from "@fluentui/react-components";
 import { getVersion } from "@tauri-apps/api/app";
@@ -119,6 +120,7 @@ const ROWS = {
   resetSettings: { page: "advanced", title: "Reset all settings", desc: "Your downloads stay", words: "default" },
   // About & privacy
   about: { page: "about", title: "WinDM", desc: "A download manager for Android" },
+  tour: { page: "about", title: "Welcome tour", desc: "A quick look at the main parts of WinDM", words: "guide help intro onboarding tutorial" },
   accounts: { page: "about", title: "No accounts", desc: "WinDM never asks you to sign in" },
   cookies: { page: "about", title: "Your data stays on this phone", desc: "Downloads, settings and saved passwords are kept only in WinDM, passwords encrypted" },
 } as Record<string, RowText>;
@@ -640,6 +642,16 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
         <PageTitle>About & privacy</PageTitle>
         <Group>
           <R id="about" title={versionTitle} />
+          <R id="tour">
+            <Button
+              onClick={() => {
+                onClose();
+                window.dispatchEvent(new Event(TOUR_EVENT));
+              }}
+            >
+              Show
+            </Button>
+          </R>
         </Group>
         <Sub card>Privacy</Sub>
         <Group>

@@ -4,6 +4,11 @@ All notable changes to **WinDM-Mobile** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added (2026-12-24): first-time tour; no tooltips
+- **Welcome tour** (`tour.tsx`): six short steps, shown once on first start. Each lights up one part of the screen (the rest dimmed, with a ring around it) and says what it's for: welcome, Paste link, the download filters, the Downloads / Torrents / Grabber tabs, the speed button, and More. Skip, Back, Next and progress dots; Esc skips. It waits for the Downloads page with nothing else open, and a link shared on first start comes first. **Settings › About › Welcome tour › Show** plays it again. A step whose part isn't on screen (a tablet's wider layout) shows its card in the middle.
+- **No tooltips** (owner: a phone has no hover, and a long press showed a bubble over the button just pressed). Fluent's Tooltip is replaced by WinDM's own (`ui/Tooltip`), which shows nothing but still gives the control its name for screen readers.
+- `tests/verify-responsive.mjs` marks the tour as seen at start, and has a step that plays it at every size: each card on screen, Next through to Done, then gone.
+
 ### Changed (2026-12-11): tapping a download, details buttons, browser data
 - **Tapping a download that isn't finished** (running, waiting, paused or failed) opens its Download window, with Stop / Resume / Retry. A finished one opens Download details.
 - **Download details:** its buttons share one row in equal columns. A finished download has Open and Show in folder; an unfinished one (from ⋮ › Details) has Download window and Show in folder.

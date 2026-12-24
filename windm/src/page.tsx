@@ -2,7 +2,8 @@
 // subtle separators, chips, the information panel under a table, and table styles (no box, rows with a subtle
 // line, columns that shrink to fit: no horizontal scrollbar). Fluent UI React v9 components only.
 import { useEffect, useState } from "react";
-import { Button, Caption1, Input, makeStyles, mergeClasses, Text, ToggleButton, tokens, Tooltip } from "@fluentui/react-components";
+import { Button, Caption1, Input, makeStyles, mergeClasses, Text, ToggleButton, tokens } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 import { I } from "./icons";
 
 export const usePageStyles = makeStyles({

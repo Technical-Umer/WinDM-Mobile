@@ -4,7 +4,8 @@
 // Error log and Settings at the bottom. Fluent Nav / NavItem (restyled in controls.ts), SearchBox; Hugeicons.
 import { createContext, useContext, useEffect, useId, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { Button, Image, makeStyles, mergeClasses, Nav, NavItem, Text, tokens, Tooltip } from "@fluentui/react-components";
+import { Button, Image, makeStyles, mergeClasses, Nav, NavItem, Text, tokens } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 // The owner's glossy section icons (docs/plans/section-icons/final), loaded as files so their gradient ids never clash.
 import downloaderIcon from "./ui/icons/sections/downloader.svg";
 import torrentsIcon from "./ui/icons/sections/torrents.svg";

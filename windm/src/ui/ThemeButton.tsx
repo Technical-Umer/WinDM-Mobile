@@ -3,7 +3,7 @@
 // https://animate-ui.com/docs/primitives/animate-ui/theme-toggler-button), ghost style, Hugeicons sun / moon / computer
 // like their demo. Each click moves Dark → Light → System (final Settings design, owner 2026-11-29); Frosted and Custom
 // are picked only in Settings › Appearance, and from either one the button goes to Light.
-import { Tooltip } from "@fluentui/react-components";
+import { Tooltip } from "./Tooltip";
 import { ThemeTogglerButton, ThemeTogglerButtonIcon, type ThemeSelection } from "@/components/animate-ui/buttons/theme-toggler";
 import type { Settings } from "../api";
 import { I } from "../icons";

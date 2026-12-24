@@ -1,6 +1,7 @@
 // v2 Button (Figma "Button — 28 px, 8 px corners": Primary / Secondary / Subtle / Icon). Fluent Button underneath;
 // colors come from the WinUI style hooks in controls.ts and the theme's brand tokens.
-import { Button as FluentButton, makeStyles, mergeClasses, tokens, Tooltip } from "@fluentui/react-components";
+import { Button as FluentButton, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
+import { Tooltip } from "./Tooltip";
 import type { ButtonProps } from "@fluentui/react-components";
 import { forwardRef } from "react";
 import { size } from "../theme";
