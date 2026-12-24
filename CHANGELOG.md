@@ -4,6 +4,24 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added (2026-12-24): videos from X, Reddit, Pinterest, Vimeo, Dailymotion, Streamable; Instagram and others through the browser
+- **Six more video sites, read by WinDM itself** (`sites.rs`), each from the site's own public player or embed answer, no login. A pasted or shared post link opens the Download video window with the title, uploader and qualities, as for YouTube:
+  - **X / Twitter** (`x.com`, `twitter.com` …/status/…): X's embed answer, or FixTweet's open API when X refuses it. Plain MP4s with sound, up to 1080p.
+  - **Reddit** posts (also `redd.it`, `v.redd.it` and share links `/r/…/s/…`): the post's `.json`. Picture-only MP4 plus the HLS sound, or the HLS stream, joined on the phone.
+  - **Pinterest** pins (also `pin.it`, story pins): MP4s and HLS.
+  - **Vimeo** (also unlisted `vimeo.com/<id>/<hash>` and `player.vimeo.com`): HLS with separate sound.
+  - **Dailymotion** (also `dai.ly`): HLS.
+  - **Streamable:** MP4s.
+- **Download video in WinDM's browser.** While a page plays a video, the browser notes its stream requests (HLS `.m3u8`, DASH `.mpd`, MP4 / WebM files), and a **⬇ Download video** button appears. A tap downloads the video at its best quality with the page's cookies, address and browser name. WinDM reads an HLS list of qualities first, then a DASH playlist, then the files. It checks the first bytes of each file (picture track, sound track) and joins a picture-only file with its sound file (Instagram and Facebook play them apart). A page on a site WinDM reads (YouTube, X, Reddit …) is looked up as if its link were pasted. The request watch only looks at requests and never changes them. Pages still get no bridge into WinDM.
+- **Instagram, Facebook, TikTok, Threads and LinkedIn** links say "… videos download through WinDM's browser", with **Open**: play the video there, then tap Download video. These sites need a login or block apps, so WinDM doesn't read them from a link.
+- **Audio only** is offered only where the sound is a file of its own WinDM can save as it is (YouTube). For sites whose sound is inside the video, the window shows video qualities only.
+- **One HLS or DASH stream** (a video with its sound in the same pieces) is repackaged as a plain MP4 on the phone (Android's MediaMuxer, no re-encoding), which more players open. If Android can't, the joined pieces are kept as they are. `muxMp4` takes one file as both picture and sound, and a picture with no sound track.
+- HLS qualities keep their width, so vertical videos (Pinterest, TikTok) get names like YouTube's Shorts (640×1138 → 480p).
+- Tests: links to each site, each site's answer (from real answers fetched 2026-12-24), X's embed token (JavaScript's base-36 number text, ported), HLS lists of qualities with separate sound, MP4 track detection, caught-video captures. `live_sites` and `live_caught` check the real sites by hand (`--ignored`). From the build machine, Dailymotion, Vimeo, Streamable, Pinterest and X worked; Reddit refuses data-centre addresses (403) and is untested from a phone.
+
+### Fixed (2026-12-24): torrents over HTTPS (merged from main)
+- `main`'s fix (PR #2): rustls-platform-verifier is set up at start, and its Kotlin part ships (Maven `org.rustls:rustls-platform-verifier` 0.2.0, kept by ProGuard), so librqbit's HTTPS (trackers, `.torrent` links, web seeds) no longer panics on Android. Merged with the app ID change.
+
 ### Changed (2026-12-24): app ID and APK name
 - **App ID `app.windm`** (was `app.windm.desktop`, left from the Windows app). The Kotlin package moved to `app/windm/`, and Gradle (`namespace`, `applicationId`), the ProGuard keep rules and Rust's class lookup (`android.rs`) followed. The Tauri CLI regenerates its Kotlin files and the native bridge names (`Java_app_windm_…`) from the ID. Android treats this as a new app: uninstall the old WinDM once (its downloads list and settings don't carry over), and builds update over each other again from then on.
 - **The APK is `WinDM.apk`** (was `WinDM-Mobile-test.apk`), in `apk/` and from `tools/android-test-apk.sh`. The README, docs and issue template say "WinDM" / "WinDM for Android". The GitHub repository keeps its name, `WinDM-Mobile`.

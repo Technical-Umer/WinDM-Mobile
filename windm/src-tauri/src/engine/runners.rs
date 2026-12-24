@@ -358,6 +358,34 @@ impl Engine {
             t.speed = 0.0;
         });
         let r = match files.get(1) {
+            // One HLS / DASH stream (TS or fragmented MP4 pieces, joined): repackaged as a plain MP4 on the phone,
+            // which more players open (the sound, when there is any, is in the same stream).
+            None if media::is_hls(&files[0].0) || media::is_dash(&files[0].0) => {
+                if let Some(parent) = out.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                #[cfg(target_os = "android")]
+                let packed = media::android_mux_mp4(&files[0].1, &files[0].1, &out).await;
+                #[cfg(not(target_os = "android"))]
+                let packed: Result<(), String> = Err("repackaging works in the Android app".into());
+                match packed {
+                    Ok(()) => {
+                        let _ = std::fs::remove_file(&files[0].1);
+                        Ok(())
+                    }
+                    // Not repackaged (a codec Android's MP4 writer doesn't take): the joined pieces are kept as they
+                    // are, which video players open too.
+                    Err(e) => {
+                        crate::errors::note(&self.app, "Video", &task.url, &format!("Kept the stream as joined (not repackaged as MP4: {e})"));
+                        std::fs::rename(&files[0].1, &out)
+                            .or_else(|_| {
+                                std::fs::copy(&files[0].1, &out)?;
+                                std::fs::remove_file(&files[0].1)
+                            })
+                            .map_err(|e| e.to_string())
+                    }
+                }
+            }
             // One file (a plain video with its sound, or sound only): it is the result.
             None => {
                 if let Some(parent) = out.parent() {

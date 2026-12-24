@@ -201,6 +201,18 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * A short message over whatever is on screen (the engine, `android::toast`): what became of a video caught in
+     * WinDM's browser, which covers WinDM's own page.
+     */
+    @JvmStatic
+    fun toast(text: String) {
+      val ctx = appContext ?: return
+      android.os.Handler(android.os.Looper.getMainLooper()).post {
+        android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
+      }
+    }
+
     /** Encrypts a small secret with the Keystore key (`secure.rs`); null when the Keystore refused. */
     @JvmStatic
     fun protect(data: ByteArray): ByteArray? = SecureStore.encrypt(data)
@@ -411,22 +423,25 @@ class MainActivity : TauriActivity() {
           return null
         }
         val (vTrack, vFormat) = pick(video, "video/") ?: return "No video track in the video file"
-        val (aTrack, aFormat) = pick(audio, "audio/") ?: return "No sound track in the audio file"
+        // One file as both (a stream with its sound, repackaged as MP4: HLS gives TS or fMP4): its sound is optional,
+        // since some clips (Reddit) have none.
+        val aPick = pick(audio, "audio/")
+        if (aPick == null && audioPath != videoPath) return "No sound track in the audio file"
         video.selectTrack(vTrack)
-        audio.selectTrack(aTrack)
+        aPick?.let { audio.selectTrack(it.first) }
         fun maxInput(f: android.media.MediaFormat) =
           if (f.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) f.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE) else 0
-        val bufSize = maxOf(maxInput(vFormat), maxInput(aFormat), 4 * 1024 * 1024)
+        val bufSize = maxOf(maxInput(vFormat), aPick?.let { maxInput(it.second) } ?: 0, 4 * 1024 * 1024)
         val buf = java.nio.ByteBuffer.allocateDirect(bufSize)
         muxer = android.media.MediaMuxer(outPath, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         if (vFormat.containsKey("rotation-degrees")) muxer.setOrientationHint(vFormat.getInteger("rotation-degrees"))
         val outV = muxer.addTrack(vFormat)
-        val outA = muxer.addTrack(aFormat)
+        val outA = aPick?.let { muxer.addTrack(it.second) } ?: -1
         muxer.start()
         started = true
         val info = android.media.MediaCodec.BufferInfo()
         var vDone = false
-        var aDone = false
+        var aDone = aPick == null
         while (!vDone || !aDone) {
           // The track whose next sample comes first goes next.
           val useVideo = when {

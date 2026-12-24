@@ -424,6 +424,17 @@ pub struct Captured {
     pub size: Option<u64>,
     #[serde(default)]
     pub mime: Option<String>,
+    /// "Download video": the stream requests the page made, newest first (`url` is then the page itself).
+    #[serde(default)]
+    pub media: Vec<CaughtMedia>,
+}
+
+/// One stream request a page made while playing a video, with the cookies WebView holds for its address.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct CaughtMedia {
+    pub url: String,
+    #[serde(default)]
+    pub cookie: Option<String>,
 }
 
 impl Captured {
@@ -439,6 +450,59 @@ pub fn parse_captured(text: &str) -> Vec<Captured> {
         .filter_map(|l| serde_json::from_str::<Captured>(l.trim()).ok())
         .filter(|c| c.url.starts_with("https://") || c.url.starts_with("http://"))
         .collect()
+}
+
+/// A short message over whatever is on screen (`MainActivity.toast`): the browser covers WinDM's own page.
+#[cfg(target_os = "android")]
+pub fn toast(text: &str) {
+    let _ = jvm::with_class(|env, cls| {
+        let s = env.new_string(text)?;
+        env.call_static_method(cls, "toast", "(Ljava/lang/String;)V", &[jni::objects::JValue::Object(&s)])?;
+        Ok(())
+    });
+}
+
+/// "Download video" in WinDM's browser: the page's video, at its best quality. A page on a site WinDM reads (YouTube,
+/// X, Reddit, Vimeo …) is looked up as if its link were pasted (the real title, every quality); any other page
+/// (Instagram, Facebook, TikTok …) gives what it played (`sites::caught_doc`), kept as the download's lookup.
+#[cfg(target_os = "android")]
+pub async fn add_caught_video(engine: std::sync::Arc<crate::engine::Engine>, app: tauri::AppHandle, c: Captured) {
+    let page = c.url.clone();
+    let youtube = crate::media::youtube_video_id(&page).is_some();
+    let read = if crate::sites::is_supported(&page) { crate::sites::video_doc(&page).await.and_then(Result::ok) } else { None };
+    let doc = match read {
+        _ if youtube => Ok(None),
+        Some(d) => Ok(Some(d)),
+        None => {
+            let items: Vec<(String, Option<String>)> = c.media.iter().map(|m| (m.url.clone(), m.cookie.clone())).collect();
+            crate::sites::caught_doc(&page, c.name.as_deref(), c.user_agent.as_deref(), &items).await.map(Some)
+        }
+    };
+    match doc {
+        Ok(doc) => {
+            let raw = doc.as_ref().and_then(|d| serde_json::to_vec(d).ok());
+            if let Some(raw) = &raw {
+                crate::media::remember_lookup(&page, raw.clone());
+            }
+            let title = doc.as_ref().and_then(|d| d["title"].as_str().map(String::from)).or(c.name.clone());
+            let thumb = doc.as_ref().and_then(|d| d["thumbnail"].as_str().map(String::from));
+            let t = engine.add_media(crate::engine::Kind::Video, page.clone(), "best".into(), title.clone(), thumb, None, None, true, Default::default());
+            if let Some(raw) = &raw {
+                // The download's own lookup file (kept 4 h), so a later Resume needn't ask the page again.
+                let cache = crate::engine::data_dir().join("cache");
+                let _ = std::fs::create_dir_all(&cache);
+                let _ = std::fs::write(cache.join(format!("{}.info.json", t.id)), raw);
+            }
+            crate::errors::note(&app, "Video", &page, "Caught in the browser");
+            let _ = tauri::Emitter::emit(&app, "windm-added", t.file_name.clone());
+            let name: String = title.unwrap_or_else(|| "the video".into()).chars().take(60).collect();
+            toast(&format!("WinDM: downloading {name}"));
+        }
+        Err(e) => {
+            crate::errors::note(&app, "Video", &page, &format!("Couldn't catch the video: {e}"));
+            toast(&e);
+        }
+    }
 }
 
 /// Downloads the in-app browser caught since the last call.
@@ -492,6 +556,19 @@ pub fn open_browser_cmd(url: Option<String>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caught_videos_carry_the_pages_stream_requests() {
+        let text = r#"{"url":"https://www.instagram.com/reel/Cx1/","name":"someone on Instagram","cookie":"sessionid=1","referrer":"https://www.instagram.com/reel/Cx1/","userAgent":"Mozilla/5.0","media":[{"url":"https://scontent.cdninstagram.com/v/t66/a.mp4?efg=x","cookie":"c=1"},{"url":"https://scontent.cdninstagram.com/v/t66/b.mp4"}]}"#;
+        let got = parse_captured(text);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].url, "https://www.instagram.com/reel/Cx1/");
+        assert_eq!(got[0].media.len(), 2);
+        assert_eq!(got[0].media[0].cookie.as_deref(), Some("c=1"));
+        assert_eq!(got[0].media[1].cookie, None);
+        // A plain caught download has none.
+        assert!(parse_captured(r#"{"url":"https://example.com/a.zip"}"#)[0].media.is_empty());
+    }
 
     #[test]
     fn caught_downloads_keep_the_pages_session() {

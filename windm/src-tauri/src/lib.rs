@@ -18,6 +18,7 @@ mod media;
 mod post;
 mod secure;
 mod site;
+mod sites;
 mod remote;
 mod torrent;
 
@@ -87,6 +88,10 @@ pub fn run() {
                     loop {
                         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                         for c in android::take_captured() {
+                            if !c.media.is_empty() {
+                                tauri::async_runtime::spawn(android::add_caught_video(catcher.clone(), handle.clone(), c));
+                                continue;
+                            }
                             let name = c.name.clone().filter(|n| !n.trim().is_empty()).map(|n| windm_core::ipc::clean_file_name(&n));
                             let t = catcher.add_with_session(c.url.clone(), name, None, true, Some(c.session()));
                             crate::errors::note(&handle, "Downloader", &c.url, "Caught in the browser");

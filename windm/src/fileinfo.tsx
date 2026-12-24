@@ -223,7 +223,8 @@ export function VideoConfirmDialog({ pending, settings, onDone, tasks, onSettled
       )}
       {!streams && !noVideo && !(lookupErr && rows.length === 0) && (
         <div className={s.quality}>
-          <Switcher
+          {/* Sites whose sound is inside the video (X, Dailymotion…) offer no Audio only (media::analyze_video). */}
+          {(!info || audios.length > 0 || tab === "audio") && <Switcher
             label="Video or audio"
             items={[
               { value: "video", label: "Video" },
@@ -235,7 +236,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, tasks, onSettled
               const first = (t === "video" ? videos : info?.audios ?? [])[0];
               if (first) setChosen(first.id);
             }}
-          />
+          />}
           <RadioGroup className={s.list} value={pickedRow} onChange={(_, d) => setChosen(d.value)} aria-label="Quality">
             {!info ? (
               <Spinner size="extra-tiny" label="Finding qualities…" labelPosition="after" style={{ justifyContent: "flex-start", padding: "6px 10px" }} />

@@ -57,7 +57,12 @@ Test links (all free, legal content):
     Activity: "Streams from YouTube's VISIONOS app: … 720p + 140 sound".
 15. Same video, **Audio only**. **Pass:** an `.m4a` that plays.
 16. Share the Short. **Pass:** completes at 1080p.
-17. Share the Vimeo link. **Pass:** a clear "not supported yet" message, no window that fails later.
+17. Share an X post with a video, then a Reddit, a Pinterest, a Vimeo and a Dailymotion video. **Pass:** each opens
+    the Download video window with its title and qualities, and no Audio only tab except Vimeo's; Best downloads and
+    plays with sound. A Reddit 403 means Reddit refused the network: note which (Wi-Fi or mobile data).
+17a. Share an Instagram reel link. **Pass:** "Instagram videos download through WinDM's browser" with Open. Open it,
+    sign in if asked, play the reel. **Pass:** ⬇ Download video shows; tapping it says "getting the video…", then
+    "downloading …"; the file plays with picture and sound. Same for a TikTok and a Facebook video.
 18. "Download complete" toast. **Pass:** its text is one line, cut with "…".
 
 ## 4. Torrents

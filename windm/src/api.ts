@@ -576,7 +576,8 @@ export function linkKind(url: string): Kind {
     /* not a link: handled below */
   }
   const is = (d: string) => host === d || host.endsWith("." + d);
-  if (["x.com", "twitter.com", "instagram.com", "youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "dailymotion.com", "twitch.tv", "facebook.com", "reddit.com", "soundcloud.com", "bilibili.com", "open.spotify.com"].some(is)) return "video";
+  if (["x.com", "twitter.com", "instagram.com", "youtube.com", "youtu.be", "vimeo.com", "tiktok.com", "dailymotion.com", "dai.ly", "twitch.tv", "facebook.com", "fb.watch", "reddit.com", "redd.it", "streamable.com", "pin.it", "threads.net", "threads.com", "soundcloud.com", "bilibili.com", "open.spotify.com"].some(is)) return "video";
+  if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && /\/pin\//.test(new URL(url).pathname)) return "video";
   return "file";
 }
 
@@ -687,24 +688,51 @@ export function normalizeUrl(text: string) {
   return t;
 }
 
+/** Sites whose videos download through WinDM's browser (they need a login or block apps): the page plays the video,
+ *  and its Download video button catches it (BrowserActivity, sites::caught_doc). */
+const BROWSER_VIDEO_SITES: Record<string, string> = {
+  "instagram.com": "Instagram",
+  "facebook.com": "Facebook",
+  "fb.watch": "Facebook",
+  "tiktok.com": "TikTok",
+  "threads.net": "Threads",
+  "threads.com": "Threads",
+  "linkedin.com": "LinkedIn",
+};
+
 /**
- * What the Android app can do with a video link: it reads YouTube videos and Shorts itself , so a
- * YouTube video that is part of a playlist opens as that one video, and other sites, playlists and Spotify can't be
- * read.
+ * What the Android app can do with a video link. It reads YouTube (a video that is part of a playlist opens as that
+ * one video), Dailymotion, Vimeo, Streamable, Pinterest, Reddit and X itself (media.rs, sites.rs; keep in step with
+ * `sites::site_of`). Instagram, Facebook, TikTok and the like open in WinDM's browser (`browser`: the site's name).
  */
-export function androidVideoLink(url: string): { ok: true; url: string } | { ok: false } {
+export function androidVideoLink(url: string): { ok: true; url: string } | { ok: false; browser?: string } {
   let u: URL;
   try {
     u = new URL(url);
   } catch {
     return { ok: false };
   }
-  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
-  if (host === "youtu.be") return { ok: true, url };
-  if (host !== "youtube.com") return { ok: false };
-  const v = u.searchParams.get("v");
-  if (u.pathname === "/watch" && v) return { ok: true, url: `https://www.youtube.com/watch?v=${encodeURIComponent(v)}` };
-  if (/^\/(shorts|embed|live)\/[^/]+/.test(u.pathname)) return { ok: true, url };
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { ok: false };
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music|mobile|old|new)\./, "");
+  const path = u.pathname;
+  const yes = { ok: true as const, url };
+  if (host === "youtu.be") return yes;
+  if (host === "youtube.com") {
+    const v = u.searchParams.get("v");
+    if (path === "/watch" && v) return { ok: true, url: `https://www.youtube.com/watch?v=${encodeURIComponent(v)}` };
+    if (/^\/(shorts|embed|live)\/[^/]+/.test(path)) return yes;
+    return { ok: false };
+  }
+  if ((host === "dailymotion.com" || host === "geo.dailymotion.com") && (/^\/video\/[a-z0-9]+/i.test(path) || u.searchParams.has("video"))) return yes;
+  if (host === "dai.ly" && /^\/[a-z0-9]+/i.test(path)) return yes;
+  if ((host === "vimeo.com" || host === "player.vimeo.com") && /\/\d{5,}(\/|$)/.test(path)) return yes;
+  if (host === "streamable.com" && /^\/(e\/|o\/|s\/)?[a-z0-9]+/i.test(path)) return yes;
+  if (host === "pin.it" && path.length > 1) return yes;
+  if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && /\/pin\/[^/]+/.test(path)) return yes;
+  if ((host === "reddit.com" && (/\/comments\//.test(path) || /^\/r\/[^/]+\/s\/[^/]+/.test(path))) || ((host === "redd.it" || host === "v.redd.it") && path.length > 1)) return yes;
+  if (["x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com"].includes(host) && /\/status(es)?\/\d+/.test(path)) return yes;
+  const browser = Object.entries(BROWSER_VIDEO_SITES).find(([d]) => host === d || host.endsWith("." + d));
+  if (browser) return { ok: false, browser: browser[1] };
   return { ok: false };
 }
 

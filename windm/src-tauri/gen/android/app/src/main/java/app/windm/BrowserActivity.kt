@@ -20,7 +20,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceResponse
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -40,6 +42,11 @@ import org.json.JSONObject
  * Android's WebView, so the Chromium engine Chrome uses, in a screen of its own. Pages get no bridge into WinDM: no
  * JavaScript interface, and they aren't the Tauri WebView, so a page can't reach WinDM's commands. A caught download
  * goes into `MainActivity.capture` as one JSON line; the engine picks it up within a second (`android.rs`).
+ *
+ * Videos (owner, 2026-12-24): while a page plays a video, its stream requests (HLS .m3u8, DASH .mpd, MP4 files) are
+ * noted, and a "Download video" button appears. It hands the latest of them, with the page's cookies, to the engine
+ * (`sites::caught_doc`), which picks the best quality. This is how Instagram, Facebook and TikTok videos download:
+ * their pages need a login or block apps, but what the page plays is the video.
  */
 class BrowserActivity : AppCompatActivity() {
   private lateinit var web: WebView
@@ -48,6 +55,10 @@ class BrowserActivity : AppCompatActivity() {
   private lateinit var back: TextView
   private lateinit var forward: TextView
   private lateinit var reload: TextView
+  private lateinit var videoButton: TextView
+
+  /** Stream requests the page made, by link (without byte ranges), with when each was last asked for. */
+  private val media = LinkedHashMap<String, Long>()
 
   private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
@@ -132,7 +143,15 @@ class BrowserActivity : AppCompatActivity() {
     web.webViewClient = object : WebViewClient() {
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = leave(request.url)
 
+      // On WebView's own thread, for every request the page makes: only looked at, never changed or answered.
+      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        mediaLink(request.url)?.let { noteMedia(it) }
+        return null
+      }
+
       override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        synchronized(media) { media.clear() }
+        videoButton.visibility = View.GONE
         showUrl(url)
         progress.visibility = View.VISIBLE
         reload.text = "✕"
@@ -157,7 +176,28 @@ class BrowserActivity : AppCompatActivity() {
 
     root.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     root.addView(progress, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)))
-    root.addView(web, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+    videoButton = TextView(this).apply {
+      text = "⬇  Download video"
+      contentDescription = "Download the video this page is playing"
+      setTextColor(Color.parseColor("#0b1a2a"))
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+      typeface = android.graphics.Typeface.DEFAULT_BOLD
+      gravity = Gravity.CENTER
+      setPadding(dp(18), dp(12), dp(18), dp(12))
+      background = GradientDrawable().apply {
+        cornerRadius = dp(24).toFloat()
+        setColor(ACCENT)
+      }
+      elevation = dp(6).toFloat()
+      visibility = View.GONE
+      isClickable = true
+      isFocusable = true
+      setOnClickListener { sendVideo() }
+    }
+    val page = FrameLayout(this)
+    page.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    page.addView(videoButton, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(16), dp(16), dp(16), dp(20)) })
+    root.addView(page, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
     setContentView(root)
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -268,6 +308,58 @@ class BrowserActivity : AppCompatActivity() {
     }
     MainActivity.capture(item.toString())
     toast("WinDM: downloading $name")
+  }
+
+  /**
+   * A request that is a video stream or file: HLS / DASH playlists, and MP4 / WebM files (also TikTok's, which name
+   * their type in the query). Byte-range parameters (Instagram, Facebook) are removed: the link without them is the
+   * whole track. Pieces of a stream (.ts, .m4s) aren't: their playlist is.
+   */
+  private fun mediaLink(uri: Uri): String? {
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "https" && scheme != "http") return null
+    val path = uri.path?.lowercase() ?: return null
+    val video = path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".webm") || path.endsWith(".mov") || path.endsWith(".m4a") ||
+      uri.getQueryParameter("mime_type")?.startsWith("video_") == true
+    if (!video) return null
+    val names = try { uri.queryParameterNames } catch (_: Exception) { return uri.toString() }
+    if ("bytestart" !in names && "byteend" !in names) return uri.toString()
+    val b = uri.buildUpon().clearQuery()
+    for (n in names) if (n != "bytestart" && n != "byteend") for (v in uri.getQueryParameters(n)) b.appendQueryParameter(n, v)
+    return b.build().toString()
+  }
+
+  private fun noteMedia(link: String) {
+    val first = synchronized(media) {
+      media.remove(link)
+      media[link] = System.currentTimeMillis()
+      while (media.size > 40) media.remove(media.keys.first())
+      media.size == 1
+    }
+    if (first) runOnUiThread { videoButton.visibility = View.VISIBLE }
+  }
+
+  /** "Download video": the page's latest stream requests (newest first) go to the engine, which picks one. */
+  private fun sendVideo() {
+    val page = web.url?.takeIf { it.startsWith("http") } ?: return
+    val links = synchronized(media) { media.entries.sortedByDescending { it.value }.take(12).map { it.key } }
+    if (links.isEmpty()) return
+    val cookies = CookieManager.getInstance()
+    val items = org.json.JSONArray()
+    for (l in links) items.put(JSONObject().apply {
+      put("url", l)
+      cookies.getCookie(l)?.let { put("cookie", it) }
+    })
+    val item = JSONObject().apply {
+      put("url", page)
+      web.title?.takeIf { it.isNotBlank() }?.let { put("name", it) }
+      cookies.getCookie(page)?.let { put("cookie", it) }
+      put("referrer", page)
+      put("userAgent", web.settings.userAgentString)
+      put("media", items)
+    }
+    MainActivity.capture(item.toString())
+    toast("WinDM: getting the video…")
   }
 
   private fun showUrl(url: String?) {

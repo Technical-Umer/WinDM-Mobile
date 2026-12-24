@@ -349,10 +349,16 @@ export function App() {
   // a YouTube video → Download video.
   const openAdd = (u: string) => setMobileModal({ kind: "add", url: u });
   const openVideo = (raw: string) => {
-    // WinDM reads YouTube videos and Shorts itself: say so at once for other sites instead of a window that fails.
+    // WinDM reads YouTube, Dailymotion, Vimeo, Streamable, Pinterest, Reddit and X itself; Instagram, Facebook, TikTok
+    // and the like download through its browser. Say so at once for anything else instead of a window that fails.
     const a = androidVideoLink(raw);
     if (!a.ok) {
-      notify.error("Not supported yet", "WinDM downloads YouTube videos and Shorts, and direct file links. Videos from other sites, playlists and Spotify links aren't supported yet.");
+      if (a.browser) {
+        const site = a.browser;
+        notify.info(`${site} videos download through WinDM's browser`, "Open the post, play the video, then tap Download video.", { label: "Open", onClick: () => void api.openBrowser(raw).catch(() => {}) });
+        return;
+      }
+      notify.error("Not supported yet", "WinDM downloads videos from YouTube, X, Reddit, Pinterest, Vimeo, Dailymotion and Streamable, and direct file links. For other sites, open the page in WinDM's browser and tap Download video.");
       return;
     }
     setMobileModal({ kind: "video", url: a.url });

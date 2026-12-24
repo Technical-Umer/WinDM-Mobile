@@ -343,8 +343,13 @@ static FORMATS: std::sync::LazyLock<std::sync::Mutex<TtlCache<VideoInfo>>> = std
 /// up again (FEEDBACK #17).
 static RAW: std::sync::LazyLock<std::sync::Mutex<TtlCache<std::sync::Arc<Vec<u8>>>>> = std::sync::LazyLock::new(Default::default);
 
-/// Writes the remembered lookup of `url` to `info_cache` when that file is missing, so the download needn't read the
-/// page again (yt-dlp `--load-info-json`, or WinDM's own stream download).
+/// Keeps a lookup made elsewhere (a video caught in WinDM's browser, `sites::caught_doc`) as `url`'s, so its download
+/// uses it instead of asking the site.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // the browser catcher (android.rs)
+pub fn remember_lookup(url: &str, raw: Vec<u8>) {
+    RAW.locked().put(url.to_string(), std::sync::Arc::new(raw), std::time::Instant::now());
+}
+
 /// Forgets the lookup the window made for `url`, so the next `info_json` asks YouTube again (after a refused stream:
 /// the retry reused the window's refused links, device test 2026-12-10).
 pub fn forget_lookup(url: &str) {
@@ -352,6 +357,8 @@ pub fn forget_lookup(url: &str) {
     FORMATS.locked().forget(url);
 }
 
+/// Writes the remembered lookup of `url` to `info_cache` when that file is missing, so the download needn't read the
+/// page again (yt-dlp `--load-info-json`, or WinDM's own stream download).
 pub fn prime_info_cache(url: &str, info_cache: &Path) {
     if info_cache.exists() {
         return;
@@ -387,6 +394,10 @@ pub async fn info_json(url: &str, info_cache: &Path, cookies: Option<&Path>) -> 
 /// `/en/video/…` gave the web page itself as "Best quality", and the download failed with "extension html").
 async fn ytdlp_json(url: &str, cookies: Option<&Path>) -> Result<Vec<u8>, String> {
     let _ = cookies;
+    // Dailymotion, Vimeo, Streamable, Pinterest, Reddit, X (sites.rs); YouTube below.
+    if let Some(doc) = crate::sites::video_doc(url).await {
+        return serde_json::to_vec(&doc?).map_err(|e| e.to_string());
+    }
     youtube_innertube_json(url).await
 }
 
@@ -477,7 +488,7 @@ fn innertube_doc(v: &serde_json::Value, video_id: &str, ua: &str) -> Result<serd
 }
 
 /// Extracts the YouTube video ID from `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/shorts/`, or `m.youtube.com/watch?v=`.
-fn youtube_video_id(url: &str) -> Option<String> {
+pub fn youtube_video_id(url: &str) -> Option<String> {
     let u = url::Url::parse(url).ok()?;
     let host = u.host_str()?.to_ascii_lowercase();
     let segs: Vec<&str> = u.path_segments().map(|s| s.filter(|p| !p.is_empty()).collect()).unwrap_or_default();
@@ -844,10 +855,21 @@ pub async fn analyze_video(url: &str, cookies: Option<&Path>) -> Result<VideoInf
         }
         qualities.push(row);
     }
+    // No height known (a file without its size in the link): one row, the best there is.
+    if qualities.len() == 1 && formats.iter().any(has_video) {
+        let size = formats.iter().filter(|f| has_video(f)).filter_map(size).max();
+        qualities.push(q("9999", "Best available".to_string(), size));
+    }
     qualities[0].size = qualities.get(1).and_then(|q| q.size);
-    qualities.push(q("audio", "Audio only (MP3)", best_audio));
-    // Owner (FEEDBACK #30): one "Best audio" row; the MP3 / M4A / Opus choice stays in the window.
-    let audios = vec![q("audio", "Best audio", best_audio)];
+    // Audio only where the sound is a file of its own WinDM saves as it is (YouTube); sites whose sound is inside the
+    // video (X, Dailymotion, Streamable, Pinterest) offer video only.
+    let audios = if pick_streams(&formats, "audio").is_some() {
+        qualities.push(q("audio", "Audio only (MP3)", best_audio));
+        // Owner (FEEDBACK #30): one "Best audio" row; the MP3 / M4A / Opus choice stays in the window.
+        vec![q("audio", "Best audio", best_audio)]
+    } else {
+        Vec::new()
+    };
     Ok(VideoInfo {
         title: v["title"].as_str().unwrap_or("Video").to_string(),
         thumbnail: v["thumbnail"].as_str().map(String::from),
