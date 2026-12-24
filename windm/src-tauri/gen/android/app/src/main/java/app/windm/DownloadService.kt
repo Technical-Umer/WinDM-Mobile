@@ -1,4 +1,4 @@
-package app.windm.desktop
+package app.windm
 
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -104,7 +104,7 @@ class DownloadService : Service() {
     const val EXTRA_TITLE = "title"
     const val EXTRA_TEXT = "text"
     const val EXTRA_PROGRESS = "progress"
-    const val ACTION_PAUSE_ALL = "app.windm.desktop.PAUSE_ALL"
+    const val ACTION_PAUSE_ALL = "app.windm.PAUSE_ALL"
 
     @Volatile
     var running = false

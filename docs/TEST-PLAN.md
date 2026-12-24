@@ -1,11 +1,11 @@
-# WinDM-Mobile full test plan (adb)
+# WinDM full test plan (adb)
 
 For a test run on a real phone over adb, before a demo. Each step: what to do, then **Pass** = what should happen.
 Take a screenshot at every step (`adb exec-out screencap -p > NN-name.png`) and note PASS / FAIL / SKIP with the
 reason. Find buttons from the screenshot, tap with `adb shell input tap X Y`, type with `adb shell input text`, go
 back with `adb shell input keyevent 4`.
 
-Keep `adb logcat -v time --pid $(adb shell pidof app.windm.desktop)` running into a file the whole time (restart it
+Keep `adb logcat -v time --pid $(adb shell pidof app.windm)` running into a file the whole time (restart it
 after the app restarts). Report any `FATAL`, `AndroidRuntime`, `NoSuchMethodError` or `WinDM` lines.
 
 Test links (all free, legal content):
@@ -19,9 +19,9 @@ Test links (all free, legal content):
 - Page for the Site grabber: `https://proof.ovh.net/files/` (a list of test files); for SVGs `https://getbootstrap.com/`
 
 ## 0. Install and first start
-1. `adb uninstall app.windm.desktop` then `adb install -r WinDM-Mobile-test.apk`. **Pass:** Success. (A new
+1. `adb uninstall app.windm` then `adb install -r WinDM.apk`. **Pass:** Success. (A new
    build doesn't install over an old one yet: known, parked.)
-2. Launch (`adb shell monkey -p app.windm.desktop 1`). **Pass:** the notification permission prompt appears
+2. Launch (`adb shell monkey -p app.windm 1`). **Pass:** the notification permission prompt appears
    (Android 13+); after Allow, Downloads opens with an empty list, no crash.
 
 ## 1. File downloads
@@ -45,7 +45,7 @@ Test links (all free, legal content):
     asked.
 
 ## 2. Sharing to WinDM
-11. Share a link: `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<small file link>" -n app.windm.desktop/.MainActivity`.
+11. Share a link: `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<small file link>" -n app.windm/.MainActivity`.
     **Pass:** the Add download window opens with the link filled in.
 12. Copy a link to the clipboard (`adb shell am broadcast` isn't reliable: type it into any text field and copy, or
     skip) and open WinDM. **Pass:** a "Link copied" banner offers to download it.
@@ -86,7 +86,7 @@ Test links (all free, legal content):
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.
 32. Advanced › Proxy › Custom: enter any user name and password, save. Force-stop
-    (`adb shell am force-stop app.windm.desktop`) and relaunch. **Pass:** the user name is still there and the
+    (`adb shell am force-stop app.windm`) and relaunch. **Pass:** the user name is still there and the
     password shows as saved. Set the proxy back to None.
 
 ## 7. Other screens

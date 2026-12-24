@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to **WinDM-Mobile** are documented in this file.
+All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
+
+### Changed (2026-12-24): app ID and APK name
+- **App ID `app.windm`** (was `app.windm.desktop`, left from the Windows app). The Kotlin package moved to `app/windm/`, and Gradle (`namespace`, `applicationId`), the ProGuard keep rules and Rust's class lookup (`android.rs`) followed. The Tauri CLI regenerates its Kotlin files and the native bridge names (`Java_app_windm_…`) from the ID. Android treats this as a new app: uninstall the old WinDM once (its downloads list and settings don't carry over), and builds update over each other again from then on.
+- **The APK is `WinDM.apk`** (was `WinDM-Mobile-test.apk`), in `apk/` and from `tools/android-test-apk.sh`. The README, docs and issue template say "WinDM" / "WinDM for Android". The GitHub repository keeps its name, `WinDM-Mobile`.
 
 ### Added (2026-12-24): first-time tour; no tooltips
 - **Welcome tour** (`tour.tsx`): six short steps, shown once on first start. Each lights up one part of the screen (the rest dimmed, with a ring around it) and says what it's for: welcome, Paste link, the download filters, the Downloads / Torrents / Grabber tabs, the speed button, and More. Skip, Back, Next and progress dots; Esc skips. It waits for the Downloads page with nothing else open, and a link shared on first start comes first. **Settings › About › Welcome tour › Show** plays it again. A step whose part isn't on screen (a tablet's wider layout) shows its card in the middle.

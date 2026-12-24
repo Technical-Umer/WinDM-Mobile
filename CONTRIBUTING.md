@@ -1,4 +1,4 @@
-# Contributing to WinDM-Mobile
+# Contributing to WinDM for Android
 
 Thanks for helping. WinDM is a small project with one maintainer, so please keep these in mind:
 

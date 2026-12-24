@@ -174,7 +174,7 @@ pub mod jvm {
     use jni::JNIEnv;
     use std::sync::OnceLock;
 
-    const MAIN_ACTIVITY: &str = "app.windm.desktop.MainActivity";
+    const MAIN_ACTIVITY: &str = "app.windm.MainActivity";
 
     /// `MainActivity`'s class, loaded once. The context Tauri gives `ndk_context` is the Application, whose class is
     /// the framework's `android.app.Application` (device test 2026-12-10: every call was a NoSuchMethodError), and

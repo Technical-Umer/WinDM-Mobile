@@ -1,4 +1,4 @@
-package app.windm.desktop
+package app.windm
 
 import android.app.job.JobInfo
 import android.app.job.JobParameters

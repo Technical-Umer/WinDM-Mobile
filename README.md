@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="96" alt="WinDM-Mobile logo">
+  <img src="docs/images/logo.png" width="96" alt="WinDM logo">
 </p>
 
-<h1 align="center">WinDM-Mobile</h1>
+<h1 align="center">WinDM</h1>
 
 <p align="center">A fast download manager for Android: files, YouTube videos, file hosts and torrents in one list. No accounts,
 no ads, nothing to set up.</p>
 
-<p align="center"><a href="../../raw/main/apk/WinDM-Mobile-test.apk">Download the APK</a> · Free and open source · Android 7 and newer</p>
+<p align="center"><a href="../../raw/main/apk/WinDM.apk">Download the APK</a> · Free and open source · Android 7 and newer</p>
 
-WinDM-Mobile is the Android version of [WinDM](https://github.com/hsn00007/WinDM): the same download engine, a phone
+WinDM for Android is the phone version of [WinDM](https://github.com/hsn00007/WinDM) for Windows: the same download engine, a phone
 layout with a bottom bar, and Android's own share sheet, notifications and files apps. It isn't in the Play Store yet.
 
 ## What it does
@@ -27,7 +27,7 @@ layout with a bottom bar, and Android's own share sheet, notifications and files
 
 ## Install
 
-1. Download the latest test build, [`apk/WinDM-Mobile-test.apk`](../../raw/main/apk/WinDM-Mobile-test.apk) (arm64, Android 7 and newer).
+1. Download the latest test build, [`apk/WinDM.apk`](../../raw/main/apk/WinDM.apk) (arm64, Android 7 and newer).
    Each new build replaces this file.
 2. Open it on your phone. Android asks to allow installing apps from your browser or files app: allow it once.
 3. Test builds are signed with a test key. If an install fails with "App not installed", uninstall the older WinDM
@@ -73,7 +73,7 @@ problems, [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-WinDM-Mobile is released under the [MIT licence](LICENSE). It is based on
+WinDM for Android is released under the [MIT licence](LICENSE). It is based on
 [WinDM](https://github.com/hsn00007/WinDM) (MIT) and built on open-source libraries listed with their licences in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thanks to [Animate UI](https://animate-ui.com) for the switches,
 menus and dialogs, and [Hugeicons](https://hugeicons.com) (MIT) for the icons.

@@ -1,4 +1,4 @@
-package app.windm.desktop
+package app.windm
 
 import android.Manifest
 import android.content.ActivityNotFoundException

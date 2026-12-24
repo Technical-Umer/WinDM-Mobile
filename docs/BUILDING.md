@@ -1,4 +1,4 @@
-# Building WinDM-Mobile from source
+# Building WinDM for Android from source
 
 Builds on Linux, macOS or Windows.
 

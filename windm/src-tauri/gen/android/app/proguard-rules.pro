@@ -20,7 +20,7 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 # The Rust side calls these by name through JNI (android.rs, torrent.rs, media.rs): keep them in release builds.
--keep class app.windm.desktop.MainActivity {
+-keep class app.windm.MainActivity {
     public static *;
 }
--keep class app.windm.desktop.DownloadService { *; }
+-keep class app.windm.DownloadService { *; }

@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${KEYSTORE:?set KEYSTORE to your test keystore (keytool -genkeypair …)}"
 : "${KEY_PASS:?set KEY_PASS to its password}"
-OUT="${1:-WinDM-Mobile-test.apk}"
+OUT="${1:-WinDM.apk}"
 BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
 CODE=$(( 100000000 + ( $(date -u +%s) - $(date -u -d 2026-01-01 +%s) ) / 60 ))
 npx tauri android build --target aarch64 --apk --config "{\"bundle\":{\"android\":{\"versionCode\":$CODE}}}"

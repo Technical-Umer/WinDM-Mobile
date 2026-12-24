@@ -1,6 +1,6 @@
 # To do
 
-Open items for WinDM-Mobile, newest first.
+Open items for WinDM for Android, newest first.
 
 ## Bugs
 - **Test APKs won't install over the previous build** (reported 2026-12-10, build 100494990). The old app has to be
@@ -19,6 +19,5 @@ Open items for WinDM-Mobile, newest first.
 - Downloads on Android 14 or newer (user-initiated data transfer jobs)
 
 ## Decisions needed
-- The app ID is still `app.windm.desktop`. It can't change after publishing.
 - A release signing key (test builds use a test key).
 - How Android version numbers should work.

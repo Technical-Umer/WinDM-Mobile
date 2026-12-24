@@ -1,4 +1,4 @@
-package app.windm.desktop
+package app.windm
 
 import android.annotation.SuppressLint
 import android.content.Intent

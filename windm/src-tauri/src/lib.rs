@@ -1,4 +1,4 @@
-//! WinDM-Mobile: the Android app. One window (the page); prompts the engine raises (sign in, download limit) are
+//! WinDM for Android. One window (the page); prompts the engine raises (sign in, download limit) are
 //! shown inside it (`show_window`), Android's own parts (service, sharing, files) are in `android.rs`.
 
 use crate::lock::Lock;
@@ -56,7 +56,7 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "android")]
             {
-                let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm.desktop/files"));
+                let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm/files"));
                 let cache = app.path().app_cache_dir().unwrap_or_else(|_| data.join("cache"));
                 engine::init_dirs(data, cache);
             }
