@@ -2,6 +2,7 @@
 //! shown inside it (`show_window`), Android's own parts (service, sharing, files) are in `android.rs`.
 
 use crate::lock::Lock;
+mod adblock;
 mod android;
 mod aria2;
 mod commands;
@@ -64,6 +65,9 @@ pub fn run() {
                 let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm/files"));
                 let cache = app.path().app_cache_dir().unwrap_or_else(|_| data.join("cache"));
                 engine::init_dirs(data, cache);
+                // The browser's ad blocker: its saved engine, then the lists when a week old (adblock.rs). After the
+                // folders are known: it keeps its lists there.
+                tauri::async_runtime::spawn(adblock::start());
             }
             errors::init();
             let engine = engine::Engine::new(app.handle().clone());

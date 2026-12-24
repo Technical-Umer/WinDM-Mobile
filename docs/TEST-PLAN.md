@@ -105,6 +105,13 @@ Test links (all free, legal content):
     (`user_rotation 0`, `accelerometer_rotation 1`).
 37. In Add download with the keyboard open, press Back. **Pass:** the first Back only closes the keyboard; it
     doesn't start the download.
+38. More › Browser. **Pass:** the start page with "No bookmarks yet" and the ad block card; bottom bar ← → ⌂ 🛡 ⟳.
+    Open a file host's countdown page (a free GoFile link, a movie or file site you use). **Pass:** fewer ads; a
+    pop-up shows "Pop-up blocked: … · Open" at the top instead of taking over the page; the shield counts blocked
+    items. Tap the shield, turn "Block on this site" off. **Pass:** the page reloads with its ads. Turn it back on.
+39. On a page, tap ☆. **Pass:** "Added to bookmarks", the star turns blue; ⌂ shows its tile. Long-press the tile:
+    Rename, then Remove. **Pass:** the tile's name changes, then it's gone.
+40. Download through the browser with ad block on (a free GoFile link). **Pass:** the download is still caught.
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and

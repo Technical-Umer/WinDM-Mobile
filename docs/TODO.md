@@ -12,6 +12,8 @@ Open items for WinDM for Android, newest first.
 
 ## Not yet tested on a phone
 - In-app browser: catching a download (GoFile free link, a countdown host), cookies, magnets from a page
+- Browser ad block, pop-up blocker and bookmarks (2026-12-25): blocking on real pages (the emulator's WebView
+  couldn't render pages)
 - Video sites (2026-12-24): X, Pinterest, Vimeo, Dailymotion, Streamable links; Download video in the browser on
   Reddit, Instagram, TikTok and Facebook (separate picture and sound files joined)
 - Show in folder (new order: Files app, then Samsung My Files)

@@ -24,5 +24,7 @@
     public static *;
 }
 -keep class app.windm.DownloadService { *; }
+# The ad blocker's native methods (Rust, adblock.rs: Java_app_windm_AdBlock_*).
+-keep class app.windm.AdBlock { native <methods>; }
 # rustls-platform-verifier calls its Kotlin part through JNI (android::init_tls_verifier).
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }

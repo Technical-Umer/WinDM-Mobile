@@ -4,6 +4,34 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Added (2026-12-25): ad block, pop-up blocker and a cleaner browser with bookmarks
+- **Ad block in WinDM's browser** (`adblock.rs`, `AdBlock.kt`). It uses Brave's blocker (the `adblock` crate, MPL-2.0) with the lists uBlock Origin uses: EasyList, EasyPrivacy, uBlock filters, and AdGuard's pop-up and cookie-notice filters.
+  - **Lists:** downloaded at start once a week; an old copy is kept when a download fails.
+  - **Engine:** built once and saved as `engine.dat` (about 11 MB), which loads in a moment. Until the first download finishes, nothing is blocked; the shield says so.
+  - **Requests:** ads, trackers and ad pages are refused (`shouldInterceptRequest`).
+  - **Page parts:** ad boxes and cookie banners are hidden with a style. The page's own rules are applied when it shows, and the general rules for its classes and ids when it has loaded and again 3 s later. This runs through `evaluateJavascript`; pages still get no bridge into WinDM.
+- **Pop-up and redirect blocker:**
+  - **New windows:** `window.open` and `target=_blank` are blocked, with "Pop-up blocked: site · Open" in a bar at the top. A known ad is blocked quietly. A link to the same site opens in place.
+  - **Ad pages:** pages on the lists are stopped the same way, with Open.
+  - **App jumps:** jumps to other apps (Play Store, `intent:`) nobody tapped are stopped too.
+- **Shield** in the bottom bar: it shows how many ads and pop-ups were blocked on the page. It opens **Ad block**, with "Block ads and pop-ups" (every site) and "Block on this site" (off for a site that breaks).
+- **New design:**
+  - **Top:** ✕, a rounded address bar showing the site's name with a lock (https) or an info sign (http), ☆ to bookmark, and ⋮.
+  - **Bottom:** back, forward, home, the shield and reload.
+  - **Icons:** Material icons replace the text arrows.
+  - **Panels:** the menu (bookmark, Bookmarks, Ad block, Copy link, Share link, Close) and the other panels are Material bottom sheets.
+  - **Theme:** the browser has its own dark theme (`Theme.windm.Browser`).
+- **Bookmarks:** ☆ in the address bar adds or removes the page. The **start page** shows bookmarks as coloured letter tiles, 4 per row on a phone and more when wide. A long press gives Open, Rename and Remove. They're saved on the phone only. No history and no tabs (owner).
+- **Safer:**
+  - **Crashed pages:** if a page's process ends (Android needed the memory, or the page crashed), the browser opens that page again instead of WinDM closing. A page that ends it twice within a minute gets the start page.
+  - **Browser on its own:** the browser loads WinDM's library and the saved lists itself, for when Android brings back only the browser after closing WinDM in the background.
+  - **Enter key:** a hardware Enter key (a Bluetooth keyboard) now opens the typed address.
+- `tools/android-test-apk.sh`: `TARGET=x86_64` builds for an x86_64 emulator.
+- **Tests:**
+  - Rust: rules block and hide what they should; a saved engine loads back; `live_lists` (by hand) builds the real lists. Here that took 1.3 s, with each check under a few milliseconds; Google ads, PopAds and Analytics were blocked and Pixeldrain and GoFile downloads allowed.
+  - On an Android 13 emulator (software CPU): the start page, bookmark tiles, the menu, the shield and long-press panels, and Rename were checked; the engine built from the lists; the Kotlin → Rust calls worked, also with only the browser open; and a crashed page process no longer closed WinDM.
+  - Not checked: blocking inside live pages, because the emulator's WebView couldn't render pages under software emulation.
+
 ### Changed (2026-12-25): short file names everywhere
 - **File names are cut after 3 words** (was 5), with "…" and the extension, in every dialog: Download details, the download windows, the Download video window, the delete question, the "already running" limit message, "Already in your list", and the Download complete / Added / Started again messages. A tap on the name at the top of a dialog still shows it whole. The browser's "WinDM: downloading …" messages say 3 words too.
 - **Save to shows the folder only.** A finished video's row showed its whole file name after the folder (device test: four lines for a Facebook video). One helper (`saveFolder`) now gives every Save to row its folder.

@@ -3,4 +3,15 @@
     <style name="Theme.windm" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
     </style>
+
+    <!-- WinDM's browser (BrowserActivity): always dark, WinDM's blue for switches and buttons. -->
+    <style name="Theme.windm.Browser" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#78B8F0</item>
+        <item name="colorOnPrimary">#0B1A2A</item>
+        <item name="colorPrimaryContainer">#24435F</item>
+        <item name="colorSurface">#2B2B2B</item>
+        <item name="colorSurfaceContainerLow">#2B2B2B</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="android:windowBackground">#202020</item>
+    </style>
 </resources>

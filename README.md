@@ -22,6 +22,8 @@ layout with a bottom bar, and Android's own share sheet, notifications and files
   **Download video**.
 - **Torrents and magnet links.** You can pick which files you want, and see the trackers and peers.
 - **Site grabber.** It lists the files a page links to, grabs the page's SVGs, or saves the page as HTML.
+- **Its own browser** for file hosts' countdown pages: it catches downloads, has an ad blocker and pop-up blocker,
+  and keeps bookmarks.
 - **Share › WinDM** from any app (browser, YouTube, …). Magnet links and `.torrent` files open in WinDM too.
 - **Keeps going in the background.** A "Downloading…" notification shows the progress and has **Pause all**. On
   Android 14 and newer, a download you start has no daily time limit.
