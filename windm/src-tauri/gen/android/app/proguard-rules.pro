@@ -24,3 +24,5 @@
     public static *;
 }
 -keep class app.windm.DownloadService { *; }
+# rustls-platform-verifier calls its Kotlin part through JNI (android::init_tls_verifier).
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
