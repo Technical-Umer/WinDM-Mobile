@@ -225,7 +225,7 @@ impl Engine {
             let path = work.join(format!("{name}.{ext}"));
             files.push((f, path));
         }
-        let title = format!("{}{} [{}]", media::number_prefix(task.number), info["title"].as_str().unwrap_or("video"), info["id"].as_str().unwrap_or(""));
+        let title = format!("{}{}", media::number_prefix(task.number), media::titled(&info));
         let out = match task.video_name.as_deref() {
             Some(name) => task.path.join(format!("{name}.{out_ext}")),
             None => media::free_name(&task.path, &title, &out_ext),

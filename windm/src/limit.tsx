@@ -10,6 +10,7 @@ import { Grow } from "./ui/Card";
 import { useQuiet, WindowBody, WindowFooter } from "./ui/Window";
 import { c } from "./theme";
 import { useIsMobile } from "./responsive";
+import { shortenName } from "./ui/TapName";
 
 
 const useStyles = makeStyles({
@@ -47,7 +48,7 @@ export function LimitWindow({ taskId, state, inApp, onClose, onOpenSettings }: {
             {running.length} {running.length === 1 ? "download is" : "downloads are"} already running
           </span>
           <span className={mergeClasses(s.line, mobile && s.lineMobile)} title={task?.fileName}>
-            {task?.fileName ?? "The new download"} can't start: your limit is {limit} at the same time.
+            {task?.fileName ? shortenName(task.fileName) : "The new download"} can't start: your limit is {limit} at the same time.
           </span>
         </span>
       </div>
@@ -57,7 +58,7 @@ export function LimitWindow({ taskId, state, inApp, onClose, onOpenSettings }: {
             <div key={t.id} className={s.row}>
               <FileIcon task={t} size={20} />
               <span className={s.name} title={t.fileName}>
-                {t.fileName}
+                {shortenName(t.fileName)}
               </span>
               <span className={s.where}>
                 {t.kind === "torrent" ? "Torrents" : "Downloader"}

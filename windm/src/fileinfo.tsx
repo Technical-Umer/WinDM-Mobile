@@ -3,7 +3,7 @@
 // (FEEDBACK #2, owner 2026-11-25): hidden from WinDM's lists until Start download / Download later; Cancel deletes it.
 // Videos start early only when their quality was already picked on the page.
 import { useEffect, useRef, useState } from "react";
-import { TapName } from "./ui/TapName";
+import { shortenName, TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
@@ -436,7 +436,7 @@ export function AddWindow({
         {dup && (
           // Duplicate check (PRD 6.2): the same link is already in the list.
           <Note tone="warning" action={dup.status === "completed" ? <Button onClick={() => openOrSay(dup.id, false).catch(() => {})}>Open file</Button> : undefined}>
-            Already in your list: {dup.fileName} ({statusLabel[dup.status].toLowerCase()}). Starting it again saves a second copy.
+            Already in your list: {shortenName(dup.fileName)} ({statusLabel[dup.status].toLowerCase()}). Starting it again saves a second copy.
           </Note>
         )}
         <FormRow label="File name">

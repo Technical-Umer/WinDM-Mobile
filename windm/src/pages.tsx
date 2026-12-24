@@ -5,6 +5,7 @@ import { api, formatBytes, hostOf, Kind, statusLabel, Task, timeLeft } from "./a
 import { requestAndroidFolder } from "./FolderPicker";
 import { Dialog as V2Dialog } from "./ui/Dialog";
 import { Button as V2Button } from "./ui/Button";
+import { shortenName } from "./ui/TapName";
 
 /** Choose folder: WinDM's own folder browser (Android's system picker gives content:// links, not folders). */
 export async function pickFolder(current: string) {
@@ -79,7 +80,7 @@ export function RemoveDialog({ task, tasks, onClose }: { task?: Task | null; tas
       <div>
         {list.slice(0, 5).map((t) => (
           <Body1 key={t.id} block style={{ fontWeight: 600, overflowWrap: "anywhere" }}>
-            {t.fileName}
+            {shortenName(t.fileName)}
           </Body1>
         ))}
         {list.length > 5 && <Body1 block>and {list.length - 5} more</Body1>}

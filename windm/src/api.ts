@@ -663,6 +663,15 @@ export function phonePath(path: string): string {
   return path.replace(/^\/storage\/emulated\/0\//, "").replace(/^\/sdcard\//, "");
 }
 
+/** A download's folder for "Save to", without its file name (owner, 2026-12-25: a finished video's whole name made
+ *  the row three lines; the name is at the top of the dialog already). A file's or torrent's path ends with its name;
+ *  a video's does once it's finished (before, it's the folder). */
+export function saveFolder(t: { kind: Kind; path: string; fileName: string }): string {
+  const last = t.path.split(/[\\/]/).pop() ?? "";
+  const named = t.kind === "file" || t.kind === "torrent" || (!!t.fileName && last === t.fileName);
+  return phonePath(named ? t.path.replace(/[\\/][^\\/]*$/, "") : t.path);
+}
+
 export function hostOf(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");

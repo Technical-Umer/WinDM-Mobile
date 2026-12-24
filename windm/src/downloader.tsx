@@ -8,7 +8,7 @@ import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Tooltip } from "./ui/Tooltip";
 import { Spinner } from "./ui/Spinner";
 import { writeText } from "./clipboard";
-import { api, formatBytes, hostOf, phonePath, shortError, Task, timeLeft } from "./api";
+import { api, formatBytes, hostOf, phonePath, saveFolder, shortError, Task, timeLeft } from "./api";
 import { useLiveTask, useLiveTasks } from "./taskstore";
 import { FileIcon } from "./fileicon";
 import { RemoveDialog } from "./pages";
@@ -233,7 +233,7 @@ function Details({ task, openWindow, sheet }: { task: Task; openWindow: (id: str
   else if (t.stage) progress.push(["Now", t.stage]);
   const file: [string, React.ReactNode][] = [
     // The folder: the name is at the top already (the whole path took four lines, owner 2026-12-11).
-    ["Save to", phonePath(t.kind === "file" || t.kind === "torrent" ? t.path.replace(/[\\/][^\\/]*$/, "") : t.path) || "—"],
+    ["Save to", saveFolder(t) || "—"],
     ["Added", when(t.addedAt)],
   ];
   if (t.post) file.push(["After download", t.post]);

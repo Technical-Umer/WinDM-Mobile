@@ -338,6 +338,44 @@ function installTauriMock({ platform }) {
         post: null,
         playable: true,
       },
+      // A finished video with a long title (owner, 2026-12-25): its details show 3 words and the folder only.
+      {
+        id: "dl-5",
+        kind: "video",
+        quality: "best",
+        thumbnail: null,
+        source: null,
+        stage: null,
+        items: null,
+        infoHash: null,
+        uploaded: 0,
+        upSpeed: 0,
+        peers: null,
+        seeds: null,
+        peersSeen: null,
+        url: "https://www.facebook.com/watch/?v=1",
+        fileName: "He gets a big surprise but at what cost Katie Facebook.mp4",
+        path: "/storage/emulated/0/Download/WinDM/Downloader/Video/He gets a big surprise but at what cost Katie Facebook.mp4",
+        category: "video",
+        status: "completed",
+        downloaded: 1900000,
+        total: 1900000,
+        speed: 0,
+        error: null,
+        connections: 1,
+        addedAt: now - 600_000,
+        completedAt: now - 500_000,
+        queue: null,
+        speedLimitKbps: 0,
+        openWhenDone: false,
+        revealWhenDone: false,
+        shutdownWhenDone: false,
+        clip: null,
+        subs: null,
+        format: null,
+        checksum: null,
+        post: null,
+      },
       {
         id: "tor-1",
         kind: "torrent",
@@ -1328,6 +1366,19 @@ async function runViewportScenario(browser, vp) {
         failures.push(`[${vp.name} / Downloader] Download details of a finished download should have Open and Show in folder.`);
       } else if (Math.abs(openBox.y - folderBox.y) > 2) {
         failures.push(`[${vp.name} / Downloader] Open and Show in folder should sit on one row.`);
+      }
+      await closeActiveDialog();
+      await page.waitForTimeout(250);
+      // A finished video with a long title: its name cut after 3 words, Save to without the name (owner, 2026-12-25).
+      await dlCards.getByText(/He gets a big surprise/).first().click();
+      await page.waitForTimeout(250);
+      const sheet = page.locator('[role="dialog"]').last();
+      const sheetText = (await sheet.innerText().catch(() => "")) || "";
+      if (!sheetText.includes("He gets a…") || !sheetText.includes("Download/WinDM/Downloader/Video")) {
+        failures.push(`[${vp.name} / Downloader] A finished video's details should show "He gets a…" and its folder.`);
+      }
+      if (sheetText.includes("at what cost")) {
+        failures.push(`[${vp.name} / Downloader] A finished video's details should not show its whole name (Save to included).`);
       }
       await closeActiveDialog();
       // Close the underlying Details sheet if still open. Up to three layers can be open here (a popover, the

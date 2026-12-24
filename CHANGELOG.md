@@ -4,6 +4,12 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-25): short file names everywhere
+- **File names are cut after 3 words** (was 5), with "…" and the extension, in every dialog: Download details, the download windows, the Download video window, the delete question, the "already running" limit message, "Already in your list", and the Download complete / Added / Started again messages. A tap on the name at the top of a dialog still shows it whole. The browser's "WinDM: downloading …" messages say 3 words too.
+- **Save to shows the folder only.** A finished video's row showed its whole file name after the folder (device test: four lines for a Facebook video). One helper (`saveFolder`) now gives every Save to row its folder.
+- **Videos caught in the browser are named by their title only**, without the code yt-dlp-style names add in brackets ("[a1de37588d3b8da7]"), which for a caught video is just made from the page's address.
+- `tests/verify-responsive.mjs`: a finished video with a long title must show "He gets a…" and its folder, and not its whole name.
+
 ### Changed (2026-12-25): Reddit posts through WinDM's browser
 - **Reddit refused the post lookup on the phone too** (device test: a share link `/r/…/s/…` gave "The site answered 403"). Reddit answers apps only with a bot check, a script a browser must run. WinDM doesn't get around it. Reddit post, share and `redd.it` links now say "Reddit videos download through WinDM's browser", with **Open**: play the video, then tap Download video. The page plays Reddit's HLS list, which WinDM downloads (720p picture with separate sound in the check).
 - **`v.redd.it/<id>` links** are still read directly: Reddit's video server answers apps. WinDM gets the HLS list of qualities. The title is "Reddit video", since the post itself isn't read.

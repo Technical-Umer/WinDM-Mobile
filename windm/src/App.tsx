@@ -45,6 +45,7 @@ import { winuiStyleHooks } from "./controls";
 import { ErrorLogPage, errorText, useErrorLog } from "./errorlog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { motion, MotionConfig } from "motion/react";
+import { shortenName } from "./ui/TapName";
 
 // The speed box reads the speeds from the task store, so a running download re-renders only it (M6 part 2).
 const downSpeed = (ts: Task[]) => ts.filter((t) => t.status === "downloading").reduce((a, t) => a + t.speed, 0);
@@ -434,7 +435,7 @@ export function App() {
         if (t.status === "completed") cue("success");
         else if (t.status === "failed") cue("error");
         // failures show the error toast (errors.rs → error-logged)
-        if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => openOrSay(t.id, false).catch(() => {}) });
+        if (t.status === "completed") notify.success("Download complete", shortenName(t.fileName), { label: "Open", onClick: () => openOrSay(t.id, false).catch(() => {}) });
         refresh().catch(() => {});
       }),
     ];
@@ -700,7 +701,7 @@ export function App() {
       setDlFilter("all");
       revealRow(again[0].id);
     };
-    notify.info("Started again", again.length === 1 ? again[0].fileName : `${again.length} downloads`, { label: "Show", onClick: show });
+    notify.info("Started again", again.length === 1 ? shortenName(again[0].fileName) : `${again.length} downloads`, { label: "Show", onClick: show });
   }, [state?.tasks, go]);
 
   // The theme's solid base color (there's no see-through window on a phone).
@@ -1184,7 +1185,7 @@ export function App() {
                   go({ site: "links" });
                 }}
                 onBack={() => (canBack ? setNavStack((st) => ({ ...st, i: Math.max(0, st.i - 1) })) : go({ site: "links" }))}
-                onStarted={(id) => (state.settings.showDownloadWindow ? setWindowId(id) : notify.success("Added to Downloads", state.tasks.find((t) => t.id === id)?.fileName))}
+                onStarted={(id) => (state.settings.showDownloadWindow ? setWindowId(id) : notify.success("Added to Downloads", shortenName(state.tasks.find((t) => t.id === id)?.fileName ?? "")))}
               />
             ) : mode === "downloader" ? (
               <DownloaderHome

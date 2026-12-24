@@ -176,13 +176,23 @@ pub fn clean_stem(s: &str) -> String {
     clean.trim().to_string()
 }
 
+/// "Title [id]", yt-dlp's video name; only the title for a video caught in WinDM's browser, whose id is just a code
+/// made from the page's address (owner, 2026-12-25: "[a1de37588d3b8da7]" in a Facebook video's name).
+pub fn titled(info: &serde_json::Value) -> String {
+    let title = info["title"].as_str().unwrap_or("video");
+    match info["id"].as_str().filter(|id| !id.is_empty() && info["extractor_key"] != "Browser") {
+        Some(id) => format!("{title} [{id}]"),
+        None => title.to_string(),
+    }
+}
+
 /// The name (no extension) of a video or song (owner, 2026-11-28: one name, so File already exists can be asked first): "07 - Title [id]" or "Artist - Title" for a Spotify song.
 pub fn video_base(info: Option<&serde_json::Value>, number: Option<u32>, song: Option<&SongTags>) -> Option<String> {
     let raw = match song {
         Some(s) => format!("{} - {}", s.artists, s.title),
         None => {
             let info = info?;
-            format!("{} [{}]", info["title"].as_str().unwrap_or("video"), info["id"].as_str().unwrap_or(""))
+            titled(info)
         }
     };
     let base = clean_stem(&format!("{}{raw}", number_prefix(number)));

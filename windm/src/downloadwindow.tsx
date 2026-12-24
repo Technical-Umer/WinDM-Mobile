@@ -6,7 +6,7 @@ import { TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { Checkbox, Switch } from "./ui/Toggles";
-import { api, formatBytes, hostOf, normalizeUrl, phonePath, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
+import { api, formatBytes, hostOf, normalizeUrl, phonePath, saveFolder, Segments, Settings, shortError, Task, TaskOptions, timeLeft, TorrentFile } from "./api";
 import { I } from "./icons";
 import { Button } from "./ui/Button";
 import { Field, NumberField } from "./ui/Field";
@@ -499,7 +499,7 @@ function FileWindow({ task, appLimitKbps = 0, onClose }: { task: Task; appLimitK
             </DetailRow>
           )}
           {urlError && <DetailRow label="" value={urlError} color={c.critical} />}
-          <DetailRow label="Save to" value={phonePath(task.kind === "file" ? task.path.replace(/[\\/][^\\/]*$/, "") : task.path)}>
+          <DetailRow label="Save to" value={saveFolder(task)}>
             <CardButton label="Open folder" icon={<I.Folder size={16} />} onClick={() => openOrSay(task.id, true).catch(() => {})} />
           </DetailRow>
           <DetailRow label="Resume" value={resumable} />

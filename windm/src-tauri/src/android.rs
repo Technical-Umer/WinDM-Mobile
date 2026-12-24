@@ -495,7 +495,10 @@ pub async fn add_caught_video(engine: std::sync::Arc<crate::engine::Engine>, app
             }
             crate::errors::note(&app, "Video", &page, "Caught in the browser");
             let _ = tauri::Emitter::emit(&app, "windm-added", t.file_name.clone());
-            let name: String = title.unwrap_or_else(|| "the video".into()).chars().take(60).collect();
+            // The first 3 words (owner, 2026-12-25: names stay short everywhere).
+            let title = title.unwrap_or_else(|| "the video".into());
+            let words: Vec<&str> = title.split_whitespace().collect();
+            let name = if words.len() > 3 { format!("{}…", words[..3].join(" ")) } else { title.clone() };
             toast(&format!("WinDM: downloading {name}"));
         }
         Err(e) => {

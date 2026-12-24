@@ -307,7 +307,7 @@ class BrowserActivity : AppCompatActivity() {
       mimeType?.takeIf { it.isNotBlank() }?.let { put("mime", it) }
     }
     MainActivity.capture(item.toString())
-    toast("WinDM: downloading $name")
+    toast("WinDM: downloading ${shortName(name)}")
   }
 
   /**
@@ -360,6 +360,14 @@ class BrowserActivity : AppCompatActivity() {
     }
     MainActivity.capture(item.toString())
     toast("WinDM: getting the video…")
+  }
+
+  /** The first 3 words of a file name, with its extension (owner, 2026-12-25: names stay short everywhere). */
+  private fun shortName(name: String): String {
+    val dot = name.lastIndexOf('.')
+    val ext = if (dot > 0 && name.length - dot <= 6 && !name.substring(dot).contains(' ')) name.substring(dot) else ""
+    val words = (if (ext.isEmpty()) name else name.substring(0, dot)).split(Regex("[\\s_]+")).filter { it.isNotEmpty() }
+    return if (words.size <= 3) name else words.take(3).joinToString(" ") + "…" + ext
   }
 
   private fun showUrl(url: String?) {
