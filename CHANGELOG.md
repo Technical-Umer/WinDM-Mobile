@@ -4,10 +4,15 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-25): Reddit posts through WinDM's browser
+- **Reddit refused the post lookup on the phone too** (device test: a share link `/r/…/s/…` gave "The site answered 403"). Reddit answers apps only with a bot check, a script a browser must run. WinDM doesn't get around it. Reddit post, share and `redd.it` links now say "Reddit videos download through WinDM's browser", with **Open**: play the video, then tap Download video. The page plays Reddit's HLS list, which WinDM downloads (720p picture with separate sound in the check).
+- **`v.redd.it/<id>` links** are still read directly: Reddit's video server answers apps. WinDM gets the HLS list of qualities. The title is "Reddit video", since the post itself isn't read.
+- The post `.json` reader and its test are removed.
+
 ### Added (2026-12-24): videos from X, Reddit, Pinterest, Vimeo, Dailymotion, Streamable; Instagram and others through the browser
 - **Six more video sites, read by WinDM itself** (`sites.rs`), each from the site's own public player or embed answer, no login. A pasted or shared post link opens the Download video window with the title, uploader and qualities, as for YouTube:
   - **X / Twitter** (`x.com`, `twitter.com` …/status/…): X's embed answer, or FixTweet's open API when X refuses it. Plain MP4s with sound, up to 1080p.
-  - **Reddit** posts (also `redd.it`, `v.redd.it` and share links `/r/…/s/…`): the post's `.json`. Picture-only MP4 plus the HLS sound, or the HLS stream, joined on the phone.
+  - **Reddit** posts: the post's `.json` (replaced on 2026-12-25 by the browser, see above).
   - **Pinterest** pins (also `pin.it`, story pins): MP4s and HLS.
   - **Vimeo** (also unlisted `vimeo.com/<id>/<hash>` and `player.vimeo.com`): HLS with separate sound.
   - **Dailymotion** (also `dai.ly`): HLS.

@@ -16,9 +16,10 @@ layout with a bottom bar, and Android's own share sheet, notifications and files
 
 - **Downloads files from direct links**, Google Drive, Pixeldrain and GoFile (with a premium token). Each download
   uses several connections and can be paused and resumed. There are speed limits.
-- **Downloads videos from YouTube, X, Reddit, Pinterest, Vimeo, Dailymotion and Streamable.** Paste or share a post's
+- **Downloads videos from YouTube, X, Pinterest, Vimeo, Dailymotion and Streamable.** Paste or share a post's
   link: WinDM reads the site itself and joins the video and sound on the phone.
-- **Instagram, Facebook, TikTok and other sites through WinDM's browser.** Play the video, then tap **Download video**.
+- **Reddit, Instagram, Facebook, TikTok and other sites through WinDM's browser.** Play the video, then tap
+  **Download video**.
 - **Torrents and magnet links.** You can pick which files you want, and see the trackers and peers.
 - **Site grabber.** It lists the files a page links to, grabs the page's SVGs, or saves the page as HTML.
 - **Share › WinDM** from any app (browser, YouTube, …). Magnet links and `.torrent` files open in WinDM too.

@@ -1,11 +1,12 @@
-//! Video readers for sites other than YouTube (owner, 2026-12-24): Dailymotion, Vimeo, Streamable, Pinterest, Reddit
-//! and X / Twitter. Like the YouTube reader (`media.rs`), each turns a post's link into the yt-dlp-style JSON the rest
+//! Video readers for sites other than YouTube (owner, 2026-12-24): Dailymotion, Vimeo, Streamable, Pinterest,
+//! Reddit's video server (v.redd.it) and X / Twitter. Like the YouTube reader (`media.rs`), each turns a post's link into the yt-dlp-style JSON the rest
 //! of WinDM reads (`formats` with plain MP4 files and HLS streams), so picking a quality, downloading and joining work
 //! the same. Every site's answer is read by a pure function, tested on real answers (fetched 2026-12-24).
 //!
 //! Each reader uses the site's own public player or embed answer, the way its embedded player does; nothing needs a
-//! login. Sites that need one (Instagram, Facebook) or block apps (TikTok) aren't read here: WinDM's browser catches
-//! what their pages play instead.
+//! login. Sites that need one (Instagram, Facebook) or block apps (TikTok, Reddit's posts) aren't read here: WinDM's
+//! browser catches what their pages play instead. Reddit answers apps only with a bot check (a script a browser must
+//! run, device test 2026-12-25), which WinDM doesn't get around; its video server answers.
 
 use serde_json::{json, Value};
 
@@ -21,8 +22,8 @@ pub enum Site {
     Streamable(String),
     /// A pin's id, or a pin.it short link to follow first.
     Pinterest(PinLink),
-    /// A post link (its `.json` is the post), or a short / share / v.redd.it link to follow first.
-    Reddit(String),
+    /// A video on Reddit's video server (`v.redd.it/<id>`): its HLS list of qualities.
+    RedditVideo(String),
     X(String),
 }
 
@@ -79,10 +80,8 @@ pub fn site_of(link: &str) -> Option<Site> {
             let id: String = p.get(i + 1)?.rsplit("--").next()?.chars().filter(|c| c.is_ascii_digit()).collect();
             (!id.is_empty()).then_some(Site::Pinterest(PinLink::Id(id)))
         }
-        "reddit.com" | "old.reddit.com" | "new.reddit.com" | "redd.it" | "v.redd.it" => {
-            let post = host == "redd.it" || host == "v.redd.it" || p.iter().any(|s| s == "comments") || (p.len() >= 4 && p[0] == "r" && p[2] == "s");
-            post.then(|| Site::Reddit(link.trim().to_string()))
-        }
+        // Reddit's posts go through WinDM's browser (their pages need a browser); its video server answers.
+        "v.redd.it" => first.filter(|i| id_ok(i)).map(|i| Site::RedditVideo(i.to_string())),
         "x.com" | "twitter.com" | "mobile.twitter.com" | "mobile.x.com" | "fxtwitter.com" | "vxtwitter.com" | "fixupx.com" => {
             let i = p.iter().position(|s| s == "status" || s == "statuses")?;
             let id: String = p.get(i + 1)?.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -265,47 +264,6 @@ pub fn read_pinterest(v: &Value) -> Result<(String, Vec<(String, String, u64, u6
     Ok((title.to_string(), out))
 }
 
-/// A Reddit post's `.json`: title, author, the video (`reddit_video`, also of a crosspost) as its picture-only MP4
-/// (`fallback_url`), its HLS playlist (picture and sound), size and length.
-pub struct RedditVideo {
-    pub id: String,
-    pub title: String,
-    pub author: Option<String>,
-    pub fallback: String,
-    pub hls: Option<String>,
-    pub width: Option<u64>,
-    pub height: Option<u64>,
-    pub duration: Option<f64>,
-}
-
-pub fn read_reddit(v: &Value) -> Result<RedditVideo, String> {
-    let post = &v[0]["data"]["children"][0]["data"];
-    if post.is_null() {
-        return Err(match v["reason"].as_str() {
-            Some("private") => "This subreddit is private.".into(),
-            Some("quarantined") => "This subreddit is quarantined (Reddit needs a login for it).".into(),
-            _ => "Reddit didn't give this post.".to_string(),
-        });
-    }
-    let rv = [&post["secure_media"]["reddit_video"], &post["media"]["reddit_video"], &post["crosspost_parent_list"][0]["secure_media"]["reddit_video"], &post["crosspost_parent_list"][0]["media"]["reddit_video"]]
-        .into_iter()
-        .find(|x| x["fallback_url"].is_string())
-        .ok_or("This Reddit post has no Reddit video (a link to another site, or a picture).")?;
-    let unescape = |s: &str| s.replace("&amp;", "&");
-    let fallback = unescape(rv["fallback_url"].as_str().unwrap_or(""));
-    let id = fallback.split("v.redd.it/").nth(1).and_then(|r| r.split('/').next()).unwrap_or("video").to_string();
-    Ok(RedditVideo {
-        id,
-        title: post["title"].as_str().unwrap_or("").to_string(),
-        author: post["author"].as_str().map(String::from),
-        fallback,
-        hls: rv["hls_url"].as_str().map(unescape),
-        width: rv["width"].as_u64(),
-        height: rv["height"].as_u64(),
-        duration: rv["duration"].as_f64(),
-    })
-}
-
 /// X's embed answer (`cdn.syndication.twimg.com/tweet-result`): the post's text, author and its videos' MP4s as
 /// (url, bitrate, width, height). Only the first video of a post with several.
 pub fn read_x_syndication(v: &Value) -> Result<(String, Option<String>, Vec<(String, u64)>), String> {
@@ -437,7 +395,7 @@ async fn hls_of(client: &reqwest::Client, master: &str) -> Vec<Value> {
     }
 }
 
-/// Where a short link leads (pin.it, Reddit share and v.redd.it links).
+/// Where a short link leads (pin.it).
 async fn follow(client: &reqwest::Client, link: &str) -> Result<String, String> {
     let r = get(client, link, &[]).await?;
     Ok(r.url().to_string())
@@ -500,21 +458,12 @@ async fn read(client: &reqwest::Client, site: Site) -> Result<Value, String> {
             }
             doc(&id, &title, None, dur, None, "Pinterest", formats)
         }
-        Site::Reddit(link) => {
-            // Short, share and v.redd.it links lead to the post page; its .json is the post.
-            let page = if url::Url::parse(&link).is_ok_and(|u| segs(&u).iter().any(|s| s == "comments")) { link } else { follow(client, &link).await? };
-            let mut u = url::Url::parse(&page).map_err(|_| "That isn't a Reddit post link.".to_string())?;
-            u.set_query(None);
-            u.set_fragment(None);
-            let json_url = format!("{}.json", u.as_str().trim_end_matches('/'));
-            let v = get_json(client, &json_url, &[]).await?;
-            let r = read_reddit(&v)?;
-            // The picture-only MP4 plus the HLS playlist's sound (or HLS picture and sound together).
-            let mut formats = vec![mp4("fallback", &r.fallback, r.width, r.height, None, false, BROWSER_UA)];
-            if let Some(h) = &r.hls {
-                formats.extend(hls_of(client, h).await);
+        Site::RedditVideo(id) => {
+            let formats = hls_of(client, &format!("https://v.redd.it/{id}/HLSPlaylist.m3u8")).await;
+            if formats.is_empty() {
+                return Err("Reddit's video server doesn't have this video. Open the post in WinDM's browser, play it, then tap Download video.".into());
             }
-            doc(&r.id, &r.title, r.author.as_deref(), r.duration, None, "Reddit", formats)
+            doc(&id, "Reddit video", None, None, None, "Reddit", formats)
         }
         Site::X(id) => {
             // X's own embed answer first; FixTweet (open-source, api.fxtwitter.com) when X doesn't give it.
@@ -735,7 +684,7 @@ mod tests {
             "https://streamable.com/dnd1",
             "https://www.pinterest.com/pin/1084663891475263837/",
             "https://x.com/elonmusk/status/1585341984679469056",
-            "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/",
+            "https://v.redd.it/a2mdj5d57qyc1",
         ] {
             match crate::media::analyze_video(link, None).await {
                 Ok(i) => println!("WIN {link}\n    {} · {:?} · {:?}", i.title, i.qualities.iter().map(|q| format!("{}={}{}", q.id, q.label, q.size.map(|s| format!(" ({}MB)", s / 1_000_000)).unwrap_or_default())).collect::<Vec<_>>(), i.audios.len()),
@@ -764,6 +713,7 @@ mod tests {
             ("one HLS quality + newer file", vec![x_mp4.clone(), master.clone()]),
             ("DASH", vec!["https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd".into()]),
             ("muxed MP4", vec![x_mp4.clone()]),
+            ("Reddit page", vec!["https://v.redd.it/a2mdj5d57qyc1/HLSPlaylist.m3u8?a=1&v=1&f=sd".into()]),
             ("nothing usable", vec!["https://example.com/a.mp4".into()]),
         ];
         for (name, links) in cases {
@@ -817,9 +767,10 @@ mod tests {
         assert_eq!(site_of("https://streamable.com/dnd1"), Some(Site::Streamable("dnd1".into())));
         assert_eq!(site_of("https://www.pinterest.com/pin/664281013778109217/"), Some(Site::Pinterest(PinLink::Id("664281013778109217".into()))));
         assert_eq!(site_of("https://pin.it/3Xyz12"), Some(Site::Pinterest(PinLink::Short("https://pin.it/3Xyz12".into()))));
-        assert!(matches!(site_of("https://www.reddit.com/r/videos/comments/abc123/funny/"), Some(Site::Reddit(_))));
-        assert!(matches!(site_of("https://www.reddit.com/r/videos/s/Xy12Ab"), Some(Site::Reddit(_))));
-        assert!(matches!(site_of("https://v.redd.it/abc123"), Some(Site::Reddit(_))));
+        assert_eq!(site_of("https://v.redd.it/abc123"), Some(Site::RedditVideo("abc123".into())));
+        // Posts and share links go through the browser (Reddit's bot check).
+        assert_eq!(site_of("https://www.reddit.com/r/videos/comments/abc123/funny/"), None);
+        assert_eq!(site_of("https://www.reddit.com/r/videos/s/Xy12Ab"), None);
         assert_eq!(site_of("https://x.com/user/status/1585341984679469056?s=20"), Some(Site::X("1585341984679469056".into())));
         assert_eq!(site_of("https://twitter.com/user/status/20"), Some(Site::X("20".into())));
         assert_eq!(site_of("https://www.reddit.com/r/videos/"), None);
@@ -896,17 +847,7 @@ mod tests {
     }
 
     #[test]
-    fn reddit_and_x_answers_are_read() {
-        let rd = json!([{"data": {"children": [{"data": {"title": "Funny clip", "author": "someone", "secure_media": {"reddit_video": {"fallback_url": "https://v.redd.it/abc123/DASH_720.mp4?source=fallback", "hls_url": "https://v.redd.it/abc123/HLSPlaylist.m3u8?a=1&amp;v=1", "width": 1280, "height": 720, "duration": 31}}}}]}}]);
-        let r = read_reddit(&rd).unwrap();
-        assert_eq!(r.id, "abc123");
-        assert_eq!(r.title, "Funny clip");
-        assert_eq!(r.hls.as_deref(), Some("https://v.redd.it/abc123/HLSPlaylist.m3u8?a=1&v=1"));
-        assert_eq!(r.height, Some(720));
-        let cross = json!([{"data": {"children": [{"data": {"title": "x", "crosspost_parent_list": [{"secure_media": {"reddit_video": {"fallback_url": "https://v.redd.it/zz9/DASH_480.mp4"}}}]}}]}}]);
-        assert_eq!(read_reddit(&cross).unwrap().id, "zz9");
-        assert!(read_reddit(&json!([{"data": {"children": [{"data": {"title": "a picture", "url": "https://i.redd.it/a.jpg"}}]}}])).is_err());
-
+    fn x_answers_are_read() {
         let syn = json!({"text": "Entering Twitter HQ", "user": {"screen_name": "elonmusk"}, "mediaDetails": [{"type": "video", "video_info": {"variants": [{"content_type": "application/x-mpegURL", "url": "https://video.twimg.com/a.m3u8"}, {"content_type": "video/mp4", "bitrate": 2176000, "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/avc1/1280x720/a.mp4"}]}}]});
         let (text, user, mp4s) = read_x_syndication(&syn).unwrap();
         assert_eq!((text.as_str(), user.as_deref()), ("Entering Twitter HQ", Some("elonmusk")));

@@ -698,12 +698,16 @@ const BROWSER_VIDEO_SITES: Record<string, string> = {
   "threads.net": "Threads",
   "threads.com": "Threads",
   "linkedin.com": "LinkedIn",
+  // Reddit answers apps with a bot check (device test 2026-12-25); its pages play in a browser. v.redd.it is read.
+  "reddit.com": "Reddit",
+  "redd.it": "Reddit",
 };
 
 /**
  * What the Android app can do with a video link. It reads YouTube (a video that is part of a playlist opens as that
- * one video), Dailymotion, Vimeo, Streamable, Pinterest, Reddit and X itself (media.rs, sites.rs; keep in step with
- * `sites::site_of`). Instagram, Facebook, TikTok and the like open in WinDM's browser (`browser`: the site's name).
+ * one video), Dailymotion, Vimeo, Streamable, Pinterest, Reddit's video server (v.redd.it) and X itself (media.rs,
+ * sites.rs; keep in step with `sites::site_of`). Reddit posts, Instagram, Facebook, TikTok and the like open in WinDM's
+ * browser (`browser`: the site's name).
  */
 export function androidVideoLink(url: string): { ok: true; url: string } | { ok: false; browser?: string } {
   let u: URL;
@@ -729,7 +733,7 @@ export function androidVideoLink(url: string): { ok: true; url: string } | { ok:
   if (host === "streamable.com" && /^\/(e\/|o\/|s\/)?[a-z0-9]+/i.test(path)) return yes;
   if (host === "pin.it" && path.length > 1) return yes;
   if (/(^|\.)pinterest\.[a-z.]+$/.test(host) && /\/pin\/[^/]+/.test(path)) return yes;
-  if ((host === "reddit.com" && (/\/comments\//.test(path) || /^\/r\/[^/]+\/s\/[^/]+/.test(path))) || ((host === "redd.it" || host === "v.redd.it") && path.length > 1)) return yes;
+  if (host === "v.redd.it" && path.length > 1) return yes;
   if (["x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com"].includes(host) && /\/status(es)?\/\d+/.test(path)) return yes;
   const browser = Object.entries(BROWSER_VIDEO_SITES).find(([d]) => host === d || host.endsWith("." + d));
   if (browser) return { ok: false, browser: browser[1] };

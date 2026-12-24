@@ -12,8 +12,8 @@ Open items for WinDM for Android, newest first.
 
 ## Not yet tested on a phone
 - In-app browser: catching a download (GoFile free link, a countdown host), cookies, magnets from a page
-- Video sites (2026-12-24): X, Reddit, Pinterest, Vimeo, Dailymotion, Streamable links; Download video in the browser
-  on Instagram, TikTok and Facebook (separate picture and sound files joined)
+- Video sites (2026-12-24): X, Pinterest, Vimeo, Dailymotion, Streamable links; Download video in the browser on
+  Reddit, Instagram, TikTok and Facebook (separate picture and sound files joined)
 - Show in folder (new order: Files app, then Samsung My Files)
 - Choosing a download folder (scoped storage rework)
 - Downloads with the screen off for 30–60 minutes (doze)
