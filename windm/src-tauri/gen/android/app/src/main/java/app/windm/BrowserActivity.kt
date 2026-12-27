@@ -152,7 +152,7 @@ class BrowserActivity : AppCompatActivity() {
       setBackgroundColor(BAR)
     }
     // ✕ closes the page and shows the start page; on the start page it closes the browser (owner, 2026-12-27).
-    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (pageShown()) closePage() else finish() }
+    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (startShown()) finish() else closePage() }
     val pill = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
@@ -411,8 +411,9 @@ class BrowserActivity : AppCompatActivity() {
           }
           startShown() && hasPage() -> hideStart()
           web.canGoBack() && !backIsBlank() -> web.goBack()
-          // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27).
-          pageShown() -> closePage()
+          // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27). Anything
+          // but the start page counts (an error page has no web address).
+          !startShown() -> closePage()
           else -> finish()
         }
       }
@@ -485,7 +486,7 @@ class BrowserActivity : AppCompatActivity() {
     when {
       startShown() && hasPage() -> hideStart()
       web.canGoBack() && !backIsBlank() -> web.goBack()
-      pageShown() -> closePage()
+      !startShown() -> closePage()
     }
   }
 
@@ -495,9 +496,6 @@ class BrowserActivity : AppCompatActivity() {
     val i = list.currentIndex
     return i > 0 && list.getItemAtIndex(i - 1)?.url == "about:blank"
   }
-
-  /** A web page is on screen (not the start page). */
-  private fun pageShown() = hasPage() && !startShown()
 
   /** Closes the page: a blank page with no history behind the start page, so Back there leaves the browser. */
   private fun closePage() {
@@ -1279,7 +1277,7 @@ class BrowserActivity : AppCompatActivity() {
   private fun updateArrows() {
     if (!::back.isInitialized) return
     back.alpha = if (web.canGoBack() || hasPage()) 1f else 0.35f
-    close.contentDescription = if (pageShown()) "Close the page" else "Close the browser"
+    close.contentDescription = if (startShown()) "Close the browser" else "Close the page"
     forward.alpha = if (web.canGoForward() && !startShown()) 1f else 0.35f
     reload.alpha = if (hasPage() && !startShown()) 1f else 0.35f
   }

@@ -4,6 +4,10 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-27): blank main screen; ✕ closed the browser on Instagram
+- **WinDM's screen sometimes came back blank** after leaving the browser open (3 of about 24 returns in the phone test of build 100519464). Taps still worked, so the page was there but not drawn. WinDM now makes its page draw again when its screen comes back (on resume and on window focus), by hiding and showing its WebView in the same frame. Not yet confirmed on the phone, since the blank screen was rare.
+- **✕ closed the browser instead of showing its start page** after Download video on an Instagram reel (owner). ✕ decided between "close the page" and "close the browser" by whether a web address was showing, and something on that page made the check fail. Now ✕, and Back on a first page, close the browser only from the start page itself; anything else (an error page too) shows the start page.
+
 ### Fixed (2026-12-27): browser fixes from the phone test of build 100519163
 - **Back no longer shows a white page.** After going back to the start page (Back or ✕) and opening another page, Back landed on the blank page the closed one left in the history (4 of 4 tries). Back now goes to the start page there, and landing on a blank page shows the start page.
 - **The bar names the app** for sites whose "Open app" button doesn't say which app (Instagram's): "Didn't open the Instagram app", from the site you're on.

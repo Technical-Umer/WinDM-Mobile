@@ -121,6 +121,9 @@ Test links (all free, legal content):
     Instagram" and says "Didn't open the Instagram app". The bar stays until ✕ or the next page.
 43. Open a page, go to the start page (Back or ✕), open another page, press Back. **Pass:** the start page, not a
     white page. Open a page, press Home, tap WinDM's icon, then Browser. **Pass:** the same page, still open.
+44. With a page open in the browser, go back to WinDM (its icon, or Browser's ✕ › …) 10 times. **Pass:** WinDM's
+    screen is drawn every time (never blank). On an Instagram reel, tap Download video, then ✕. **Pass:** the
+    browser's start page, not out of the browser.
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and
