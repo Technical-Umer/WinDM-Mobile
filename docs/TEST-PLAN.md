@@ -115,6 +115,9 @@ Test links (all free, legal content):
 41. Open a page, follow one link, then press Back twice. **Pass:** the first Back goes to the earlier page, the second
     to the browser's start page (not WinDM's Downloads). On a page, tap ✕. **Pass:** the start page. On the start
     page, ✕ or Back. **Pass:** WinDM's Downloads.
+42. Share a Threads post link to WinDM (Threads › Share › WinDM, or copy the link), then Open in the browser.
+    **Pass:** the post's web page stays in WinDM's browser; a bar says "Didn't open the Threads app · Open app".
+    Tapping Open app opens Threads. Same with an Instagram reel link.
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and

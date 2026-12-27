@@ -4,6 +4,12 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-27): the browser no longer jumps to other apps
+- A shared or copied Threads link opened in WinDM's browser jumped to the Threads app (owner). Links to other apps (Threads, Instagram, Facebook, TikTok, YouTube, X, the Play Store, `intent:` links …) are never opened by themselves now, whether from the page, a frame inside it or a pop-up, tapped or not. A bar says "Didn't open the Threads app · Open app" for when you want it.
+- A link that jumps to an app before any page has shown (a short link) opens the web page it names instead, when it names one (`browser_fallback_url`).
+- Magnet links still go to WinDM's Add torrent.
+- Before, the browser only stopped jumps from the page itself that nobody tapped, with ad block on.
+
 ### Changed (2026-12-27): ✕ and Back stay in the browser
 - On a page, **✕** closes the page and shows the browser's start page instead of leaving the browser. **Back** on the first page of a visit does the same (Back still goes back through the page's history first). The closed page leaves no history behind, so on the start page ✕ and Back close the browser.
 - The bottom ← works on the first page too, going to the start page.

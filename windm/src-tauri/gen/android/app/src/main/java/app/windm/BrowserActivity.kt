@@ -72,7 +72,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Requests on the ad lists are refused (`AdBlock`, Brave's blocker in Rust), and the page's ad boxes and cookie
  *   banners hidden with a style.
  * - Pop-ups (new windows) are blocked, with "Open" in a bar for one you wanted; a link to the same site opens here.
- *   Pages on the lists, and jumps to other apps nobody tapped, are stopped the same way.
+ *   Pages on the lists are stopped the same way. Links to other apps (Threads, Instagram …) never open by themselves.
  * - The shield shows how many were blocked; it turns ad block off everywhere or for one site.
  * - Bookmarks (☆ in the address bar) show as tiles on the start page. No history and no tabs (owner).
  */
@@ -113,6 +113,8 @@ class BrowserActivity : AppCompatActivity() {
   @Volatile private var pageUrl = ""
   /** A blocked page the user chose to open anyway. */
   @Volatile private var allowOnce: String? = null
+  /** The last web page an app link sent the browser to (so a page that keeps jumping doesn't loop). */
+  private var lastFallback: String? = null
   private val blocked = AtomicInteger(0)
   private val createdAt = System.currentTimeMillis()
 
@@ -232,13 +234,8 @@ class BrowserActivity : AppCompatActivity() {
         val uri = request.url
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") {
-          // A jump to another app (Play Store, intent:) nobody tapped: what redirect ads do.
-          if (request.isForMainFrame && !request.hasGesture() && blocking(web.url) && scheme != "magnet") {
-            countBlocked()
-            showNotice("Blocked a jump to another app", "Open") { leave(uri) }
-            return true
-          }
-          return leave(uri)
+          appLink(uri, request.isForMainFrame)
+          return true
         }
         val url = uri.toString()
         if (request.isForMainFrame && url != allowOnce && blocking(web.url) && AdBlock.block(url, web.url ?: "", "document")) {
@@ -454,7 +451,7 @@ class BrowserActivity : AppCompatActivity() {
     val url = when {
       t.startsWith("http://", true) || t.startsWith("https://", true) -> t
       t.startsWith("magnet:", true) -> {
-        leave(Uri.parse(t))
+        MainActivity.offerTorrent(this, t)
         return
       }
       !t.contains(' ') && t.contains('.') -> "https://$t"
@@ -498,16 +495,48 @@ class BrowserActivity : AppCompatActivity() {
   }
 
   /**
-   * Whether a link leaves the page: magnets go to WinDM's Add torrent; app links (intent:, market:, mailto: …) to the
-   * app that takes them; http(s) stays here.
+   * A page asked for a link that isn't a web page. Magnets go to WinDM's Add torrent. Any other app link (Threads,
+   * Instagram, YouTube, the Play Store, intent: …) is never opened by itself (owner, 2026-12-27: a shared Threads link
+   * jumped from WinDM's browser to the Threads app): a bar offers "Open app". A link that jumps to an app before any
+   * page has shown (a short link) opens the web page it names instead, when it names one.
    */
-  private fun leave(uri: Uri): Boolean {
-    val scheme = uri.scheme?.lowercase() ?: return true
-    if (scheme == "http" || scheme == "https") return false
+  private fun appLink(uri: Uri, mainFrame: Boolean) {
+    val scheme = uri.scheme?.lowercase() ?: return
     if (scheme == "magnet") {
       MainActivity.offerTorrent(this, uri.toString())
-      return true
+      return
     }
+    if (scheme in INERT) return
+    val intent = try {
+      if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, uri)
+    } catch (_: Exception) {
+      null
+    }
+    val fallback = intent?.getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    if (mainFrame && !hasPage() && fallback != null && fallback != lastFallback) {
+      lastFallback = fallback
+      web.loadUrl(fallback)
+      return
+    }
+    val app = appName(intent, scheme)
+    main.post { showNotice(if (app != null) "Didn't open the $app app" else "Didn't open another app", "Open app") { openApp(uri) } }
+  }
+
+  /** The app a link is for, by its package or scheme: Android's own name for it when WinDM may see the app. */
+  private fun appName(intent: Intent?, scheme: String): String? {
+    val pkg = intent?.`package`
+    if (pkg != null) {
+      try {
+        return packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+      } catch (_: Exception) {}
+      APP_PACKAGES[pkg]?.let { return it }
+    }
+    return APP_SCHEMES[(intent?.scheme ?: scheme).lowercase()]
+  }
+
+  /** "Open app" in the bar: the app that takes the link (an intent: link's web page when no app does). */
+  private fun openApp(uri: Uri) {
+    val scheme = uri.scheme?.lowercase() ?: return
     try {
       val intent = if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, uri)
       intent.addCategory(Intent.CATEGORY_BROWSABLE)
@@ -525,7 +554,6 @@ class BrowserActivity : AppCompatActivity() {
         if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("http://"))) web.loadUrl(fallback)
       }
     }
-    return true
   }
 
   // ------------------------------------------------------------------ ad block
@@ -575,7 +603,7 @@ class BrowserActivity : AppCompatActivity() {
   private fun popup(url: String, gesture: Boolean) {
     val page = web.url ?: ""
     if (!url.startsWith("http")) {
-      if (gesture) leave(Uri.parse(url)) else countBlocked()
+      appLink(Uri.parse(url), mainFrame = false)
       return
     }
     if (!blocking(page) || (gesture && sameSite(url, page))) {
@@ -1283,6 +1311,21 @@ class BrowserActivity : AppCompatActivity() {
     private val TILE_COLORS = intArrayOf(
       Color.parseColor("#4F7FD9"), Color.parseColor("#D9604F"), Color.parseColor("#3FA374"), Color.parseColor("#B067C8"),
       Color.parseColor("#D9912E"), Color.parseColor("#2F9FB3"), Color.parseColor("#C95A82"), Color.parseColor("#7A8A4B"),
+    )
+    /** Links that open nothing. */
+    private val INERT = setOf("about", "data", "blob", "javascript", "file", "content")
+    private val APP_PACKAGES = mapOf(
+      "com.instagram.barcelona" to "Threads", "com.instagram.android" to "Instagram", "com.facebook.katana" to "Facebook",
+      "com.facebook.orca" to "Messenger", "com.zhiliaoapp.musically" to "TikTok", "com.ss.android.ugc.trill" to "TikTok",
+      "com.twitter.android" to "X", "com.reddit.frontpage" to "Reddit", "com.google.android.youtube" to "YouTube",
+      "com.android.vending" to "Play Store", "com.pinterest" to "Pinterest", "com.whatsapp" to "WhatsApp",
+      "org.telegram.messenger" to "Telegram", "com.snapchat.android" to "Snapchat", "com.linkedin.android" to "LinkedIn",
+    )
+    private val APP_SCHEMES = mapOf(
+      "barcelona" to "Threads", "instagram" to "Instagram", "fb" to "Facebook", "fb-messenger" to "Messenger",
+      "snssdk1233" to "TikTok", "snssdk1128" to "TikTok", "tiktok" to "TikTok", "twitter" to "X", "reddit" to "Reddit",
+      "youtube" to "YouTube", "vnd.youtube" to "YouTube", "market" to "Play Store", "pinterest" to "Pinterest",
+      "whatsapp" to "WhatsApp", "tg" to "Telegram", "snapchat" to "Snapchat", "linkedin" to "LinkedIn",
     )
     private val IMAGE = listOf(".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".ico")
     private val MEDIA = listOf(".mp4", ".webm", ".m3u8", ".mpd", ".mp3", ".m4a", ".ts", ".m4s")
