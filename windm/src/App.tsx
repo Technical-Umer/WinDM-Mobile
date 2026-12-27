@@ -159,7 +159,9 @@ const useStyles = makeStyles({
   },
   // Error log (Open, Solved, Activity): its entries are cards, so no gray panel around them (owner, 2026-11-28).
   mainPlain: { backgroundColor: "transparent" },
-  mainMobile: { borderTopLeftRadius: 0 },
+  // A short page (bigger text, or the phone lying down): the toolbar, types and status chips scroll away with the list.
+  // Fixed, they left the list 14 px at Larger lying down (owner, 2026-12-29).
+  mainMobile: { borderTopLeftRadius: 0, "@media (max-height: 640px)": { overflowY: "auto", overflowX: "hidden" } },
   // Settings: a frosted pop-up over WinDM (owner's reference)
   dim: { position: "absolute", inset: 0, zIndex: 30, backgroundColor: "var(--windm-smoke)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" },
   dimMobile: { padding: 0 },
@@ -234,6 +236,11 @@ export function App() {
   const [navStack, setNavStack] = useState<{ list: Nav[]; i: number }>({ list: [{ section: "downloader", page: "home", site: "links" }], i: 0 });
   const nav = navStack.list[navStack.i];
   const [showErrors, setShowErrors] = useState(false);
+  // Every page starts at its top (a short page scrolls as a whole, mainMobile).
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [nav.section, showErrors]);
   const [link, setLink] = useState("");
   const go = useCallback((n: Partial<Nav>) => {
     setShowErrors(false);
@@ -1145,7 +1152,7 @@ export function App() {
             )}
           </div>
           )}
-          <main className={mergeClasses(s.main, isMobile && s.mainMobile, showErrors && s.mainPlain)}>
+          <main ref={mainRef} className={mergeClasses(s.main, isMobile && s.mainMobile, showErrors && s.mainPlain)}>
             {pending && (
               <MessageBar intent="warning">
                 <MessageBarBody>

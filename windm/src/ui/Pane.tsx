@@ -48,9 +48,15 @@ const useStyles = makeStyles({
     top: 0,
     left: 0,
     bottom: 0,
-    width: "240px",
+    width: "280px",
     maxWidth: "85%",
     boxSizing: "border-box",
+    padding: "10px",
+    gap: "4px",
+    // Phone sizes (owner, 2026-12-29: the list looked too small beside the rest): finger-high rows, 15 px words and
+    // 20 px icons instead of the desktop sidebar's 30 / 13 / 16.
+    "& .fui-NavItem": { minHeight: "46px", paddingInline: "14px", columnGap: "14px", fontSize: "15px", lineHeight: "20px" },
+    "& .fui-NavItem svg": { width: "20px", height: "20px" },
     borderTopWidth: 0,
     borderBottomWidth: 0,
     borderLeftWidth: 0,

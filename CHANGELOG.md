@@ -4,6 +4,11 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-29): Settings page list size; Downloads scrolls with bigger text
+- **The Settings page list (☰) has phone sizes** (owner: too small beside the rest): 46 px rows, 15 px words and 20 px icons in a 280 px panel, instead of the desktop sidebar's 30 / 13 / 16 in 240 px.
+- **Downloads and Torrents scroll as a whole on a short page** (owner: with bigger text the list couldn't be scrolled). The toolbar, file types and status chips were fixed, and with Larger text and the phone lying down they left the list 14 px. On pages under 640 px high (Large, Larger, or lying down) they now scroll away with the list, as the Grabber does; on a normal upright page they stay.
+- `tests/verify-responsive.mjs`: the last download can be reached at normal text and at Larger lying down; the page list's rows, words and icons keep their sizes.
+
 ### Fixed (2026-12-28): drop-downs reopened on closing; bigger text in landscape
 - **A drop-down closes when its button is tapped again** (owner). Since drop-downs close at once (build 100519623), the tap that closed one reached the button and opened it again. A drop-down that closed now opens only from the next tap or key (`useOncePerTap`, ui/Instant.tsx).
 - **Large and Larger text fits in landscape** (phone test of build 100519623: ✕, ⋮ and the right and bottom edges were off the screen; portrait was fine). The zoom was worked out from the whole screen's width, but in landscape the navigation bar and camera cut-out take a strip of it. It now uses the page's own width, again whenever that changes.

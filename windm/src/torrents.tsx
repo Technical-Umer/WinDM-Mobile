@@ -89,6 +89,8 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: "8px",
     padding: "2px 0 12px",
+    // A short page: the whole page scrolls, not only the list (App's mainMobile).
+    "@media (max-height: 640px)": { flex: "0 0 auto", overflowY: "visible", overflowX: "visible" },
   },
   mCard: {
     display: "flex",

@@ -91,7 +91,7 @@ Test links (all free, legal content):
 30. Appearance: Theme offers Dark, Light, Custom only (no Frosted pop-ups, no Animated icons). Switch Light / Dark.
     **Pass:** the whole app follows. Custom: tap the accent swatch. **Pass:** a grid of colors; a picked one colors
     buttons and switches. Size › Large, then Larger. **Pass:** text and buttons grow, nothing cut off, upright and lying
-    down; Normal puts it back. In Settings open Speed, then Appearance, press Back. **Pass:** Speed; Back again goes on back, and closes
+    down, and Downloads scrolls to its last item; Normal puts it back. In Settings open Speed, then Appearance, press Back. **Pass:** Speed; Back again goes on back, and closes
     Settings only from the first page.
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.

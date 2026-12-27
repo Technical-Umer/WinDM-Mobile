@@ -1623,6 +1623,28 @@ async function runViewportScenario(browser, vp) {
     }
     if (backs < 4 || pagesSeen.size < 4) failures.push(`[${vp.name} / Settings] Back should step back through the pages visited before closing Settings (closed after ${backs} Back, ${pagesSeen.size} pages).`);
     if ((await page.locator('[role="dialog"]').count()) > 0) failures.push(`[${vp.name} / Settings] Back on the first page should close Settings.`);
+    // A finger's swipe reaches the last download, whatever the page's height (owner, 2026-12-29: with bigger text the
+    // fixed toolbar and filters left the list no room). At the end of the scroll the last card is whole on screen.
+    const listReachable = async (when) => {
+      const r = await page.evaluate(() => {
+        const list = document.querySelector('[role="list"][aria-label="Downloads"]');
+        const nav = document.querySelector('[data-testid="mobile-bottom-nav"]').getBoundingClientRect();
+        let box = list;
+        while (box && !(["auto", "scroll"].includes(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight + 1)) box = box.parentElement;
+        const cards = [...list.children];
+        const last = cards[cards.length - 1];
+        if (box) box.scrollTop = box.scrollHeight;
+        const b = last.getBoundingClientRect();
+        const area = (box ?? list).getBoundingClientRect();
+        const seen = Math.min(b.bottom, area.bottom, nav.top) - Math.max(b.top, area.top);
+        if (box) box.scrollTop = 0;
+        return { room: Math.round(area.height), card: Math.round(b.height), seen: Math.round(seen) };
+      });
+      if (r.seen < Math.min(r.card, r.room) - 2 || r.room < 120) failures.push(`[${vp.name} / Downloads] The list should scroll to its last download (${when}): ${JSON.stringify(r)}.`);
+    };
+    await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /Downloads/i }).click();
+    await page.waitForTimeout(250);
+    await listReachable("normal text");
     // Appearance: Dark, Light, Custom only; no Frosted pop-ups or Animated icons; Size zooms; Custom's colors pick.
     await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
     await page.waitForTimeout(200);
@@ -1631,6 +1653,10 @@ async function runViewportScenario(browser, vp) {
     const dlg = page.locator('[role="dialog"]').last();
     await clickIfVisible(dlg.getByRole("button", { name: /Show pages/i }));
     await page.waitForTimeout(150);
+    // The page list: finger-sized rows and readable words (owner, 2026-12-29).
+    const item = await dlg.locator(".fui-NavItem").first().evaluate((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize), e.querySelector("svg").getBoundingClientRect().width]);
+    if (item[0] < 44 || item[1] < 15 || item[2] < 19) failures.push(`[${vp.name} / Settings] The page list looks too small: row ${item[0]}, text ${item[1]}, icon ${item[2]} px.`);
+    await assertLayout(page, failures, `${vp.name} / Settings page list`, { isMobile: true, expectBottomNav: false });
     await dlg.getByText("Appearance", { exact: true }).first().click();
     await page.waitForTimeout(250);
     const text = await dlg.innerText();
@@ -1721,6 +1747,7 @@ async function runViewportScenario(browser, vp) {
     await page.setViewportSize({ width: vp.height, height: vp.width });
     await page.waitForTimeout(400);
     await fits("Larger, turned");
+    if (vp.height > vp.width) await listReachable("Larger, lying down");
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.waitForTimeout(400);
     await fits("Larger, turned back");
