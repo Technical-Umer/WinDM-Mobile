@@ -85,6 +85,9 @@ class BrowserActivity : AppCompatActivity() {
   private lateinit var back: ImageView
   private lateinit var forward: ImageView
   private lateinit var reload: ImageView
+  private lateinit var close: ImageView
+  /** After ✕: the blank page's history is cleared once it has loaded, so Back doesn't return to the closed page. */
+  private var clearAfterBlank = false
   private lateinit var shield: ImageView
   private lateinit var badge: TextView
   private lateinit var startPage: ScrollView
@@ -144,7 +147,8 @@ class BrowserActivity : AppCompatActivity() {
       setPadding(dp(4), dp(6), dp(4), dp(6))
       setBackgroundColor(BAR)
     }
-    val close = iconButton(R.drawable.ic_b_close, "Close the browser") { finish() }
+    // ✕ closes the page and shows the start page; on the start page it closes the browser (owner, 2026-12-27).
+    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (pageShown()) closePage() else finish() }
     val pill = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
@@ -279,6 +283,10 @@ class BrowserActivity : AppCompatActivity() {
       }
 
       override fun onPageFinished(view: WebView, url: String) {
+        if (clearAfterBlank && url == "about:blank") {
+          clearAfterBlank = false
+          view.clearHistory()
+        }
         loading = false
         showUrl()
         progress.visibility = View.INVISIBLE
@@ -398,6 +406,8 @@ class BrowserActivity : AppCompatActivity() {
           }
           startShown() && hasPage() -> hideStart()
           web.canGoBack() -> web.goBack()
+          // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27).
+          pageShown() -> closePage()
           else -> finish()
         }
       }
@@ -460,7 +470,22 @@ class BrowserActivity : AppCompatActivity() {
     when {
       startShown() && hasPage() -> hideStart()
       web.canGoBack() -> web.goBack()
+      pageShown() -> closePage()
     }
+  }
+
+  /** A web page is on screen (not the start page). */
+  private fun pageShown() = hasPage() && !startShown()
+
+  /** Closes the page: a blank page with no history behind the start page, so Back there leaves the browser. */
+  private fun closePage() {
+    web.stopLoading()
+    clearAfterBlank = true
+    web.loadUrl("about:blank")
+    synchronized(media) { media.clear() }
+    blocked.set(0)
+    hideNotice()
+    showStart()
   }
 
   private fun hasPage() = web.url?.startsWith("http") == true
@@ -1198,7 +1223,8 @@ class BrowserActivity : AppCompatActivity() {
 
   private fun updateArrows() {
     if (!::back.isInitialized) return
-    back.alpha = if (web.canGoBack() || (startShown() && hasPage())) 1f else 0.35f
+    back.alpha = if (web.canGoBack() || hasPage()) 1f else 0.35f
+    close.contentDescription = if (pageShown()) "Close the page" else "Close the browser"
     forward.alpha = if (web.canGoForward() && !startShown()) 1f else 0.35f
     reload.alpha = if (hasPage() && !startShown()) 1f else 0.35f
   }

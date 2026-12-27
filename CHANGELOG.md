@@ -4,6 +4,10 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-27): ✕ and Back stay in the browser
+- On a page, **✕** closes the page and shows the browser's start page instead of leaving the browser. **Back** on the first page of a visit does the same (Back still goes back through the page's history first). The closed page leaves no history behind, so on the start page ✕ and Back close the browser.
+- The bottom ← works on the first page too, going to the start page.
+
 ### Added (2026-12-25): ad block, pop-up blocker and a cleaner browser with bookmarks
 - **Ad block in WinDM's browser** (`adblock.rs`, `AdBlock.kt`). It uses Brave's blocker (the `adblock` crate, MPL-2.0) with the lists uBlock Origin uses: EasyList, EasyPrivacy, uBlock filters, and AdGuard's pop-up and cookie-notice filters.
   - **Lists:** downloaded at start once a week; an old copy is kept when a download fails.

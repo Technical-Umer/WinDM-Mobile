@@ -112,6 +112,9 @@ Test links (all free, legal content):
 39. On a page, tap ☆. **Pass:** "Added to bookmarks", the star turns blue; ⌂ shows its tile. Long-press the tile:
     Rename, then Remove. **Pass:** the tile's name changes, then it's gone.
 40. Download through the browser with ad block on (a free GoFile link). **Pass:** the download is still caught.
+41. Open a page, follow one link, then press Back twice. **Pass:** the first Back goes to the earlier page, the second
+    to the browser's start page (not WinDM's Downloads). On a page, tap ✕. **Pass:** the start page. On the start
+    page, ✕ or Back. **Pass:** WinDM's Downloads.
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and
