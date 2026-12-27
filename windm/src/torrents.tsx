@@ -354,7 +354,7 @@ export function TorrentsPage({
       </CardToolbar>
 
       {isMobile && (
-        <div className={s.filterStrip} role="tablist" aria-label="Torrent filters">
+        <div className={s.filterStrip} role="tablist" data-chips="" aria-label="Torrent filters">
           {torrentFilters
             .filter((f) => MOBILE_FILTER_IDS.has(f.id))
             .map((f) => {

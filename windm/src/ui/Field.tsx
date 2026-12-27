@@ -6,6 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/animate-ui/
 import { Select as AnimateSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/animate-ui/ui/select";
 import { cn } from "@/lib/utils";
 import { FROST } from "./frost";
+import { INSTANT, Instant } from "./Instant";
 import { c, size } from "../theme";
 import { I, selectChevron } from "../icons";
 import { useIsMobile } from "../responsive";
@@ -225,28 +226,31 @@ export function Select({
   const options = Children.toArray(children).filter(isValidElement) as ReactElement<{ value: string; text?: string; children?: ReactNode; disabled?: boolean }>[];
   const picked = selectedOptions?.[0];
   return (
-    <AnimateSelect
-      value={picked}
-      disabled={disabled}
-      onValueChange={(v) => {
-        const o = options.find((x) => x.props.value === v);
-        onOptionSelect?.(null, { optionValue: v, optionText: o?.props.text ?? (typeof o?.props.children === "string" ? o.props.children : undefined) });
-      }}
-    >
-      {/* One field look (owner, v1.9.9 test #5; Figma "Drop-down"): filled like the text / number / time fields, no
-          border, 8 px corners, 13 px text, padding 10 / 8, chevron in secondary text. Measured before: 6 px corners,
-          a 0.8 px border, 14 px text and Animate UI's input/30 fill. */}
-      <SelectTrigger size="sm" icon={chevron === "down" ? selectChevron : undefined} className={cn(SELECT_LOOK, "max-w-full", mobile && "min-h-10 h-10", className)} style={style} aria-label={ariaLabel} data-cuelume-select="" data-cuelume-emphasis="subtle">
-        <SelectValue placeholder={placeholder}>{value}</SelectValue>
-      </SelectTrigger>
-      <SelectContent position="popper" collisionPadding={8} className={cn("max-h-80 max-w-[calc(100vw-16px)]", FROST)}>
-        {options.map((o) => (
-          <SelectItem key={o.props.value} value={o.props.value} disabled={o.props.disabled} data-cuelume-select="" data-cuelume-emphasis="subtle">
-            {o.props.children}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </AnimateSelect>
+    // The whole of it: its value cross-faded for 0.4 s after a pick, cut off while it did.
+    <Instant>
+      <AnimateSelect
+        value={picked}
+        disabled={disabled}
+        onValueChange={(v) => {
+          const o = options.find((x) => x.props.value === v);
+          onOptionSelect?.(null, { optionValue: v, optionText: o?.props.text ?? (typeof o?.props.children === "string" ? o.props.children : undefined) });
+        }}
+      >
+        {/* One field look (owner, v1.9.9 test #5; Figma "Drop-down"): filled like the text / number / time fields, no
+            border, 8 px corners, 13 px text, padding 10 / 8, chevron in secondary text. Measured before: 6 px corners,
+            a 0.8 px border, 14 px text and Animate UI's input/30 fill. */}
+        <SelectTrigger size="sm" icon={chevron === "down" ? selectChevron : undefined} className={cn(SELECT_LOOK, "max-w-full", mobile && "min-h-10 h-10", className)} style={style} aria-label={ariaLabel} data-cuelume-select="" data-cuelume-emphasis="subtle">
+          <SelectValue placeholder={placeholder}>{value}</SelectValue>
+        </SelectTrigger>
+        <SelectContent {...INSTANT} position="popper" collisionPadding={8} className={cn("max-h-80 max-w-[calc(100vw-16px)]", FROST)}>
+          {options.map((o) => (
+            <SelectItem key={o.props.value} value={o.props.value} disabled={o.props.disabled} data-cuelume-select="" data-cuelume-emphasis="subtle">
+              {o.props.children}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </AnimateSelect>
+    </Instant>
   );
 }
 
@@ -350,7 +354,9 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
           <Arrows onUp={() => step(1)} onDown={() => step(-1)} />
         </span>
       </PopoverAnchor>
+      <Instant>
       <PopoverContent
+        {...INSTANT}
         align="start"
         collisionPadding={8}
         className={cn("w-auto max-w-[calc(100vw-16px)] flex-row gap-0 p-1", FROST)}
@@ -362,6 +368,7 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
         <TimeColumn label="Minute" items={Array.from({ length: 60 }, (_, i) => i)} picked={m} show={pad} onPick={(v) => put(h, v)} />
         <TimeColumn label="AM or PM" items={[0, 1]} picked={pm ? 1 : 0} show={(v) => (v ? "PM" : "AM")} onPick={(v) => put(to24(h12, v === 1), m)} />
       </PopoverContent>
+      </Instant>
     </Popover>
   );
 }
@@ -444,7 +451,8 @@ export function ColorField({ value, onChange, label, className }: { value: strin
             <I.Unfold />
           </span>
         </PopoverAnchor>
-        <PopoverContent align="end" className="w-auto p-2">
+        <Instant>
+        <PopoverContent {...INSTANT} align="end" className="w-auto p-2">
           <div className={s.colorGrid} role="listbox" aria-label={label}>
             {PALETTE.map((hex) => (
               <button
@@ -463,6 +471,7 @@ export function ColorField({ value, onChange, label, className }: { value: strin
             ))}
           </div>
         </PopoverContent>
+        </Instant>
       </Popover>
     </span>
   );

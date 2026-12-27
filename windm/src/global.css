@@ -98,7 +98,9 @@ input, textarea, [contenteditable="true"], .selectable { -webkit-user-select: te
 :root:not(.dark) :is(.fui-Input, .fui-Textarea, .fui-SearchBox, .fui-SpinButton, [data-slot="select-trigger"], [data-slot="input"], textarea) {
   box-shadow: inset 0 0 0 1px var(--v2-fieldLine);
 }
-:root:not(.dark) [role="tablist"] { box-shadow: inset 0 0 0 1px var(--v2-divider); }
+/* Not the phone's status chips (All, Unfinished, Finished …): each has its own line, a box around them was one too many
+   (owner, 2026-12-28). */
+:root:not(.dark) [role="tablist"]:not([data-chips]) { box-shadow: inset 0 0 0 1px var(--v2-divider); }
 /* Speed box (Settings › Speed, owner 2026-11-28, design B): number + unit drop-down are one box, so the field line goes
    around the box, not around each part. */
 :root:not(.dark) [data-speedbox] :is(.fui-SpinButton, [data-slot="select-trigger"]) { box-shadow: none; }

@@ -10,6 +10,7 @@ import * as DM from "@/components/animate-ui/ui/dropdown-menu";
 import * as CM from "@/components/animate-ui/ui/context-menu";
 import { cn } from "@/lib/utils";
 import { FROST } from "./frost";
+import { INSTANT, Instant } from "./Instant";
 import { useIsMobile } from "../responsive";
 
 type Kind = "dropdown" | "context";
@@ -96,9 +97,11 @@ export function MenuSurface({ children, className, style }: { children: ReactNod
   const Content =
     ctx.kind === "context" ? (ctx.sub ? CM.ContextMenuSubContent : CM.ContextMenuContent) : ctx.sub ? DM.DropdownMenuSubContent : DM.DropdownMenuContent;
   const content = (
-    <Content collisionPadding={8} className={cn(CONTENT, className)} style={style}>
-      <MenuCtx.Provider value={{ ...ctx, inContent: true, sub: false }}>{children}</MenuCtx.Provider>
-    </Content>
+    <Instant>
+      <Content {...INSTANT} collisionPadding={8} className={cn(CONTENT, className)} style={style}>
+        <MenuCtx.Provider value={{ ...ctx, inContent: true, sub: false }}>{children}</MenuCtx.Provider>
+      </Content>
+    </Instant>
   );
   // A submenu is drawn in its own portal: inside the parent list it was cut off by the list's frost (a backdrop blur
   // on an element keeps fixed children inside it) and "Add to queue" opened hidden (owner, v1.9.5 test #2).
@@ -244,9 +247,11 @@ export function MenuAt({ x, y, onClose, children, className }: { x: number; y: n
       <DM.DropdownMenuTrigger asChild>
         <span aria-hidden style={{ position: "fixed", left: pos.left, top: pos.top, width: 0, height: 0 }} />
       </DM.DropdownMenuTrigger>
-      <DM.DropdownMenuContent ref={fit} collisionPadding={8} updatePositionStrategy="always" className={cn(CONTENT, "min-w-60", className)} sideOffset={2}>
+      <Instant>
+      <DM.DropdownMenuContent {...INSTANT} ref={fit} collisionPadding={8} updatePositionStrategy="always" className={cn(CONTENT, "min-w-60", className)} sideOffset={2}>
         <MenuCtx.Provider value={{ kind: "dropdown", inContent: true, sub: false }}>{children}</MenuCtx.Provider>
       </DM.DropdownMenuContent>
+      </Instant>
     </DM.DropdownMenu>
   );
 }

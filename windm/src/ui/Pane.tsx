@@ -73,6 +73,10 @@ const useStyles = makeStyles({
   rowIconDim: { opacity: 0.45 },
   rowText: { flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column" },
   rowTextMobile: { flex: "1 1 180px" },
+  // `beside`: one drop-down that stays next to the title on a phone; the words wrap instead (owner, 2026-12-28, Proxy).
+  rowBeside: { flexWrap: "nowrap" },
+  rowTextBeside: { flex: "1 1 0" },
+  controlsBeside: { flexShrink: 0, flexWrap: "nowrap", marginLeft: "auto" },
   rowTitle: { fontSize: "13px", lineHeight: "18px", color: c.text },
   rowDesc: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
   controls: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto", fontSize: "12px", color: c.text2 },
@@ -251,17 +255,18 @@ export const ScrollGroup = forwardRef<HTMLDivElement, { children: ReactNode; onS
 
 /** `id`: the row's name for Settings search, which scrolls to it (data-setting). */
 /** `icon`: a small preview in front of the words (Appearance's Motion / Top bar rows), dimmed with `dim` (switch off). */
-export function Row({ title, desc, children, id, onClick, icon, dim }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; id?: string; onClick?: () => void; icon?: ReactNode; dim?: boolean }) {
+/** `beside`: the control stays next to the title on a phone instead of dropping under it. */
+export function Row({ title, desc, children, id, onClick, icon, dim, beside }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; id?: string; onClick?: () => void; icon?: ReactNode; dim?: boolean; beside?: boolean }) {
   const s = useStyles();
   const compact = useContext(PaneCompactCtx);
   return (
-    <div className={mergeClasses("windm-row", s.row, compact && s.rowMobile, onClick && s.rowClick)} data-setting={id} onClick={onClick}>
+    <div className={mergeClasses("windm-row", s.row, compact && s.rowMobile, beside && s.rowBeside, onClick && s.rowClick)} data-setting={id} onClick={onClick}>
       {icon && <span className={mergeClasses(s.rowIcon, dim && s.rowIconDim)}>{icon}</span>}
-      <div className={mergeClasses(s.rowText, compact && s.rowTextMobile)}>
+      <div className={mergeClasses(s.rowText, compact && s.rowTextMobile, beside && s.rowTextBeside)}>
         <span className={s.rowTitle}>{title}</span>
         {desc && <span className={mergeClasses("windm-row-desc", s.rowDesc)}>{desc}</span>}
       </div>
-      {children && <div className={mergeClasses(s.controls, compact && s.controlsMobile)}>{children}</div>}
+      {children && <div className={mergeClasses(s.controls, compact && s.controlsMobile, beside && s.controlsBeside)}>{children}</div>}
     </div>
   );
 }

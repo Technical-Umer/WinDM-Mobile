@@ -95,7 +95,9 @@ Test links (all free, legal content):
     Settings only from the first page.
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.
-32. Advanced › Proxy › Custom: enter any user name and password, save. Force-stop
+32. Advanced: no Backup and no Other apps; Reset all settings is under Tools. Proxy's drop-down is next to its title.
+    Drop-downs open at once, without an animation. Light theme: no box around All / Unfinished / Finished / Failed.
+    Proxy › My own proxy: enter any user name and password, save. Force-stop
     (`adb shell am force-stop app.windm`) and relaunch. **Pass:** the user name is still there and the
     password shows as saved. Set the proxy back to None.
 

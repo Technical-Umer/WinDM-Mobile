@@ -502,7 +502,7 @@ export function DownloaderHome({
       </CardToolbar>
 
       {isMobile && (
-        <div className={s.filterStrip} role="tablist" aria-label="Download filters" data-tour="lists">
+        <div className={s.filterStrip} role="tablist" data-chips="" aria-label="Download filters" data-tour="lists">
           {[
             { id: "all", label: "All" },
             { id: "downloading", label: "Unfinished" },

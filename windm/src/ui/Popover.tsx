@@ -5,6 +5,7 @@ import { useThemeClassName } from "@fluentui/react-components";
 import type { ReactElement, ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger as AnimatePopoverTrigger } from "@/components/animate-ui/ui/popover";
 import { cn } from "@/lib/utils";
+import { INSTANT, Instant } from "./Instant";
 
 export { Popover };
 
@@ -14,5 +15,11 @@ export function PopoverTrigger({ children }: { children: ReactElement }) {
 
 export function PopoverSurface({ children, className }: { children: ReactNode; className?: string }) {
   const theme = useThemeClassName();
-  return <PopoverContent className={cn(theme, "w-auto", className)}>{children}</PopoverContent>;
+  return (
+    <Instant>
+      <PopoverContent {...INSTANT} className={cn(theme, "w-auto", className)}>
+        {children}
+      </PopoverContent>
+    </Instant>
+  );
 }

@@ -21,7 +21,6 @@ import { Button } from "./ui/Button";
 import { Group, PageTitle, Pane, Row, Sub } from "./ui/Pane";
 import { setSound, setSoundGroup, SOUND_GROUPS, soundGroupOn, soundOn, type SoundGroup } from "./sound";
 import { SiteList } from "./sitesskip";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ask, notify } from "./ui/Toast";
 import { useNarrower } from "./page";
 import { useIsMobile } from "./responsive";
@@ -104,17 +103,13 @@ const ROWS = {
   // Advanced
   clipboardIgnore: { page: "general", title: "Copied links to ignore", desc: "Links from these sites are never offered", words: "clipboard skip block" },
   proxy: { page: "advanced", title: "Proxy", desc: "Most people don't need one", words: "socks http network" },
+  proxyUrl: { page: "advanced", title: "Proxy address", desc: "Like http://127.0.0.1:8080 or socks5://127.0.0.1:1080", words: "proxy host port" },
   proxyUser: { page: "advanced", title: "Proxy user name", desc: "Only if your proxy asks for a login", words: "proxy login password" },
   proxyPassword: { page: "advanced", title: "Proxy password", desc: "Kept encrypted on this device, not in WinDM's settings", words: "proxy login" },
   browserData: { page: "advanced", title: "Browser data", desc: "WinDM's browser keeps cookies (so sites keep you signed in), a page cache and site storage, only on this phone. It keeps no list of visited pages", words: "browser cookies cache history clear privacy" },
   gofile: { page: "advanced", title: "GoFile account token", desc: "For GoFile premium accounts: GoFile lets only those download through apps. From gofile.io › My profile. Kept encrypted on this device", words: "gofile token premium file host api" },
   userAgent: { page: "advanced", title: "Browser name", desc: "What WinDM tells servers it is", words: "user agent ua edge chrome firefox" },
-  rpc: { page: "advanced", title: "Let other apps send downloads", desc: "For apps made for aria2. Only apps on this device can", words: "aria2 rpc api json ariang" },
-  rpcPort: { page: "advanced", title: "Port", desc: "aria2's own port is 6800", words: "aria2 rpc" },
-  rpcSecret: { page: "advanced", title: "Secret code", desc: "Other apps must use it (aria2 calls it \"secret token\")", words: "aria2 rpc token" },
   logFile: { page: "advanced", title: "Log file", desc: "Helps find problems. Only site names are saved", words: "debug log" },
-  exportSettings: { page: "advanced", title: "Export settings", desc: "Save your settings to a file", words: "backup" },
-  importSettings: { page: "advanced", title: "Import settings", desc: "Load settings from a file", words: "backup restore" },
   resetSettings: { page: "advanced", title: "Reset all settings", desc: "Your downloads stay", words: "default" },
   // About & privacy
   about: { page: "about", title: "WinDM", desc: "A download manager for Android" },
@@ -139,9 +134,9 @@ function putLocalChoices(local: Record<string, string> | null) {
 }
 
 /** A row from ROWS (its words), with the control on its right. */
-function R({ id, desc, title, children, onClick, icon, dim }: { id: string; desc?: string; title?: string; children?: ReactNode; onClick?: () => void; icon?: ReactNode; dim?: boolean }) {
+function R({ id, desc, title, children, onClick, icon, dim, beside }: { id: string; desc?: string; title?: string; children?: ReactNode; onClick?: () => void; icon?: ReactNode; dim?: boolean; beside?: boolean }) {
   return (
-    <Row id={id} title={title ?? ROWS[id].title} desc={desc ?? ROWS[id].desc} onClick={onClick} icon={icon} dim={dim}>
+    <Row id={id} title={title ?? ROWS[id].title} desc={desc ?? ROWS[id].desc} onClick={onClick} icon={icon} dim={dim} beside={beside}>
       {children}
     </Row>
   );
@@ -154,9 +149,7 @@ const themes: Record<"dark" | "light" | "custom", string> = { dark: "Dark", ligh
 const shownTheme = (t: Settings["theme"]): keyof typeof themes =>
   t === "light" || t === "custom" ? t : t === "system" && !window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "light" : "dark";
 const existsLabels: Record<Settings["onFileExists"], string> = { ask: "Ask me", rename: "Rename the new file", overwrite: "Replace the old file", skip: "Skip the download" };
-const proxyLabels: Record<Settings["proxyMode"], string> = { system: "Use system setting", none: "No proxy", custom: "My own proxy" };
-/** aria2's secret code: made here so the page shows it at once (32 random hex characters). */
-const newCode = () => crypto.randomUUID().replace(/-/g, "");
+const proxyLabels: Record<Settings["proxyMode"], string> = { system: "System setting", none: "No proxy", custom: "My own proxy" };
 const uaLabels = { windm: "WinDM", edge: "Microsoft Edge", chrome: "Google Chrome", firefox: "Firefox", custom: "My own" };
 type UaPreset = keyof typeof uaLabels;
 const seedLabels: Record<Settings["seedAfter"], string> = { seed: "Keep sharing", stop: "Stop sharing" };
@@ -211,13 +204,12 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   }, []);
   const [dir, setDir] = useState(st.downloadDir);
   const [proxy, setProxy] = useState(st.proxyUrl);
-  // Round H: proxy login (kept encrypted; the password is never read back), browser name, aria2.
+  // Round H: proxy login (kept encrypted; the password is never read back), browser name.
   const [proxyUser, setProxyUser] = useState("");
   const [proxyPass, setProxyPass] = useState("");
   const [passSaved, setPassSaved] = useState(false);
   const [loginNote, setLoginNote] = useState("");
   const [uaText, setUaText] = useState(st.userAgentCustom ?? "");
-  const [rpcNote, setRpcNote] = useState("");
   // GoFile account token (links.rs): never read back, only whether one is saved.
   const [gofileText, setGofileText] = useState("");
   const [gofileSaved, setGofileSaved] = useState(false);
@@ -240,11 +232,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       },
       (e) => setGofileNote(String(e)),
     );
-  useEffect(() => {
-    if (page !== "advanced" || !st.rpcEnabled) return setRpcNote("");
-    const t = setTimeout(() => api.rpcState().then(setRpcNote, () => {}), 400); // after the server (re)started
-    return () => clearTimeout(t);
-  }, [page, st.rpcEnabled, st.rpcPort, st.rpcSecret]);
   const saveLogin = () =>
     api.setProxyLogin(proxyUser.trim(), proxyPass).then(
       () => {
@@ -257,7 +244,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   const [sounds, setSounds] = useState(soundOn);
   const [groups, setGroups] = useState(() => Object.fromEntries(SOUND_GROUPS.map((g) => [g.id, soundGroupOn(g.id)])) as Record<SoundGroup, boolean>);
   const content = useRef<HTMLDivElement>(null);
-  const [backupNote, setBackupNote] = useState("");
   // Narrow window: the ☰ list covers the page, so the search box sits above the page there (results stay visible).
   const isMobile = useIsMobile(state.platform);
   const narrow = useNarrower(640);
@@ -534,12 +520,14 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       <>
         <PageTitle>Advanced</PageTitle>
         <Group>
-          <R id="proxy" desc={st.proxyMode === "custom" ? "Like http://127.0.0.1:8080 or socks5://127.0.0.1:1080" : undefined}>
-            {st.proxyMode === "custom" && <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />}
-            {select(proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190)}
+          <R id="proxy" beside>
+            {select(proxyLabels, st.proxyMode, (v) => ({ proxyMode: v }), 190, true)}
           </R>
           {st.proxyMode === "custom" && (
             <>
+              <R id="proxyUrl">
+                <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxy} placeholder="http://host:port" onChange={(_, d) => setProxy(d.value)} onBlur={() => set({ proxyUrl: proxy.trim() })} />
+              </R>
               <R id="proxyUser">
                 <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={proxyUser} autoComplete="off" onChange={(_, d) => setProxyUser(d.value)} />
               </R>
@@ -580,55 +568,10 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
             {select(uaLabels, ((st.userAgent ?? "windm") in uaLabels ? st.userAgent : "windm") as UaPreset, (v) => ({ userAgent: v }), 170)}
           </R>
         </Group>
-        <Sub card>Other apps</Sub>
-        <Group>
-          <R id="rpc" desc={rpcNote || undefined}>{sw(st.rpcEnabled ?? false, (v) => ({ rpcEnabled: v, ...(v && !st.rpcSecret ? { rpcSecret: newCode() } : {}) }))}</R>
-          {st.rpcEnabled && (
-            <>
-              <R id="rpcPort">{num(st.rpcPort ?? 6800, 1024, 65535, (v) => ({ rpcPort: Math.round(v) }), 110)}</R>
-              <R id="rpcSecret">
-                <Field style={{ width: compact ? "100%" : 200, maxWidth: "100%" }} value={st.rpcSecret ?? ""} readOnly aria-label="Secret code" />
-                <Button onClick={() => navigator.clipboard.writeText(st.rpcSecret ?? "").catch(() => {})}>Copy</Button>
-                <Button onClick={() => set({ rpcSecret: newCode() })}>New code</Button>
-              </R>
-            </>
-          )}
-        </Group>
         <Sub card>Tools</Sub>
         <Group>
           <R id="logFile">
             <Button onClick={() => api.openLogFolder()}>Open folder</Button>
-          </R>
-        </Group>
-        <Sub card>Backup</Sub>
-        <Group>
-          <R id="exportSettings" desc={backupNote || undefined}>
-            <Button
-              onClick={async () => {
-                const path = await saveDialog({ defaultPath: "WinDM settings.json", filters: [{ name: "WinDM settings", extensions: ["json"] }] });
-                if (!path) return;
-                api.exportSettings(path, localChoices()).then(() => setBackupNote("Saved"), (e) => setBackupNote(String(e)));
-              }}
-            >
-              Export
-            </Button>
-          </R>
-          <R id="importSettings">
-            <Button
-              onClick={async () => {
-                const path = await openDialog({ multiple: false, filters: [{ name: "WinDM settings", extensions: ["json"] }] });
-                if (typeof path !== "string") return;
-                try {
-                  const local = await api.importSettings(path);
-                  putLocalChoices(local);
-                  location.reload(); // sounds, icons and shortcuts are read when the window starts
-                } catch (e) {
-                  setBackupNote(String(e));
-                }
-              }}
-            >
-              Import
-            </Button>
           </R>
           <R id="resetSettings">
             <Button
@@ -714,7 +657,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   // would find nothing.
   const hidden = new Set([
     ...(custom ? [] : ["accent", "background", "contrast"]),
-    ...(st.proxyMode === "custom" ? [] : ["proxyUser", "proxyPassword"]),
+    ...(st.proxyMode === "custom" ? [] : ["proxyUrl", "proxyUser", "proxyPassword"]),
   ]);
   const results = q
     ? Object.entries(ROWS).filter(([id, r]) => !hidden.has(id) && `${r.title} ${r.desc ?? ""} ${r.words ?? ""}`.toLowerCase().includes(q))

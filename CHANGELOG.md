@@ -4,6 +4,14 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-28): Advanced settings, status chips, instant drop-downs
+- **Removed Settings › Advanced › Backup** (Export and Import settings). Reset all settings stays, under Tools.
+- **Removed Settings › Advanced › Other apps** ("Let other apps send downloads") with the aria2-compatible server behind it (`aria2.rs`), not only its switch: a phone that had it on would have kept listening with no way to turn it off. Old settings files load as before; the unused values are dropped.
+- **Proxy's drop-down sits next to its title** on a phone, not under it (`Row beside`). With "My own proxy", the address has a row of its own. "Use system setting" is now "System setting", which fits.
+- **No box around the status chips** (All, Unfinished, Finished, Failed) in the light theme, on Downloads and Torrents. A line meant for the type switcher went around every tab list.
+- **Drop-downs, menus and small pop-ups open and close at once** (`ui/Instant.tsx`): no fade, growing or sliding rows, and a drop-down's text no longer cross-fades after a pick.
+- `tests/verify-responsive.mjs` checks each of these, and `PREVIEW_PORT` lets several `--viewport=…` runs go side by side.
+
 ### Changed (2026-12-27): Appearance settings; Back in Settings
 - **Theme is Dark, Light or Custom** (owner). Frosted and System Preference are gone. An older Frosted setting shows as Dark, and System as what the phone uses, until another is picked.
 - **Custom's colors can be picked on the phone.** Android's WebView has no picker for `<input type="color">`, so the swatch did nothing. On a phone, the swatch and ⌄ open WinDM's own grid of 24 colors (accents, then dark and light backgrounds), and the hex field still takes any color.

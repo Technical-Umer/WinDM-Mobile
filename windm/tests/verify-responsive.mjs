@@ -8,7 +8,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WINDM_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WINDM_DIR, "dist");
 const VITE_BIN = path.join(WINDM_DIR, "node_modules", "vite", "bin", "vite.js");
-const PREVIEW_PORT = 4173;
+// PREVIEW_PORT: another port, to run several --viewport=… side by side.
+const PREVIEW_PORT = Number(process.env.PREVIEW_PORT) || 4173;
 const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}/`;
 
 const VIEWPORTS = [
@@ -175,9 +176,6 @@ function installTauriMock({ platform }) {
       clipboardIgnore: [],
       userAgent: "windm",
       userAgentCustom: "",
-      rpcEnabled: false,
-      rpcPort: 6800,
-      rpcSecret: "",
       browserTypes: [],
       browserMinKb: 0,
       upnp: true,
@@ -1066,8 +1064,6 @@ function installTauriMock({ platform }) {
         state.tasks = state.tasks.map((t) => (t.id === args.id ? { ...t, url: args.url } : t));
         emitEvent("tasks", structuredClone(state.tasks));
         return null;
-      case "rpc_state":
-        return "";
       case "proxy_login":
         return null;
       default:
@@ -1638,7 +1634,22 @@ async function runViewportScenario(browser, vp) {
     const text = await dlg.innerText();
     if (/Frosted|Animated icons/.test(text)) failures.push(`[${vp.name} / Appearance] Frosted pop-ups and Animated icons should be gone.`);
     const combos = dlg.getByRole("combobox");
+    // Drop-downs appear at once: whole within four frames, nothing longer than 20 ms still moving (owner, 2026-12-28).
     await combos.first().click();
+    const popup = await page.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+      const el = document.querySelector('[data-slot="select-content"]');
+      if (!el) return { missing: true };
+      const st = getComputedStyle(el);
+      const moving = el
+        .getAnimations({ subtree: true })
+        .filter((x) => x.playState === "running" && Number(x.effect?.getComputedTiming().duration) > 20)
+        .map((x) => `${x.effect?.target?.getAttribute?.("data-slot") || x.effect?.target?.tagName} ${x.effect?.getComputedTiming().duration} ms`);
+      return { opacity: st.opacity, transform: st.transform, moving };
+    });
+    if (popup.missing || popup.opacity !== "1" || !["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(popup.transform) || popup.moving.length > 0) {
+      failures.push(`[${vp.name} / Appearance] A drop-down should appear at once, without an animation: ${JSON.stringify(popup)}.`);
+    }
     await page.waitForTimeout(200);
     const options = (await page.getByRole("option").allInnerTexts()).map((t) => t.trim());
     if (options.join(",") !== "Dark,Light,Custom") failures.push(`[${vp.name} / Appearance] Theme should offer Dark, Light, Custom; got ${options.join(", ")}.`);
@@ -1671,8 +1682,65 @@ async function runViewportScenario(browser, vp) {
     await page.waitForTimeout(200);
     await page.getByRole("option", { name: "Normal", exact: true }).click();
     await page.waitForTimeout(300);
+    // Advanced: no Backup, no Other apps; Proxy's drop-down beside its title, also with an own proxy (owner, 2026-12-28).
+    await clickIfVisible(dlg.getByRole("button", { name: /Show pages/i }));
+    await page.waitForTimeout(150);
+    await dlg.getByText("Advanced", { exact: true }).first().click();
+    await page.waitForTimeout(250);
+    const adv = await dlg.innerText();
+    if (/Backup|Export settings|Import settings|Other apps|Let other apps/.test(adv)) failures.push(`[${vp.name} / Advanced] Backup and Other apps should be gone.`);
+    if (!adv.includes("Reset all settings")) failures.push(`[${vp.name} / Advanced] Reset all settings should still be there.`);
+    const proxyRow = dlg.locator('[data-setting="proxy"]');
+    const besideTitle = async (when) => {
+      const title = await proxyRow.getByText("Proxy", { exact: true }).boundingBox();
+      const box = await proxyRow.getByRole("combobox").boundingBox();
+      if (!title || !box || box.y > title.y + title.height || box.x < title.x + title.width) {
+        failures.push(`[${vp.name} / Advanced] Proxy's drop-down should be next to its title (${when}): ${JSON.stringify({ title, box })}.`);
+      }
+    };
+    await besideTitle("system");
+    const cut = await proxyRow.getByRole("combobox").evaluate((el) => [...el.querySelectorAll('[data-slot="select-value"], [data-slot="select-value"] *')].some((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0));
+    if (cut) failures.push(`[${vp.name} / Advanced] Proxy's drop-down should show its whole choice.`);
+    await assertLayout(page, failures, `${vp.name} / Settings (Advanced)`, { isMobile: true, expectBottomNav: false });
+    await proxyRow.getByRole("combobox").click();
+    await page.waitForTimeout(150);
+    await page.getByRole("option", { name: "My own proxy" }).click();
+    await page.waitForTimeout(250);
+    await besideTitle("own proxy");
+    if (!(await dlg.locator('[data-setting="proxyUrl"] input').isVisible().catch(() => false))) failures.push(`[${vp.name} / Advanced] An own proxy should show its address field.`);
+    await assertLayout(page, failures, `${vp.name} / Settings (Advanced own proxy)`, { isMobile: true, expectBottomNav: false });
+    await proxyRow.getByRole("combobox").click();
+    await page.waitForTimeout(150);
+    await page.getByRole("option", { name: /system setting/i }).click();
+    await page.waitForTimeout(200);
   }
   await closeActiveDialog();
+  if (vp.isMobile) {
+    // Light theme: the status chips (Downloads, Torrents) have no box around them, the type switcher keeps its line
+    // (owner, 2026-12-28). The theme's rule hangs on the root's `dark` class.
+    await page.waitForTimeout(300);
+    const nav = page.locator('[data-testid="mobile-bottom-nav"]');
+    const shadow = (label) =>
+      page.evaluate((l) => {
+        const el = document.querySelector(`[role="tablist"][aria-label="${l}"]`);
+        if (!el) return "missing";
+        const root = document.documentElement;
+        const dark = root.classList.contains("dark");
+        root.classList.remove("dark");
+        const v = getComputedStyle(el).boxShadow;
+        root.classList.toggle("dark", dark);
+        return v;
+      }, label);
+    await nav.getByRole("button", { name: /Downloads/i }).click();
+    await page.waitForTimeout(300);
+    const chips = await shadow("Download filters");
+    const types = await shadow("File types");
+    await nav.getByRole("button", { name: /Torrents/i }).click();
+    await page.waitForTimeout(300);
+    const torrentChips = await shadow("Torrent filters");
+    if (chips !== "none" || torrentChips !== "none") failures.push(`[${vp.name} / light] The status chips should have no box around them (Downloads: ${chips}, Torrents: ${torrentChips}).`);
+    if (types === "none" || types === "missing") failures.push(`[${vp.name} / light] The type switcher should keep its line (${types}).`);
+  }
 
   for (const err of consoleErrors) {
     failures.push(`[${vp.name}] Console error: ${err}`);
