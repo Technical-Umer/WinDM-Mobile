@@ -105,6 +105,9 @@ class MainActivity : TauriActivity() {
    */
   private fun redraw() {
     val webView = findWebView(findViewById(android.R.id.content)) ?: return
+    // The page's viewport tag counts (Settings › Appearance › Size lays the page out narrower and shows it bigger,
+    // theme.ts viewportZoom); WinDM's page asks for width=device-width, so nothing else changes.
+    if (!webView.settings.useWideViewPort) webView.settings.useWideViewPort = true
     webView.post {
       webView.visibility = View.INVISIBLE
       webView.visibility = View.VISIBLE

@@ -15,7 +15,7 @@ import { api, AppState, Settings } from "./api";
 import { listen } from "@tauri-apps/api/event";
 import { pickFolder } from "./pages";
 import { ColorField, Field, NumberField, Option, Select } from "./ui/Field";
-import { I, iconsAnimate, setIconsAnimate } from "./icons";
+import { I } from "./icons";
 import { SideDivider, SideItem, SideNav } from "./sidebar";
 import { Button } from "./ui/Button";
 import { Group, PageTitle, Pane, Row, Sub } from "./ui/Pane";
@@ -59,12 +59,10 @@ const ROWS = {
   exists: { page: "general", title: "If a file already exists", desc: "A file with the same name is already there" },
   clipboard: { page: "general", title: "Offer to download copied links", desc: "Copy a download link anywhere. WinDM asks if you want it" },
   // Appearance
-  theme: { page: "appearance", title: "Theme", desc: "Dark, Light, Frosted, or your own colors", words: "colour mode custom" },
+  theme: { page: "appearance", title: "Theme", desc: "Dark, Light, or your own colors", words: "colour mode custom" },
   accent: { page: "appearance", title: "Accent color", desc: "Buttons, switches and highlights" },
   background: { page: "appearance", title: "Background color" },
   contrast: { page: "appearance", title: "Contrast", desc: "How much cards stand out" },
-  frosted: { page: "appearance", title: "Frosted pop-ups", desc: "Pop-ups look like frosted glass", words: "blur glass transparent" },
-  animIcons: { page: "appearance", title: "Animated icons", desc: "Icons move when you tap them" },
   size: { page: "appearance", title: "Size", desc: "Makes text and buttons bigger", words: "zoom scale large" },
   // Notifications & sounds
   notifyWindows: { page: "notifications", title: "Notifications", desc: "For downloads and torrents, while WinDM isn't on screen", words: "toast alert" },
@@ -150,7 +148,11 @@ function R({ id, desc, title, children, onClick, icon, dim }: { id: string; desc
 }
 
 // Owner (v1.9.9 test): these five names in this order; the stored values stay system / dark / light / glass / custom.
-const themes: Record<Settings["theme"], string> = { system: "System Preference", dark: "Dark", light: "Light", glass: "Frosted", custom: "Custom" };
+// Dark, Light and Custom only (owner, 2026-12-27: no Frosted, no System). An older "glass" shows as Dark, "system" as
+// what the phone uses, until another is picked.
+const themes: Record<"dark" | "light" | "custom", string> = { dark: "Dark", light: "Light", custom: "Custom" };
+const shownTheme = (t: Settings["theme"]): keyof typeof themes =>
+  t === "light" || t === "custom" ? t : t === "system" && !window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "light" : "dark";
 const existsLabels: Record<Settings["onFileExists"], string> = { ask: "Ask me", rename: "Rename the new file", overwrite: "Replace the old file", skip: "Skip the download" };
 const proxyLabels: Record<Settings["proxyMode"], string> = { system: "Use system setting", none: "No proxy", custom: "My own proxy" };
 /** aria2's secret code: made here so the page shows it at once (32 random hex characters). */
@@ -177,6 +179,31 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
     if (p) (setPage(p), setSub(null));
   }, [initialPage]);
   const [query, setQuery] = useState("");
+  // The pages visited, for Back one step at a time (owner, 2026-12-27: Back closed all of Settings).
+  const [history, setHistory] = useState<PageId[]>([]);
+  const openPage = (p: PageId) => {
+    if (p !== page) setHistory((h) => [...h, page]);
+    setPage(p);
+    setSub(null);
+  };
+  /** Android Back inside Settings: the search, then a sub-page, then the page before; false = close Settings. */
+  const stepBack = () => {
+    if (query) {
+      setQuery("");
+      return true;
+    }
+    if (sub) {
+      setSub(null);
+      return true;
+    }
+    const prev = history[history.length - 1];
+    if (prev) {
+      setHistory((h) => h.slice(0, -1));
+      setPage(prev);
+      return true;
+    }
+    return false;
+  };
   const [jumpTo, setJumpTo] = useState<string | null>(null);
   const [version, setVersion] = useState("");
   useEffect(() => {
@@ -227,7 +254,6 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       },
       (e) => setLoginNote(String(e)),
     );
-  const [animIcons, setAnimIcons] = useState(iconsAnimate);
   const [sounds, setSounds] = useState(soundOn);
   const [groups, setGroups] = useState(() => Object.fromEntries(SOUND_GROUPS.map((g) => [g.id, soundGroupOn(g.id)])) as Record<SoundGroup, boolean>);
   const content = useRef<HTMLDivElement>(null);
@@ -262,6 +288,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
   const go = (id: string) => {
     const r = ROWS[id];
     setQuery("");
+    if (r.page !== page) setHistory((h) => [...h, page]);
     setPage(r.page);
     setSub(r.sub ?? null);
     setJumpTo(id);
@@ -374,7 +401,7 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       <>
         <PageTitle>Appearance</PageTitle>
         <Group>
-          <R id="theme">{select(themes, st.theme, (v) => ({ theme: v }), 180)}</R>
+          <R id="theme">{select(themes, shownTheme(st.theme), (v) => ({ theme: v }), 180)}</R>
           {/* Custom (owner, 2026-11-27): accent + background + contrast make every color (theme.ts customTheme). */}
           {custom && (
             <R id="accent">
@@ -392,18 +419,10 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
               <span style={{ width: 24, textAlign: "right" }}>{contrastValue}</span>
             </R>
           )}
-          <R id="frosted">{sw(st.frostedSurfaces !== false, (v) => ({ frostedSurfaces: v }))}</R>
         </Group>
         <Sub card>Text</Sub>
         <Group>
           <R id="size">{select(sizeLabels, String(st.uiSize ?? 100) as keyof typeof sizeLabels, (v) => ({ uiSize: Number(v) }), 140)}</R>
-        </Group>
-        <Sub card>Motion</Sub>
-        <Group>
-          {/* Preview icons dim while their switch is off (owner's round-2 note, frame 02b). */}
-          <R id="animIcons" icon={<I.Sparkles />} dim={!animIcons}>
-            {localSw(animIcons, (v) => (setIconsAnimate(v), setAnimIcons(v)))}
-          </R>
         </Group>
       </>
     ),
@@ -729,10 +748,11 @@ export function SettingsPopup({ state, save, refresh, onClose, initialPage }: { 
       title="Settings"
       look="settings"
       onClose={onClose}
+      onBack={stepBack}
       nav={
         <>
           {!compact && searchBox}
-          <SideNav label="Settings pages" bar={false} value={q ? "" : page} onSelect={(v) => (setQuery(""), setPage(v as PageId), setSub(null))}>
+          <SideNav label="Settings pages" bar={false} value={q ? "" : page} onSelect={(v) => (setQuery(""), openPage(v as PageId))}>
             {visiblePages.map((group, i) => (
               <div key={i} style={{ display: "contents" }}>
                 {i > 0 && <SideDivider full />}

@@ -3,7 +3,8 @@
 // one grey line (12 px) on the left, the control on the right, a line between rows. Used by Settings and Scheduler.
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { AnimatePresence, motion } from "motion/react";
-import { createContext, forwardRef, useContext, useEffect, useState } from "react";
+import { createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
+import { onBack as onAndroidBack } from "../backstack";
 import { useNarrower } from "../page";
 import { ScrollFade } from "@animate-ui/react/primitives/effects/scroll-fade";
 import type { ReactNode } from "react";
@@ -109,8 +110,9 @@ const useStyles = makeStyles({
 /** Below this window width the pop-up shows one page with a ☰ page list (FEEDBACK #107). */
 const NARROW = 640;
 
-/** `listName`: what the left list holds, for the ☰ button's name ("pages"). */
-export function Pane({ title, onClose, nav, listName = "pages", look, children }: { title: string; onClose: () => void; nav: ReactNode; listName?: string; look?: "settings"; children: ReactNode }) {
+/** `listName`: what the left list holds, for the ☰ button's name ("pages"). `onBack`: Android Back one step inside
+ *  the pane (true = it went back), asked after the ☰ page list closes; Back closes the pane only when it returns false. */
+export function Pane({ title, onClose, nav, listName = "pages", look, onBack, children }: { title: string; onClose: () => void; nav: ReactNode; listName?: string; look?: "settings"; onBack?: () => boolean; children: ReactNode }) {
   const settingsLook = look === "settings";
   const s = useStyles();
   const isMobile = useIsMobile();
@@ -120,6 +122,16 @@ export function Pane({ title, onClose, nav, listName = "pages", look, children }
   useEffect(() => {
     if (!compact) setNavOpen(false);
   }, [compact]);
+  // Android Back (backstack.ts): the ☰ page list first, then the pane's own step back (owner, 2026-12-27).
+  const back = useRef<() => boolean>(() => false);
+  back.current = () => {
+    if (navOpen) {
+      setNavOpen(false);
+      return true;
+    }
+    return onBack?.() ?? false;
+  };
+  useEffect(() => onAndroidBack(() => back.current()), []);
   return (
     <PaneCompactCtx.Provider value={compact}>
       <motion.div

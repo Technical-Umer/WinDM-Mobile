@@ -4,6 +4,14 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Changed (2026-12-27): Appearance settings; Back in Settings
+- **Theme is Dark, Light or Custom** (owner). Frosted and System Preference are gone. An older Frosted setting shows as Dark, and System as what the phone uses, until another is picked.
+- **Custom's colors can be picked on the phone.** Android's WebView has no picker for `<input type="color">`, so the swatch did nothing. On a phone, the swatch and ⌄ open WinDM's own grid of 24 colors (accents, then dark and light backgrounds), and the hex field still takes any color.
+- **Text size works.** Large and Larger did nothing, because WebView2's zoom is the desktop's. The page is now laid out narrower and shown bigger through its viewport, as a phone browser zooms (`theme.ts viewportZoom`; MainActivity turns on the WebView's wide viewport). Everything grows alike and still fits the screen; CSS `zoom` made full-height parts taller than it. It adjusts when the phone turns.
+- **Removed:** Frosted pop-ups (pop-ups are always solid) and Animated icons (always on).
+- **Back in Settings goes one step:** the ☰ page list, then the search, then a sub-page, then the page before, and closes Settings only from the first page. Before, it closed all of Settings. `backstack.ts` lets a screen take Back steps before App closes it.
+- `tests/verify-responsive.mjs`: Back steps through the pages visited before closing Settings. Theme offers Dark, Light, Custom only; Frosted pop-ups and Animated icons are gone; Custom's accent opens the color grid and a picked color sticks; Size Large zooms the page. The color grid's chips and swatch are 40 px tap targets.
+
 ### Fixed (2026-12-27): a caught reel that said "downloading" and then failed
 - **Phone test:** one of two Instagram reels caught with Download video failed in the list with "live, protected or in several parts". The catch had a picture track but no sound track WinDM recognised, and the quality picker needs one to pair.
 - **More candidates:** WinDM looks at up to 16 of the newest files a page played (was 8), and the browser hands over up to 24 (was 12). A reel page asks for several picture qualities before its sound.

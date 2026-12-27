@@ -8,6 +8,7 @@ import { Button, FluentProvider, Image, makeStyles, mergeClasses, MessageBar, Me
 import { Tooltip } from "./ui/Tooltip";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
+import { runBack } from "./backstack";
 import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, SavedSite, Settings, Task } from "./api";
 import { accentVars, applyRootTheme, applyText, buildTheme, captionCloseHover, Mode as ThemeMode, resolveTheme, themeVars, winui } from "./theme";
 import { SettingsPopup as SettingsPopupInner } from "./settings";
@@ -683,8 +684,9 @@ export function App() {
   }, [settings?.fontFamily, settings?.uiSize]);
   // "Frosted surfaces" off: dialogs and pop-ups solid, no blur (global.css, data-solid-surfaces).
   useEffect(() => {
-    document.documentElement.toggleAttribute("data-solid-surfaces", settings?.frostedSurfaces === false);
-  }, [settings?.frostedSurfaces]);
+    // Frosted surfaces are gone (owner, 2026-12-27): pop-ups are always solid.
+    document.documentElement.toggleAttribute("data-solid-surfaces", true);
+  }, []);
 
   const tasks = state?.tasks ?? [];
   tasksRef.current = tasks;
@@ -775,6 +777,9 @@ export function App() {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
       return true;
     }
+    // A screen with steps of its own goes one step back before it closes (Settings: its page list, search,
+    // sub-page, the page before; backstack.ts).
+    if (runBack()) return true;
     const speedClose = document.querySelector<HTMLButtonElement>('[aria-label="Close speed panel"]');
     if (speedClose && speedClose.offsetParent !== null) {
       speedClose.click();

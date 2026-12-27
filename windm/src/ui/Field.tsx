@@ -61,9 +61,15 @@ const useStyles = makeStyles({
   color: { display: "inline-flex", alignItems: "center", width: "200px", maxWidth: "100%", boxSizing: "border-box", paddingInline: "6px 8px", color: c.text },
   colorMobile: { width: "100%", minHeight: "40px", height: "40px" },
   swatch: { width: "16px", height: "16px", borderRadius: "4px", border: "1px solid rgba(255, 255, 255, 0.15)", padding: 0, flexShrink: 0, cursor: "pointer" },
+  // Phones: the swatch is the field's whole height, a finger-sized button.
+  swatchMobile: { width: "40px", height: "40px", borderRadius: "8px", marginInlineStart: "-6px" },
   hiddenPicker: { position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" },
   hex: { flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: "inherit", font: "inherit", fontSize: "13px", lineHeight: "18px", padding: 0 },
   unfold: { display: "flex", color: c.text2, cursor: "pointer" },
+  // Phones: WinDM's own color grid (Android's WebView has no picker for <input type="color">).
+  colorGrid: { display: "grid", gridTemplateColumns: "repeat(6, 40px)", gap: "6px", padding: "4px" },
+  colorChip: { width: "40px", height: "40px", borderRadius: "8px", border: "1px solid rgba(255, 255, 255, 0.18)", padding: 0, cursor: "pointer" },
+  colorChipOn: { outline: `2px solid ${c.text}`, outlineOffset: "2px" },
   // Field · labelled (Figma 97:13917): padding 8, gap 6, label Small 12/16 tertiary, value Body 13/18.
   labelled: { paddingInline: "8px", columnGap: "6px", minWidth: 0 },
   inLabel: { fontSize: "12px", lineHeight: "16px", color: c.text3, cursor: "ew-resize", userSelect: "none", whiteSpace: "nowrap" },
@@ -397,9 +403,20 @@ function Arrows({ onUp, onDown }: { onUp: () => void; onDown: () => void }) {
 
 /** Color field (Settings Figma "Color field"): swatch + hex, 200 px. The swatch opens Windows' color picker; the hex can be
  * typed (saved when it's a full #RRGGBB). */
+/** Colors for the phone's grid: accents, then dark and light backgrounds. */
+const PALETTE = [
+  "#575AC6", "#3B82F6", "#0EA5E9", "#14B8A6", "#22C55E", "#84CC16",
+  "#EAB308", "#F97316", "#EF4444", "#EC4899", "#A855F7", "#78B8F0",
+  "#191A22", "#101418", "#1E1E1E", "#1B2430", "#2A1E2E", "#1C2A22",
+  "#F5F5F7", "#FFFFFF", "#E8EEF7", "#FFF4E5", "#6B7280", "#000000",
+];
+
 export function ColorField({ value, onChange, label, className }: { value: string; onChange: (hex: string) => void; label: string; className?: string }) {
   const s = useStyles();
   const mobile = useMobileField();
+  const [gridOpen, setGridOpen] = useState(false);
+  // Phones get the grid (owner, 2026-12-27: Custom's colors couldn't be picked on the phone); computers the system picker.
+  const pick = () => (mobile ? setGridOpen(true) : pickRef.current?.click());
   const [text, setText] = useState(value.toUpperCase());
   useEffect(() => setText(value.toUpperCase()), [value]);
   const pickRef = useRef<HTMLInputElement>(null);
@@ -410,7 +427,7 @@ export function ColorField({ value, onChange, label, className }: { value: strin
   };
   return (
     <span className={mergeClasses(s.field, s.color, mobile && s.colorMobile, className)}>
-      <button type="button" aria-label={`Pick ${label.toLowerCase()} color`} className={s.swatch} style={{ backgroundColor: value }} onClick={() => pickRef.current?.click()} />
+      <button type="button" aria-label={`Pick ${label.toLowerCase()} color`} className={mergeClasses(s.swatch, mobile && s.swatchMobile)} style={{ backgroundColor: value }} onClick={pick} />
       <input ref={pickRef} type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className={s.hiddenPicker} tabIndex={-1} aria-hidden />
       <input
         className={s.hex}
@@ -421,9 +438,32 @@ export function ColorField({ value, onChange, label, className }: { value: strin
         onBlur={() => save(text)}
         onKeyDown={(e) => e.key === "Enter" && save(text)}
       />
-      <span className={s.unfold} onClick={() => pickRef.current?.click()}>
-        <I.Unfold />
-      </span>
+      <Popover open={gridOpen} onOpenChange={setGridOpen}>
+        <PopoverAnchor asChild>
+          <span className={s.unfold} onClick={pick} role="button" aria-label={`Choose ${label.toLowerCase()} color`}>
+            <I.Unfold />
+          </span>
+        </PopoverAnchor>
+        <PopoverContent align="end" className="w-auto p-2">
+          <div className={s.colorGrid} role="listbox" aria-label={label}>
+            {PALETTE.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                role="option"
+                aria-selected={hex === value.toUpperCase()}
+                aria-label={hex}
+                className={mergeClasses(s.colorChip, hex === value.toUpperCase() && s.colorChipOn)}
+                style={{ backgroundColor: hex }}
+                onClick={() => {
+                  onChange(hex);
+                  setGridOpen(false);
+                }}
+              />
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
     </span>
   );
 }

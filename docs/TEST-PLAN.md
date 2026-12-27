@@ -88,7 +88,11 @@ Test links (all free, legal content):
     FFmpeg.
 29. Downloads › Choose folder: pick `Download/WinDM`. **Pass:** accepted. Try a folder outside Download (e.g.
     `DCIM`): **Pass:** refused with a clear reason, old folder kept.
-30. Appearance: switch light / dark theme. **Pass:** the whole app follows.
+30. Appearance: Theme offers Dark, Light, Custom only (no Frosted pop-ups, no Animated icons). Switch Light / Dark.
+    **Pass:** the whole app follows. Custom: tap the accent swatch. **Pass:** a grid of colors; a picked one colors
+    buttons and switches. Size › Large, then Larger. **Pass:** text and buttons grow, nothing cut off; Normal puts it
+    back. In Settings open Speed, then Appearance, press Back. **Pass:** Speed; Back again goes on back, and closes
+    Settings only from the first page.
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.
 32. Advanced › Proxy › Custom: enter any user name and password, save. Force-stop

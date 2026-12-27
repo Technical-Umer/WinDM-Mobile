@@ -3,7 +3,6 @@
 // Settings app's UI framework) uses. Values are copied from Microsoft's
 // source: microsoft-ui-xaml/controls/dev/CommonStyles/Common_themeresources_any.xaml
 // https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/CommonStyles/Common_themeresources_any.xaml
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { BrandVariants, createDarkTheme, createLightTheme, Theme, tokens } from "@fluentui/react-components";
 // WCAG contrast from colorjs.io (https://colorjs.io/docs/contrast), its tree-shakable functions (owner, FEEDBACK #104).
 import { ColorSpace, contrastWCAG21, sRGB, XYZ_D65 } from "colorjs.io/fn";
@@ -304,20 +303,38 @@ let zoom = 0;
 /** The Size setting as a factor (1, 1.12, 1.25): small windows size themselves with it (smallwindow.tsx). */
 export const uiZoom = () => zoom || 1;
 
-/** Settings › Appearance › Font and Size for this window: the font as a page-root variable (Fluent's fontFamilyBase
- *  and the body use it), the size as WebView2's own zoom (like Ctrl + plus), https://v2.tauri.app/reference/javascript/api/namespacewebview/#setzoom */
+/** Settings › Appearance › Font and Size: the font as a page-root variable (Fluent's fontFamilyBase and the body use
+ *  it), the size as the page's viewport (`viewportZoom`). */
 export function applyText(fontFamily: string | undefined, uiSize: number | undefined) {
   const name = (fontFamily ?? "").replace(/["\\;{}]/g, "").trim();
   document.documentElement.style.setProperty("--windm-font", name ? `"${name}", ${DEFAULT_FONT}` : DEFAULT_FONT);
   const z = [100, 112, 125].includes(uiSize ?? 100) ? (uiSize ?? 100) / 100 : 1;
   if (z === zoom) return Promise.resolve();
   zoom = z;
-  try {
-    return getCurrentWebview().setZoom(z).catch(() => {});
-  } catch {
-    return Promise.resolve(); // a plain browser (UI checks without Tauri)
-  }
+  viewportZoom();
+  return Promise.resolve();
 }
+
+/**
+ * The Size setting on a phone: the page is laid out narrower and shown bigger, as a phone browser zooms (owner,
+ * 2026-12-27: Large did nothing; WebView2's zoom is the desktop's). Everything grows alike, and the page still fits
+ * the screen (CSS `zoom` made full-height parts taller than it). Needs the WebView's wide viewport (MainActivity).
+ * Again on turning the phone, whose width changes.
+ */
+function viewportZoom() {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (!meta) return;
+  const z = zoom || 1;
+  if (z === 1) {
+    meta.setAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
+    return;
+  }
+  const landscape = window.matchMedia?.("(orientation: landscape)").matches;
+  const side = landscape ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  const width = Math.round(side / z);
+  meta.setAttribute("content", `width=${width}, initial-scale=${z}, minimum-scale=${z}, maximum-scale=${z}, viewport-fit=cover`);
+}
+window.matchMedia?.("(orientation: landscape)").addEventListener?.("change", () => viewportZoom());
 
 /** Page root: the variables above plus `dark` for Tailwind's dark: variant (Animate UI's components). */
 export function applyRootTheme(vars: Record<string, string>, dark: boolean) {

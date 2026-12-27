@@ -1610,6 +1610,68 @@ async function runViewportScenario(browser, vp) {
       await assertLayout(page, failures, `${vp.name} / Settings (${sPage})`, { isMobile: vp.isMobile, expectBottomNav: false });
     }
   }
+  if (vp.isMobile) {
+    // Back goes one step at a time through the pages visited (and the ☰ list first), and closes Settings only after
+    // the first page (owner, 2026-12-27: Back closed all of Settings).
+    const back = () => page.evaluate(() => window.__windmHandleBack?.());
+    const shown = () => page.evaluate(() => (document.querySelector('[role="dialog"]')?.innerText || "").replace(/\s+/g, " ").slice(0, 40));
+    const pagesSeen = new Set([await shown()]);
+    let backs = 0;
+    while ((await page.locator('[role="dialog"]').count()) > 0 && backs < 10) {
+      await back();
+      backs++;
+      await page.waitForTimeout(250);
+      if ((await page.locator('[role="dialog"]').count()) > 0) pagesSeen.add(await shown());
+    }
+    if (backs < 4 || pagesSeen.size < 4) failures.push(`[${vp.name} / Settings] Back should step back through the pages visited before closing Settings (closed after ${backs} Back, ${pagesSeen.size} pages).`);
+    if ((await page.locator('[role="dialog"]').count()) > 0) failures.push(`[${vp.name} / Settings] Back on the first page should close Settings.`);
+    // Appearance: Dark, Light, Custom only; no Frosted pop-ups or Animated icons; Size zooms; Custom's colors pick.
+    await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
+    await page.waitForTimeout(200);
+    await page.getByText("Settings", { exact: true }).first().click();
+    await page.waitForTimeout(250);
+    const dlg = page.locator('[role="dialog"]').last();
+    await clickIfVisible(dlg.getByRole("button", { name: /Show pages/i }));
+    await page.waitForTimeout(150);
+    await dlg.getByText("Appearance", { exact: true }).first().click();
+    await page.waitForTimeout(250);
+    const text = await dlg.innerText();
+    if (/Frosted|Animated icons/.test(text)) failures.push(`[${vp.name} / Appearance] Frosted pop-ups and Animated icons should be gone.`);
+    const combos = dlg.getByRole("combobox");
+    await combos.first().click();
+    await page.waitForTimeout(200);
+    const options = (await page.getByRole("option").allInnerTexts()).map((t) => t.trim());
+    if (options.join(",") !== "Dark,Light,Custom") failures.push(`[${vp.name} / Appearance] Theme should offer Dark, Light, Custom; got ${options.join(", ")}.`);
+    await page.getByRole("option", { name: "Custom" }).click();
+    await page.waitForTimeout(250);
+    await dlg.getByRole("button", { name: "Choose accent color" }).click();
+    await page.waitForTimeout(250);
+    const chip = page.getByRole("option", { name: "#EF4444" });
+    if (!(await chip.isVisible().catch(() => false))) failures.push(`[${vp.name} / Appearance] Custom's accent should open WinDM's color grid on a phone.`);
+    else {
+      await assertLayout(page, failures, `${vp.name} / Appearance color grid`, { isMobile: true, expectBottomNav: false });
+      await chip.click();
+      await page.waitForTimeout(250);
+      const hex = await dlg.getByRole("textbox", { name: "Accent color color (hex)" }).inputValue().catch(() => "");
+      if (hex !== "#EF4444") failures.push(`[${vp.name} / Appearance] Picking a color should set it (hex shows ${hex}).`);
+    }
+    await combos.first().click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Dark" }).click();
+    await page.waitForTimeout(200);
+    // Size: Large lays the page out narrower and shows it bigger (the viewport), Normal puts it back.
+    const sizeBox = dlg.getByRole("combobox").last();
+    await sizeBox.click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Large", exact: true }).click();
+    await page.waitForTimeout(300);
+    const meta = await page.evaluate(() => document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "");
+    if (!meta.includes("initial-scale=1.12")) failures.push(`[${vp.name} / Appearance] Size Large should zoom the page (viewport: ${meta}).`);
+    await sizeBox.click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Normal", exact: true }).click();
+    await page.waitForTimeout(300);
+  }
   await closeActiveDialog();
 
   for (const err of consoleErrors) {
