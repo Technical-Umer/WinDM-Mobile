@@ -594,11 +594,10 @@ pub async fn caught_doc(page: &str, title: Option<&str>, user_agent: Option<&str
         return done(vec![f]);
     }
 
-    // Files: the first bytes say what each holds.
-    let mut both: Option<Value> = None;
-    let mut video: Option<Value> = None;
-    let mut audio: Option<Value> = None;
-    for (u, cookie) in items.iter().filter(|(u, _)| !path(u).ends_with(".m3u8") && !path(u).ends_with(".mpd")).take(8) {
+    // Files: the first bytes say what each holds. Up to 16 of the newest (a reel page asks for several picture
+    // qualities before its sound; device test 2026-12-27: with 8, a reel's sound wasn't among them).
+    let mut found: Vec<CaughtFile> = Vec::new();
+    for (u, cookie) in items.iter().filter(|(u, _)| !path(u).ends_with(".m3u8") && !path(u).ends_with(".mpd")).take(16) {
         let ext = ext_of(u);
         // Asked as the page did; once more without the page as Referer when refused (some video servers want none,
         // or only the site's own address: X's refuses another site's).
@@ -637,28 +636,74 @@ pub async fn caught_doc(page: &str, title: Option<&str>, user_agent: Option<&str
         }
         f["ext"] = json!(ext);
         f["filesize"] = json!(total);
-        match (v, a) {
-            (true, true) if both.is_none() => both = Some(f),
-            (true, false) if video.is_none() => video = Some(f),
-            (false, true) if audio.is_none() => {
-                f["vcodec"] = json!("none");
-                f["format_id"] = json!("file-audio");
-                audio = Some(f);
-            }
-            _ => {}
-        }
-        if both.is_some() {
-            break;
+        let muxed = v && a;
+        found.push(CaughtFile { format: f, video: v, audio: a, asset: asset_of(u) });
+        if muxed && found.iter().all(|c| !c.video || c.audio) {
+            break; // the newest file with picture and sound: nothing better further back
         }
     }
-    if let Some(f) = both {
-        return done(vec![f]);
+    choose_files(found).map(|formats| done(formats))?
+}
+
+/// A file a page played, after a look at its first bytes.
+pub struct CaughtFile {
+    pub format: Value,
+    pub video: bool,
+    pub audio: bool,
+    /// The video it belongs to, when its link says (Instagram's and Facebook's `efg`).
+    pub asset: Option<String>,
+}
+
+/// The files to download, from what a page played (newest first): the newest file with picture and sound when it
+/// comes before any picture-only one; else the newest picture-only file with a sound file of the same video (when
+/// the links say which), else the newest sound file; a picture-only file with no sound file found is taken alone
+/// (a reel without sound, or one whose sound wasn't caught), so it downloads instead of failing.
+pub fn choose_files(found: Vec<CaughtFile>) -> Result<Vec<Value>, String> {
+    let first_video = found.iter().position(|c| c.video);
+    let first_muxed = found.iter().position(|c| c.video && c.audio);
+    if let (Some(m), Some(v)) = (first_muxed, first_video) {
+        if m <= v {
+            return Ok(vec![found.into_iter().nth(m).map(|c| c.format).unwrap_or_default()]);
+        }
     }
-    match (video, audio) {
-        (Some(v), Some(a)) => done(vec![v, a]),
-        (Some(v), None) => done(vec![v]),
-        _ => Err("WinDM couldn't find a video it can download on this page. Play the video, then tap Download video again.".into()),
+    let Some(vi) = first_video else {
+        return Err("WinDM couldn't find a video it can download on this page. Play the video, then tap Download video again.".into());
+    };
+    let asset = found[vi].asset.clone();
+    let ai = found
+        .iter()
+        .position(|c| c.audio && !c.video && asset.is_some() && c.asset == asset)
+        .or_else(|| found.iter().position(|c| c.audio && !c.video && (asset.is_none() || c.asset.is_none())));
+    let mut video = found[vi].format.clone();
+    match ai {
+        Some(ai) => {
+            let mut audio = found[ai].format.clone();
+            audio["vcodec"] = json!("none");
+            audio["format_id"] = json!("file-audio");
+            Ok(vec![video, audio])
+        }
+        None => {
+            // One file, as it is (the quality picker takes a file with sound as a whole video).
+            video["acodec"] = json!("unknown");
+            Ok(vec![video])
+        }
     }
+}
+
+/// The video a media link belongs to, from its `efg` parameter (base64 JSON on Instagram's and Facebook's video
+/// servers: `xpv_asset_id`); None when the link doesn't say.
+pub fn asset_of(link: &str) -> Option<String> {
+    use base64::Engine as _;
+    let u = url::Url::parse(link).ok()?;
+    let efg = u.query_pairs().find(|(k, _)| k == "efg")?.1.into_owned();
+    let raw = efg.trim_end_matches('=');
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(raw)).ok()?;
+    let v: Value = serde_json::from_slice(&bytes).ok()?;
+    ["xpv_asset_id", "asset_id"].iter().find_map(|k| match &v[*k] {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        _ => None,
+    })
 }
 
 /// An X video link's size ("/vid/avc1/1280x720/…"): its height.
@@ -727,6 +772,33 @@ mod tests {
                 Err(e) => println!("ERR {name}: {e}"),
             }
         }
+    }
+
+    #[test]
+    fn caught_files_pair_picture_and_sound_of_the_same_video() {
+        use base64::Engine as _;
+        let efg = |asset: u64| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{{\"vencode_tag\":\"x\",\"xpv_asset_id\":{asset}}}"));
+        let link = |name: &str, asset: u64| format!("https://scontent.cdninstagram.com/o1/v/{name}.mp4?efg={}&_nc_ht=x", efg(asset));
+        assert_eq!(asset_of(&link("a", 42)).as_deref(), Some("42"));
+        assert_eq!(asset_of("https://example.com/a.mp4"), None);
+        let file = |url: String, v: bool, a: bool| CaughtFile { asset: asset_of(&url), format: json!({ "url": url, "acodec": if a { "mp4a" } else { "none" } }), video: v, audio: a };
+        // Newest first: this reel's picture, the next reel's sound (preloaded), this reel's sound.
+        let got = choose_files(vec![file(link("v1", 1), true, false), file(link("s2", 2), false, true), file(link("s1", 1), false, true)]).unwrap();
+        assert_eq!(got.len(), 2);
+        assert!(got[1]["url"].as_str().unwrap().contains("/s1.mp4"));
+        assert_eq!(got[1]["vcodec"], "none");
+        // Links that don't say: the newest sound.
+        let plain = |n: &str, v: bool, a: bool| file(format!("https://cdn.example.com/{n}.mp4"), v, a);
+        let got = choose_files(vec![plain("v", true, false), plain("s", false, true)]).unwrap();
+        assert!(got[1]["url"].as_str().unwrap().ends_with("/s.mp4"));
+        // No sound caught: the picture alone, as one file the picker takes.
+        let got = choose_files(vec![plain("v", true, false)]).unwrap();
+        assert_eq!(got.len(), 1);
+        assert!(crate::media::pick_streams(&[json!({ "url": "https://cdn.example.com/v.mp4", "protocol": "https", "ext": "mp4", "vcodec": "avc1", "acodec": got[0]["acodec"], "height": 0 })], "best").is_some());
+        // A file with both, newer than any picture-only one, wins.
+        let got = choose_files(vec![plain("m", true, true), plain("v", true, false)]).unwrap();
+        assert!(got[0]["url"].as_str().unwrap().ends_with("/m.mp4"));
+        assert!(choose_files(vec![plain("s", false, true)]).is_err());
     }
 
     #[test]

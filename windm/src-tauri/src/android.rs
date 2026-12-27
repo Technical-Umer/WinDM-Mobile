@@ -478,6 +478,14 @@ pub async fn add_caught_video(engine: std::sync::Arc<crate::engine::Engine>, app
             crate::sites::caught_doc(&page, c.name.as_deref(), c.user_agent.as_deref(), &items).await.map(Some)
         }
     };
+    // "Downloading" only for a video WinDM can download (device test 2026-12-27: a reel said "downloading", then
+    // failed in the list).
+    let doc = doc.and_then(|d| match &d {
+        Some(v) if crate::media::pick_streams(v["formats"].as_array().map(Vec::as_slice).unwrap_or(&[]), "best").is_none() => {
+            Err("WinDM couldn't get this video. Play it for a few seconds, then tap Download video again.".to_string())
+        }
+        _ => Ok(d),
+    });
     match doc {
         Ok(doc) => {
             let raw = doc.as_ref().and_then(|d| serde_json::to_vec(d).ok());

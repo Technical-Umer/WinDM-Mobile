@@ -4,6 +4,14 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-27): a caught reel that said "downloading" and then failed
+- **Phone test:** one of two Instagram reels caught with Download video failed in the list with "live, protected or in several parts". The catch had a picture track but no sound track WinDM recognised, and the quality picker needs one to pair.
+- **More candidates:** WinDM looks at up to 16 of the newest files a page played (was 8), and the browser hands over up to 24 (was 12). A reel page asks for several picture qualities before its sound.
+- **Same reel:** a picture track is paired with the sound track of the same video when the links say which. That's the `xpv_asset_id` in Instagram's and Facebook's `efg` parameter, so a preloaded next reel's sound isn't used.
+- **No sound found:** the picture track is downloaded alone instead of failing.
+- **Honest toast:** "WinDM: downloading …" shows only when the catch can be downloaded. Otherwise the toast says "WinDM couldn't get this video. Play it for a few seconds, then tap Download video again."
+- Tests: `caught_files_pair_picture_and_sound_of_the_same_video`.
+
 ### Fixed (2026-12-27): blank main screen; ✕ closed the browser on Instagram
 - **WinDM's screen sometimes came back blank** after leaving the browser open (3 of about 24 returns in the phone test of build 100519464). Taps still worked, so the page was there but not drawn. WinDM now makes its page draw again when its screen comes back (on resume and on window focus), by hiding and showing its WebView in the same frame. Not yet confirmed on the phone, since the blank screen was rare.
 - **✕ closed the browser instead of showing its start page** after Download video on an Instagram reel (owner). ✕ decided between "close the page" and "close the browser" by whether a web address was showing, and something on that page made the check fail. Now ✕, and Back on a first page, close the browser only from the start page itself; anything else (an error page too) shows the start page.

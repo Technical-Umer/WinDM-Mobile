@@ -1223,7 +1223,7 @@ class BrowserActivity : AppCompatActivity() {
   /** "Download video": the page's latest stream requests (newest first) go to the engine, which picks one. */
   private fun sendVideo() {
     val page = web.url?.takeIf { it.startsWith("http") } ?: return
-    val links = synchronized(media) { media.entries.sortedByDescending { it.value }.take(12).map { it.key } }
+    val links = synchronized(media) { media.entries.sortedByDescending { it.value }.take(24).map { it.key } }
     if (links.isEmpty()) return
     val cookies = CookieManager.getInstance()
     val items = JSONArray()
