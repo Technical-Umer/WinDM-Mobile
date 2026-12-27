@@ -1,8 +1,78 @@
 # Changelog
 
-All notable changes to **WinDM-Mobile** are documented in this file.
+All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
+
+### Changed (2026-12-27): ✕ and Back stay in the browser
+- On a page, **✕** closes the page and shows the browser's start page instead of leaving the browser. **Back** on the first page of a visit does the same (Back still goes back through the page's history first). The closed page leaves no history behind, so on the start page ✕ and Back close the browser.
+- The bottom ← works on the first page too, going to the start page.
+
+### Added (2026-12-25): ad block, pop-up blocker and a cleaner browser with bookmarks
+- **Ad block in WinDM's browser** (`adblock.rs`, `AdBlock.kt`). It uses Brave's blocker (the `adblock` crate, MPL-2.0) with the lists uBlock Origin uses: EasyList, EasyPrivacy, uBlock filters, and AdGuard's pop-up and cookie-notice filters.
+  - **Lists:** downloaded at start once a week; an old copy is kept when a download fails.
+  - **Engine:** built once and saved as `engine.dat` (about 11 MB), which loads in a moment. Until the first download finishes, nothing is blocked; the shield says so.
+  - **Requests:** ads, trackers and ad pages are refused (`shouldInterceptRequest`).
+  - **Page parts:** ad boxes and cookie banners are hidden with a style. The page's own rules are applied when it shows, and the general rules for its classes and ids when it has loaded and again 3 s later. This runs through `evaluateJavascript`; pages still get no bridge into WinDM.
+- **Pop-up and redirect blocker:**
+  - **New windows:** `window.open` and `target=_blank` are blocked, with "Pop-up blocked: site · Open" in a bar at the top. A known ad is blocked quietly. A link to the same site opens in place.
+  - **Ad pages:** pages on the lists are stopped the same way, with Open.
+  - **App jumps:** jumps to other apps (Play Store, `intent:`) nobody tapped are stopped too.
+- **Shield** in the bottom bar: it shows how many ads and pop-ups were blocked on the page. It opens **Ad block**, with "Block ads and pop-ups" (every site) and "Block on this site" (off for a site that breaks).
+- **New design:**
+  - **Top:** ✕, a rounded address bar showing the site's name with a lock (https) or an info sign (http), ☆ to bookmark, and ⋮.
+  - **Bottom:** back, forward, home, the shield and reload.
+  - **Icons:** Material icons replace the text arrows.
+  - **Panels:** the menu (bookmark, Bookmarks, Ad block, Copy link, Share link, Close) and the other panels are Material bottom sheets.
+  - **Theme:** the browser has its own dark theme (`Theme.windm.Browser`).
+- **Bookmarks:** ☆ in the address bar adds or removes the page. The **start page** shows bookmarks as coloured letter tiles, 4 per row on a phone and more when wide. A long press gives Open, Rename and Remove. They're saved on the phone only. No history and no tabs (owner).
+- **Safer:**
+  - **Crashed pages:** if a page's process ends (Android needed the memory, or the page crashed), the browser opens that page again instead of WinDM closing. A page that ends it twice within a minute gets the start page.
+  - **Browser on its own:** the browser loads WinDM's library and the saved lists itself, for when Android brings back only the browser after closing WinDM in the background.
+  - **Enter key:** a hardware Enter key (a Bluetooth keyboard) now opens the typed address.
+- `tools/android-test-apk.sh`: `TARGET=x86_64` builds for an x86_64 emulator.
+- **Tests:**
+  - Rust: rules block and hide what they should; a saved engine loads back; `live_lists` (by hand) builds the real lists. Here that took 1.3 s, with each check under a few milliseconds; Google ads, PopAds and Analytics were blocked and Pixeldrain and GoFile downloads allowed.
+  - On an Android 13 emulator (software CPU): the start page, bookmark tiles, the menu, the shield and long-press panels, and Rename were checked; the engine built from the lists; the Kotlin → Rust calls worked, also with only the browser open; and a crashed page process no longer closed WinDM.
+  - Not checked: blocking inside live pages, because the emulator's WebView couldn't render pages under software emulation.
+
+### Changed (2026-12-25): short file names everywhere
+- **File names are cut after 3 words** (was 5), with "…" and the extension, in every dialog: Download details, the download windows, the Download video window, the delete question, the "already running" limit message, "Already in your list", and the Download complete / Added / Started again messages. A tap on the name at the top of a dialog still shows it whole. The browser's "WinDM: downloading …" messages say 3 words too.
+- **Save to shows the folder only.** A finished video's row showed its whole file name after the folder (device test: four lines for a Facebook video). One helper (`saveFolder`) now gives every Save to row its folder.
+- **Videos caught in the browser are named by their title only**, without the code yt-dlp-style names add in brackets ("[a1de37588d3b8da7]"), which for a caught video is just made from the page's address.
+- `tests/verify-responsive.mjs`: a finished video with a long title must show "He gets a…" and its folder, and not its whole name.
+
+### Changed (2026-12-25): Reddit posts through WinDM's browser
+- **Reddit refused the post lookup on the phone too** (device test: a share link `/r/…/s/…` gave "The site answered 403"). Reddit answers apps only with a bot check, a script a browser must run. WinDM doesn't get around it. Reddit post, share and `redd.it` links now say "Reddit videos download through WinDM's browser", with **Open**: play the video, then tap Download video. The page plays Reddit's HLS list, which WinDM downloads (720p picture with separate sound in the check).
+- **`v.redd.it/<id>` links** are still read directly: Reddit's video server answers apps. WinDM gets the HLS list of qualities. The title is "Reddit video", since the post itself isn't read.
+- The post `.json` reader and its test are removed.
+
+### Added (2026-12-24): videos from X, Reddit, Pinterest, Vimeo, Dailymotion, Streamable; Instagram and others through the browser
+- **Six more video sites, read by WinDM itself** (`sites.rs`), each from the site's own public player or embed answer, no login. A pasted or shared post link opens the Download video window with the title, uploader and qualities, as for YouTube:
+  - **X / Twitter** (`x.com`, `twitter.com` …/status/…): X's embed answer, or FixTweet's open API when X refuses it. Plain MP4s with sound, up to 1080p.
+  - **Reddit** posts: the post's `.json` (replaced on 2026-12-25 by the browser, see above).
+  - **Pinterest** pins (also `pin.it`, story pins): MP4s and HLS.
+  - **Vimeo** (also unlisted `vimeo.com/<id>/<hash>` and `player.vimeo.com`): HLS with separate sound.
+  - **Dailymotion** (also `dai.ly`): HLS.
+  - **Streamable:** MP4s.
+- **Download video in WinDM's browser.** While a page plays a video, the browser notes its stream requests (HLS `.m3u8`, DASH `.mpd`, MP4 / WebM files), and a **⬇ Download video** button appears. A tap downloads the video at its best quality with the page's cookies, address and browser name. WinDM reads an HLS list of qualities first, then a DASH playlist, then the files. It checks the first bytes of each file (picture track, sound track) and joins a picture-only file with its sound file (Instagram and Facebook play them apart). A page on a site WinDM reads (YouTube, X, Reddit …) is looked up as if its link were pasted. The request watch only looks at requests and never changes them. Pages still get no bridge into WinDM.
+- **Instagram, Facebook, TikTok, Threads and LinkedIn** links say "… videos download through WinDM's browser", with **Open**: play the video there, then tap Download video. These sites need a login or block apps, so WinDM doesn't read them from a link.
+- **Audio only** is offered only where the sound is a file of its own WinDM can save as it is (YouTube). For sites whose sound is inside the video, the window shows video qualities only.
+- **One HLS or DASH stream** (a video with its sound in the same pieces) is repackaged as a plain MP4 on the phone (Android's MediaMuxer, no re-encoding), which more players open. If Android can't, the joined pieces are kept as they are. `muxMp4` takes one file as both picture and sound, and a picture with no sound track.
+- HLS qualities keep their width, so vertical videos (Pinterest, TikTok) get names like YouTube's Shorts (640×1138 → 480p).
+- Tests: links to each site, each site's answer (from real answers fetched 2026-12-24), X's embed token (JavaScript's base-36 number text, ported), HLS lists of qualities with separate sound, MP4 track detection, caught-video captures. `live_sites` and `live_caught` check the real sites by hand (`--ignored`). From the build machine, Dailymotion, Vimeo, Streamable, Pinterest and X worked; Reddit refuses data-centre addresses (403) and is untested from a phone.
+
+### Fixed (2026-12-24): torrents over HTTPS (merged from main)
+- `main`'s fix (PR #2): rustls-platform-verifier is set up at start, and its Kotlin part ships (Maven `org.rustls:rustls-platform-verifier` 0.2.0, kept by ProGuard), so librqbit's HTTPS (trackers, `.torrent` links, web seeds) no longer panics on Android. Merged with the app ID change.
+
+### Changed (2026-12-24): app ID and APK name
+- **App ID `app.windm`** (was `app.windm.desktop`, left from the Windows app). The Kotlin package moved to `app/windm/`, and Gradle (`namespace`, `applicationId`), the ProGuard keep rules and Rust's class lookup (`android.rs`) followed. The Tauri CLI regenerates its Kotlin files and the native bridge names (`Java_app_windm_…`) from the ID. Android treats this as a new app: uninstall the old WinDM once (its downloads list and settings don't carry over), and builds update over each other again from then on.
+- **The APK is `WinDM.apk`** (was `WinDM-Mobile-test.apk`), in `apk/` and from `tools/android-test-apk.sh`. The README, docs and issue template say "WinDM" / "WinDM for Android". The GitHub repository keeps its name, `WinDM-Mobile`.
+
+### Added (2026-12-24): first-time tour; no tooltips
+- **Welcome tour** (`tour.tsx`): six short steps, shown once on first start. Each lights up one part of the screen (the rest dimmed, with a ring around it) and says what it's for: welcome, Paste link, the download filters, the Downloads / Torrents / Grabber tabs, the speed button, and More. Skip, Back, Next and progress dots; Esc skips. It waits for the Downloads page with nothing else open, and a link shared on first start comes first. **Settings › About › Welcome tour › Show** plays it again. A step whose part isn't on screen (a tablet's wider layout) shows its card in the middle.
+- **No tooltips** (owner: a phone has no hover, and a long press showed a bubble over the button just pressed). Fluent's Tooltip is replaced by WinDM's own (`ui/Tooltip`), which shows nothing but still gives the control its name for screen readers.
+- `tests/verify-responsive.mjs` marks the tour as seen at start, and has a step that plays it at every size: each card on screen, Next through to Done, then gone.
 
 ### Changed (2026-12-11): tapping a download, details buttons, browser data
 - **Tapping a download that isn't finished** (running, waiting, paused or failed) opens its Download window, with Stop / Resume / Retry. A finished one opens Download details.

@@ -1,10 +1,11 @@
-// A file name in a dialog: the first 5 words, "…", then its extension; a tap shows the whole name (and a second tap
-// the short one again). Owner, 2026-12-11: long YouTube titles took three lines at the top of every dialog.
+// A file name in a dialog: the first 3 words, "…", then its extension; a tap shows the whole name (and a second tap
+// the short one again). Owner, 2026-12-11: long YouTube titles took three lines at the top of every dialog; 2026-12-25:
+// 3 words, not 5 ("I know what I downloaded").
 import { useState, type CSSProperties } from "react";
 
 /** `name` cut after `words` words (and at most `maxChars` characters), keeping its extension. The same name when
  *  it is already short. */
-export function shortenName(name: string, words = 5, maxChars = 60): string {
+export function shortenName(name: string, words = 3, maxChars = 40): string {
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 && name.length - dot <= 6 && !/\s/.test(name.slice(dot)) ? name.slice(dot) : "";
   const base = ext ? name.slice(0, dot) : name;
@@ -16,7 +17,7 @@ export function shortenName(name: string, words = 5, maxChars = 60): string {
 
 const FULL: CSSProperties = { whiteSpace: "normal", overflow: "visible", textOverflow: "clip", overflowWrap: "anywhere", wordBreak: "break-word" };
 
-export function TapName({ name, className, style, words = 5 }: { name: string; className?: string; style?: CSSProperties; words?: number }) {
+export function TapName({ name, className, style, words = 3 }: { name: string; className?: string; style?: CSSProperties; words?: number }) {
   const [full, setFull] = useState(false);
   const short = shortenName(name, words);
   if (short === name) {

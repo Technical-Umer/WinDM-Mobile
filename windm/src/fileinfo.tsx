@@ -3,7 +3,7 @@
 // (FEEDBACK #2, owner 2026-11-25): hidden from WinDM's lists until Start download / Download later; Cancel deletes it.
 // Videos start early only when their quality was already picked on the page.
 import { useEffect, useRef, useState } from "react";
-import { TapName } from "./ui/TapName";
+import { shortenName, TapName } from "./ui/TapName";
 import { openOrSay } from "./opener";
 import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import { Spinner } from "./ui/Spinner";
@@ -223,7 +223,8 @@ export function VideoConfirmDialog({ pending, settings, onDone, tasks, onSettled
       )}
       {!streams && !noVideo && !(lookupErr && rows.length === 0) && (
         <div className={s.quality}>
-          <Switcher
+          {/* Sites whose sound is inside the video (X, Dailymotion…) offer no Audio only (media::analyze_video). */}
+          {(!info || audios.length > 0 || tab === "audio") && <Switcher
             label="Video or audio"
             items={[
               { value: "video", label: "Video" },
@@ -235,7 +236,7 @@ export function VideoConfirmDialog({ pending, settings, onDone, tasks, onSettled
               const first = (t === "video" ? videos : info?.audios ?? [])[0];
               if (first) setChosen(first.id);
             }}
-          />
+          />}
           <RadioGroup className={s.list} value={pickedRow} onChange={(_, d) => setChosen(d.value)} aria-label="Quality">
             {!info ? (
               <Spinner size="extra-tiny" label="Finding qualities…" labelPosition="after" style={{ justifyContent: "flex-start", padding: "6px 10px" }} />
@@ -435,7 +436,7 @@ export function AddWindow({
         {dup && (
           // Duplicate check (PRD 6.2): the same link is already in the list.
           <Note tone="warning" action={dup.status === "completed" ? <Button onClick={() => openOrSay(dup.id, false).catch(() => {})}>Open file</Button> : undefined}>
-            Already in your list: {dup.fileName} ({statusLabel[dup.status].toLowerCase()}). Starting it again saves a second copy.
+            Already in your list: {shortenName(dup.fileName)} ({statusLabel[dup.status].toLowerCase()}). Starting it again saves a second copy.
           </Note>
         )}
         <FormRow label="File name">

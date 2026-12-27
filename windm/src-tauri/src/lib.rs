@@ -1,7 +1,8 @@
-//! WinDM-Mobile: the Android app. One window (the page); prompts the engine raises (sign in, download limit) are
+//! WinDM for Android. One window (the page); prompts the engine raises (sign in, download limit) are
 //! shown inside it (`show_window`), Android's own parts (service, sharing, files) are in `android.rs`.
 
 use crate::lock::Lock;
+mod adblock;
 mod android;
 mod aria2;
 mod commands;
@@ -18,6 +19,7 @@ mod media;
 mod post;
 mod secure;
 mod site;
+mod sites;
 mod remote;
 mod torrent;
 
@@ -60,9 +62,12 @@ pub fn run() {
                 if let Err(e) = android::init_tls_verifier() {
                     tracing::error!("HTTPS certificate checker not set up: {e}");
                 }
-                let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm.desktop/files"));
+                let data = app.path().app_data_dir().unwrap_or_else(|_| std::path::PathBuf::from("/data/data/app.windm/files"));
                 let cache = app.path().app_cache_dir().unwrap_or_else(|_| data.join("cache"));
                 engine::init_dirs(data, cache);
+                // The browser's ad blocker: its saved engine, then the lists when a week old (adblock.rs). After the
+                // folders are known: it keeps its lists there.
+                tauri::async_runtime::spawn(adblock::start());
             }
             errors::init();
             let engine = engine::Engine::new(app.handle().clone());
@@ -87,6 +92,10 @@ pub fn run() {
                     loop {
                         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                         for c in android::take_captured() {
+                            if !c.media.is_empty() {
+                                tauri::async_runtime::spawn(android::add_caught_video(catcher.clone(), handle.clone(), c));
+                                continue;
+                            }
                             let name = c.name.clone().filter(|n| !n.trim().is_empty()).map(|n| windm_core::ipc::clean_file_name(&n));
                             let t = catcher.add_with_session(c.url.clone(), name, None, true, Some(c.session()));
                             crate::errors::note(&handle, "Downloader", &c.url, "Caught in the browser");

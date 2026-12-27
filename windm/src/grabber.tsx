@@ -9,7 +9,8 @@
 import { notify } from "./ui/Toast";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Body1, Button, Caption1, Input, makeStyles, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, Table, TableBody, TableCell, TableCellLayout, TableHeader, TableHeaderCell, TableRow, TableSelectionCell, Text, tokens, Tooltip } from "@fluentui/react-components";
+import { Body1, Button, Caption1, Input, makeStyles, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, Table, TableBody, TableCell, TableCellLayout, TableHeader, TableHeaderCell, TableRow, TableSelectionCell, Text, tokens } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 import { Spinner } from "./ui/Spinner";
 import { DialogRoot, DialogShell } from "./ui/Dialog";
 import { DialogTitle as AnimateDialogTitle } from "@/components/animate-ui/ui/dialog";

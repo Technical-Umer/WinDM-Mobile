@@ -1,33 +1,38 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="96" alt="WinDM-Mobile logo">
+  <img src="docs/images/logo.png" width="96" alt="WinDM logo">
 </p>
 
-<h1 align="center">WinDM-Mobile</h1>
+<h1 align="center">WinDM</h1>
 
 <p align="center">A fast download manager for Android: files, YouTube videos, file hosts and torrents in one list. No accounts,
 no ads, nothing to set up.</p>
 
-<p align="center"><a href="../../raw/main/apk/WinDM-Mobile-test.apk">Download the APK</a> · Free and open source · Android 7 and newer</p>
+<p align="center"><a href="../../raw/main/apk/WinDM.apk">Download the APK</a> · Free and open source · Android 7 and newer</p>
 
-WinDM-Mobile is the Android version of [WinDM](https://github.com/hsn00007/WinDM): the same download engine, a phone
+WinDM for Android is the phone version of [WinDM](https://github.com/hsn00007/WinDM) for Windows: the same download engine, a phone
 layout with a bottom bar, and Android's own share sheet, notifications and files apps. It isn't in the Play Store yet.
 
 ## What it does
 
 - **Downloads files from direct links**, Google Drive, Pixeldrain and GoFile (with a premium token). Each download
   uses several connections and can be paused and resumed. There are speed limits.
-- **Downloads YouTube videos and Shorts.** WinDM reads YouTube itself and joins the video and sound on the phone.
+- **Downloads videos from YouTube, X, Pinterest, Vimeo, Dailymotion and Streamable.** Paste or share a post's
+  link: WinDM reads the site itself and joins the video and sound on the phone.
+- **Reddit, Instagram, Facebook, TikTok and other sites through WinDM's browser.** Play the video, then tap
+  **Download video**.
 - **Torrents and magnet links.** You can pick which files you want, and see the trackers and peers.
 - **Site grabber.** It lists the files a page links to, grabs the page's SVGs, or saves the page as HTML.
+- **Its own browser** for file hosts' countdown pages: it catches downloads, has an ad blocker and pop-up blocker,
+  and keeps bookmarks.
 - **Share › WinDM** from any app (browser, YouTube, …). Magnet links and `.torrent` files open in WinDM too.
 - **Keeps going in the background.** A "Downloading…" notification shows the progress and has **Pause all**. On
   Android 14 and newer, a download you start has no daily time limit.
 
-**Not supported (yet):** videos from sites other than YouTube, playlists, and Spotify.
+**Not supported (yet):** playlists, Spotify, and videos protected with DRM (Netflix and the like).
 
 ## Install
 
-1. Download the latest test build, [`apk/WinDM-Mobile-test.apk`](../../raw/main/apk/WinDM-Mobile-test.apk) (arm64, Android 7 and newer).
+1. Download the latest test build, [`apk/WinDM.apk`](../../raw/main/apk/WinDM.apk) (arm64, Android 7 and newer).
    Each new build replaces this file.
 2. Open it on your phone. Android asks to allow installing apps from your browser or files app: allow it once.
 3. Test builds are signed with a test key. If an install fails with "App not installed", uninstall the older WinDM
@@ -73,7 +78,7 @@ problems, [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-WinDM-Mobile is released under the [MIT licence](LICENSE). It is based on
+WinDM for Android is released under the [MIT licence](LICENSE). It is based on
 [WinDM](https://github.com/hsn00007/WinDM) (MIT) and built on open-source libraries listed with their licences in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thanks to [Animate UI](https://animate-ui.com) for the switches,
 menus and dialogs, and [Hugeicons](https://hugeicons.com) (MIT) for the icons.

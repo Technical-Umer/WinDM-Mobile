@@ -1,4 +1,4 @@
-# Building WinDM-Mobile from source
+# Building WinDM for Android from source
 
 Builds on Linux, macOS or Windows.
 
@@ -42,6 +42,9 @@ the versionCode on every build:
 ```bash
 KEYSTORE=path/to/test.keystore KEY_PASS=… windm/tools/android-test-apk.sh
 ```
+
+For an x86_64 emulator, add `TARGET=x86_64` (needs the Rust target `x86_64-linux-android`). Phones need the default
+(arm64).
 
 Make a test key once with
 `keytool -genkeypair -keystore test.keystore -alias test -keyalg RSA -keysize 2048 -validity 3650`. Keep it: a build

@@ -338,6 +338,44 @@ function installTauriMock({ platform }) {
         post: null,
         playable: true,
       },
+      // A finished video with a long title (owner, 2026-12-25): its details show 3 words and the folder only.
+      {
+        id: "dl-5",
+        kind: "video",
+        quality: "best",
+        thumbnail: null,
+        source: null,
+        stage: null,
+        items: null,
+        infoHash: null,
+        uploaded: 0,
+        upSpeed: 0,
+        peers: null,
+        seeds: null,
+        peersSeen: null,
+        url: "https://www.facebook.com/watch/?v=1",
+        fileName: "He gets a big surprise but at what cost Katie Facebook.mp4",
+        path: "/storage/emulated/0/Download/WinDM/Downloader/Video/He gets a big surprise but at what cost Katie Facebook.mp4",
+        category: "video",
+        status: "completed",
+        downloaded: 1900000,
+        total: 1900000,
+        speed: 0,
+        error: null,
+        connections: 1,
+        addedAt: now - 600_000,
+        completedAt: now - 500_000,
+        queue: null,
+        speedLimitKbps: 0,
+        openWhenDone: false,
+        revealWhenDone: false,
+        shutdownWhenDone: false,
+        clip: null,
+        subs: null,
+        format: null,
+        checksum: null,
+        post: null,
+      },
       {
         id: "tor-1",
         kind: "torrent",
@@ -1241,6 +1279,12 @@ async function runViewportScenario(browser, vp) {
   await page.route("**/favicon.ico", (route) => route.fulfill({ status: 204, body: "" }));
 
   await page.addInitScript(installTauriMock, { platform: vp.platform });
+  // The first-time tour would cover every screen: marked as seen; its own step below shows it on purpose.
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("windm-tour-done", "1");
+    } catch {}
+  });
   await page.goto(PREVIEW_URL, { waitUntil: "domcontentloaded" });
 
   // Wait for app state to mount (Downloader content visible)
@@ -1263,6 +1307,27 @@ async function runViewportScenario(browser, vp) {
 
   // 1. Downloader main view
   await assertLayout(page, failures, `${vp.name} / Downloader`, vp);
+
+  // The first-time tour (tour.tsx): six cards, each on screen, Next through to Done, then gone.
+  await page.evaluate(() => window.dispatchEvent(new Event("windm-tour")));
+  await page.waitForTimeout(400);
+  for (let n = 1; n <= 6; n++) {
+    const card = page.locator('[aria-labelledby="windm-tour-title"]');
+    if (!(await card.isVisible().catch(() => false))) {
+      failures.push(`[${vp.name} / Tour] Step ${n} isn't showing.`);
+      break;
+    }
+    await assertLayout(page, failures, `${vp.name} / Tour step ${n}`, { isMobile: vp.isMobile, expectBottomNav: vp.isMobile });
+    const box = await page.locator("#windm-tour-title").evaluate((el) => el.closest("div").getBoundingClientRect().toJSON());
+    if (box.left < 0 || box.top < 0 || box.right > vp.width || box.bottom > vp.height) {
+      failures.push(`[${vp.name} / Tour] Step ${n}'s card is off screen: ${JSON.stringify(box)}`);
+    }
+    await page.getByRole("button", { name: n === 1 ? "Start" : n === 6 ? "Done" : "Next", exact: true }).click();
+    await page.waitForTimeout(500); // the old card fades out and the new one in (0.16 s each)
+  }
+  if (await page.locator('[aria-labelledby="windm-tour-title"]').isVisible().catch(() => false)) {
+    failures.push(`[${vp.name} / Tour] Still showing after Done.`);
+  }
 
   if (vp.isMobile) {
     // Check mobile download cards & explicit-only Details sheet
@@ -1301,6 +1366,19 @@ async function runViewportScenario(browser, vp) {
         failures.push(`[${vp.name} / Downloader] Download details of a finished download should have Open and Show in folder.`);
       } else if (Math.abs(openBox.y - folderBox.y) > 2) {
         failures.push(`[${vp.name} / Downloader] Open and Show in folder should sit on one row.`);
+      }
+      await closeActiveDialog();
+      await page.waitForTimeout(250);
+      // A finished video with a long title: its name cut after 3 words, Save to without the name (owner, 2026-12-25).
+      await dlCards.getByText(/He gets a big surprise/).first().click();
+      await page.waitForTimeout(250);
+      const sheet = page.locator('[role="dialog"]').last();
+      const sheetText = (await sheet.innerText().catch(() => "")) || "";
+      if (!sheetText.includes("He gets a…") || !sheetText.includes("Download/WinDM/Downloader/Video")) {
+        failures.push(`[${vp.name} / Downloader] A finished video's details should show "He gets a…" and its folder.`);
+      }
+      if (sheetText.includes("at what cost")) {
+        failures.push(`[${vp.name} / Downloader] A finished video's details should not show its whole name (Save to included).`);
       }
       await closeActiveDialog();
       // Close the underlying Details sheet if still open. Up to three layers can be open here (a popover, the

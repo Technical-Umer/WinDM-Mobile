@@ -3,7 +3,8 @@
 // Animate UI's dropdown / context menu with tick items (ui/Menu). The button's icon is the animated one every other
 // toolbar button uses (FEEDBACK #88).
 import { forwardRef, useState } from "react";
-import { Button, ButtonProps, Tooltip, TableColumnDefinition, TableColumnId } from "@fluentui/react-components";
+import { Button, ButtonProps, TableColumnDefinition, TableColumnId } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 import { I } from "./icons";
 import { Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger } from "./ui/Menu";
 import { columnFitter } from "./ui/Table";

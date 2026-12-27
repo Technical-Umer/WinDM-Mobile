@@ -1,11 +1,11 @@
-# WinDM-Mobile full test plan (adb)
+# WinDM full test plan (adb)
 
 For a test run on a real phone over adb, before a demo. Each step: what to do, then **Pass** = what should happen.
 Take a screenshot at every step (`adb exec-out screencap -p > NN-name.png`) and note PASS / FAIL / SKIP with the
 reason. Find buttons from the screenshot, tap with `adb shell input tap X Y`, type with `adb shell input text`, go
 back with `adb shell input keyevent 4`.
 
-Keep `adb logcat -v time --pid $(adb shell pidof app.windm.desktop)` running into a file the whole time (restart it
+Keep `adb logcat -v time --pid $(adb shell pidof app.windm)` running into a file the whole time (restart it
 after the app restarts). Report any `FATAL`, `AndroidRuntime`, `NoSuchMethodError` or `WinDM` lines.
 
 Test links (all free, legal content):
@@ -19,9 +19,9 @@ Test links (all free, legal content):
 - Page for the Site grabber: `https://proof.ovh.net/files/` (a list of test files); for SVGs `https://getbootstrap.com/`
 
 ## 0. Install and first start
-1. `adb uninstall app.windm.desktop` then `adb install -r WinDM-Mobile-test.apk`. **Pass:** Success. (A new
+1. `adb uninstall app.windm` then `adb install -r WinDM.apk`. **Pass:** Success. (A new
    build doesn't install over an old one yet: known, parked.)
-2. Launch (`adb shell monkey -p app.windm.desktop 1`). **Pass:** the notification permission prompt appears
+2. Launch (`adb shell monkey -p app.windm 1`). **Pass:** the notification permission prompt appears
    (Android 13+); after Allow, Downloads opens with an empty list, no crash.
 
 ## 1. File downloads
@@ -45,7 +45,7 @@ Test links (all free, legal content):
     asked.
 
 ## 2. Sharing to WinDM
-11. Share a link: `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<small file link>" -n app.windm.desktop/.MainActivity`.
+11. Share a link: `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<small file link>" -n app.windm/.MainActivity`.
     **Pass:** the Add download window opens with the link filled in.
 12. Copy a link to the clipboard (`adb shell am broadcast` isn't reliable: type it into any text field and copy, or
     skip) and open WinDM. **Pass:** a "Link copied" banner offers to download it.
@@ -57,7 +57,13 @@ Test links (all free, legal content):
     Activity: "Streams from YouTube's VISIONOS app: … 720p + 140 sound".
 15. Same video, **Audio only**. **Pass:** an `.m4a` that plays.
 16. Share the Short. **Pass:** completes at 1080p.
-17. Share the Vimeo link. **Pass:** a clear "not supported yet" message, no window that fails later.
+17. Share an X post with a video, then a Pinterest, a Vimeo and a Dailymotion video. **Pass:** each opens the
+    Download video window with its title and qualities, and no Audio only tab except Vimeo's; Best downloads and plays
+    with sound.
+17a. Share an Instagram reel link. **Pass:** "Instagram videos download through WinDM's browser" with Open. Open it,
+    sign in if asked, play the reel. **Pass:** ⬇ Download video shows; tapping it says "getting the video…", then
+    "downloading …"; the file plays with picture and sound. Same for a Reddit post (share link), a TikTok and a
+    Facebook video.
 18. "Download complete" toast. **Pass:** its text is one line, cut with "…".
 
 ## 4. Torrents
@@ -86,7 +92,7 @@ Test links (all free, legal content):
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.
 32. Advanced › Proxy › Custom: enter any user name and password, save. Force-stop
-    (`adb shell am force-stop app.windm.desktop`) and relaunch. **Pass:** the user name is still there and the
+    (`adb shell am force-stop app.windm`) and relaunch. **Pass:** the user name is still there and the
     password shows as saved. Set the proxy back to None.
 
 ## 7. Other screens
@@ -99,6 +105,16 @@ Test links (all free, legal content):
     (`user_rotation 0`, `accelerometer_rotation 1`).
 37. In Add download with the keyboard open, press Back. **Pass:** the first Back only closes the keyboard; it
     doesn't start the download.
+38. More › Browser. **Pass:** the start page with "No bookmarks yet" and the ad block card; bottom bar ← → ⌂ 🛡 ⟳.
+    Open a file host's countdown page (a free GoFile link, a movie or file site you use). **Pass:** fewer ads; a
+    pop-up shows "Pop-up blocked: … · Open" at the top instead of taking over the page; the shield counts blocked
+    items. Tap the shield, turn "Block on this site" off. **Pass:** the page reloads with its ads. Turn it back on.
+39. On a page, tap ☆. **Pass:** "Added to bookmarks", the star turns blue; ⌂ shows its tile. Long-press the tile:
+    Rename, then Remove. **Pass:** the tile's name changes, then it's gone.
+40. Download through the browser with ad block on (a free GoFile link). **Pass:** the download is still caught.
+41. Open a page, follow one link, then press Back twice. **Pass:** the first Back goes to the earlier page, the second
+    to the browser's start page (not WinDM's Downloads). On a page, tap ✕. **Pass:** the start page. On the start
+    page, ✕ or Back. **Pass:** WinDM's Downloads.
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and

@@ -1,6 +1,6 @@
 # Third-party notices
 
-WinDM-Mobile, the Android version of WinDM, is MIT-licensed. It includes or uses the open-source work below; each keeps its own licence. The full list of
+WinDM for Android, the phone version of WinDM, is MIT-licensed. It includes or uses the open-source work below; each keeps its own licence. The full list of
 Rust crates is in `Cargo.lock` and of JavaScript packages in `windm/package-lock.json` — every one of them is under a
 permissive licence (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode, CC0, 0BSD, BlueOak or CDLA-Permissive-2.0).
 

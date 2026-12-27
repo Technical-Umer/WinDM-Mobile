@@ -1,23 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openOrSay } from "./opener";
+import { Tour, TOUR_EVENT, tourDone } from "./tour";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
-import {
-  Button,
-  FluentProvider,
-  Image,
-  makeStyles,
-  mergeClasses,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-  Text,
-  tokens,
-  Tooltip,
-  useId,
-} from "@fluentui/react-components";
+import { Button, FluentProvider, Image, makeStyles, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Text, tokens, useId } from "@fluentui/react-components";
+import { Tooltip } from "./ui/Tooltip";
 import { ask, notify, Toaster } from "./ui/Toast";
 import { ThemeButton } from "./ui/ThemeButton";
 import { androidVideoLink, api, AppState, formatBytes, hostOf, listenMainTasks, isUrl, isWrappedLink, LinkRoute, normalizeUrl, routeLink, sureRoute, SavedSite, Settings, Task } from "./api";
@@ -57,6 +45,7 @@ import { winuiStyleHooks } from "./controls";
 import { ErrorLogPage, errorText, useErrorLog } from "./errorlog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { motion, MotionConfig } from "motion/react";
+import { shortenName } from "./ui/TapName";
 
 // The speed box reads the speeds from the task store, so a running download re-renders only it (M6 part 2).
 const downSpeed = (ts: Task[]) => ts.filter((t) => t.status === "downloading").reduce((a, t) => a + t.speed, 0);
@@ -361,10 +350,16 @@ export function App() {
   // a YouTube video → Download video.
   const openAdd = (u: string) => setMobileModal({ kind: "add", url: u });
   const openVideo = (raw: string) => {
-    // WinDM reads YouTube videos and Shorts itself: say so at once for other sites instead of a window that fails.
+    // WinDM reads YouTube, Dailymotion, Vimeo, Streamable, Pinterest and X itself; Reddit posts, Instagram, Facebook,
+    // TikTok and the like download through its browser. Say so at once for anything else instead of a window that fails.
     const a = androidVideoLink(raw);
     if (!a.ok) {
-      notify.error("Not supported yet", "WinDM downloads YouTube videos and Shorts, and direct file links. Videos from other sites, playlists and Spotify links aren't supported yet.");
+      if (a.browser) {
+        const site = a.browser;
+        notify.info(`${site} videos download through WinDM's browser`, "Open the post, play the video, then tap Download video.", { label: "Open", onClick: () => void api.openBrowser(raw).catch(() => {}) });
+        return;
+      }
+      notify.error("Not supported yet", "WinDM downloads videos from YouTube, X, Pinterest, Vimeo, Dailymotion and Streamable, and direct file links. For other sites, open the page in WinDM's browser and tap Download video.");
       return;
     }
     setMobileModal({ kind: "video", url: a.url });
@@ -440,7 +435,7 @@ export function App() {
         if (t.status === "completed") cue("success");
         else if (t.status === "failed") cue("error");
         // failures show the error toast (errors.rs → error-logged)
-        if (t.status === "completed") notify.success("Download complete", t.fileName, { label: "Open", onClick: () => openOrSay(t.id, false).catch(() => {}) });
+        if (t.status === "completed") notify.success("Download complete", shortenName(t.fileName), { label: "Open", onClick: () => openOrSay(t.id, false).catch(() => {}) });
         refresh().catch(() => {});
       }),
     ];
@@ -651,6 +646,27 @@ export function App() {
     setPeek(false);
   };
 
+  // The first-time tour (tour.tsx): once, on the Downloads page with nothing else open; again from Settings › About.
+  const [tourOpen, setTourOpen] = useState(false);
+  const startTour = () => {
+    switchSection("downloader");
+    setShowErrors(false);
+    setMoreOpen(false);
+    setMobileModal(null);
+    setTourOpen(true);
+  };
+  const tourWaiting = !!state && !tourOpen && !tourDone() && !mobileModal && !popup;
+  useEffect(() => {
+    if (!tourWaiting) return;
+    const t = window.setTimeout(startTour, 700); // after the first screen has settled
+    return () => window.clearTimeout(t);
+  }, [tourWaiting]);
+  useEffect(() => {
+    const again = () => startTour();
+    window.addEventListener(TOUR_EVENT, again);
+    return () => window.removeEventListener(TOUR_EVENT, again);
+  });
+
   const w = { ...winui[themeMode], ...(resolved.custom?.winui ?? {}) };
   const vars = themeVars(themeMode, resolved.custom);
   // Dialogs, menus and tooltips render outside the FluentProvider's element (in a portal), so the WinUI colors
@@ -685,7 +701,7 @@ export function App() {
       setDlFilter("all");
       revealRow(again[0].id);
     };
-    notify.info("Started again", again.length === 1 ? again[0].fileName : `${again.length} downloads`, { label: "Show", onClick: show });
+    notify.info("Started again", again.length === 1 ? shortenName(again[0].fileName) : `${again.length} downloads`, { label: "Show", onClick: show });
   }, [state?.tasks, go]);
 
   // The theme's solid base color (there's no see-through window on a phone).
@@ -1000,6 +1016,7 @@ export function App() {
                       <V2Button
                         look="icon"
                         className={s.mobileIconBtn}
+                        data-tour="add"
                         label={nav.section === "torrents" ? "Paste magnet or .torrent link" : "Paste link"}
                         icon={nav.section === "torrents" ? <I.Magnet size={18} /> : <I.Link size={18} />}
                         onClick={() => {
@@ -1168,7 +1185,7 @@ export function App() {
                   go({ site: "links" });
                 }}
                 onBack={() => (canBack ? setNavStack((st) => ({ ...st, i: Math.max(0, st.i - 1) })) : go({ site: "links" }))}
-                onStarted={(id) => (state.settings.showDownloadWindow ? setWindowId(id) : notify.success("Added to Downloads", state.tasks.find((t) => t.id === id)?.fileName))}
+                onStarted={(id) => (state.settings.showDownloadWindow ? setWindowId(id) : notify.success("Added to Downloads", shortenName(state.tasks.find((t) => t.id === id)?.fileName ?? "")))}
               />
             ) : mode === "downloader" ? (
               <DownloaderHome
@@ -1227,6 +1244,7 @@ export function App() {
           </div>
         )}
       </div>
+      <Tour open={tourOpen} onClose={() => setTourOpen(false)} />
       <MobileWindowHost
         modal={mobileModal}
         state={state}
