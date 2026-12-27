@@ -318,7 +318,7 @@ class MainActivity : TauriActivity() {
 
     /**
      * A magnet or .torrent link from the in-app browser: queued like a shared one, and WinDM comes back to the front
-     * with Add torrent (MainActivity is singleTask, so the browser closes).
+     * with Add torrent (the browser stays in its own task, behind).
      */
     @JvmStatic
     fun offerTorrent(from: android.app.Activity, url: String) {

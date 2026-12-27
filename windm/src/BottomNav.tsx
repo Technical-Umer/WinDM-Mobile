@@ -241,7 +241,7 @@ export function BottomNav({
   const moreActive = moreOpen || showErrors || popupOpen;
   const activeTab = moreActive ? "more" : section === "downloader" ? "downloads" : section === "torrents" ? "torrents" : "site";
 
-  const tabs: { id: "downloads" | "torrents" | "site" | "more"; label: string; icon: JSX.Element; badge?: number; onClick: () => void }[] = [
+  const tabs: { id: "downloads" | "torrents" | "site" | "browser" | "more"; label: string; icon: JSX.Element; badge?: number; onClick: () => void }[] = [
     {
       id: "downloads",
       label: "Downloads",
@@ -267,6 +267,16 @@ export function BottomNav({
       onClick: () => {
         setMoreOpen(false);
         onSection("site");
+      },
+    },
+    // WinDM's own browser (its own screen, BrowserActivity): in the bar, not under More (owner, 2026-12-27).
+    {
+      id: "browser",
+      label: "Browser",
+      icon: <I.Browser size={20} />,
+      onClick: () => {
+        setMoreOpen(false);
+        api.openBrowser().catch(() => {});
       },
     },
     {
@@ -332,19 +342,6 @@ export function BottomNav({
             <Button look="icon" label="Close" icon={<I.Close size={18} />} onClick={() => setMoreOpen(false)} style={{ minWidth: 40, minHeight: 40 }} />
           </div>
           <div className={s.sheetList}>
-            {/* WinDM's own browser: downloads its pages start come back to WinDM with their cookies (owner, 2026-12-11). */}
-            <button
-              type="button"
-              data-mobile-touch=""
-              className={s.sheetItem}
-              onClick={() => {
-                setMoreOpen(false);
-                api.openBrowser().catch(() => {});
-              }}
-            >
-              <I.Browser size={18} />
-              <span className={s.sheetItemLabel}>Browser</span>
-            </button>
             <button
               type="button"
               data-mobile-touch=""

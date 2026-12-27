@@ -88,6 +88,8 @@ class BrowserActivity : AppCompatActivity() {
   private lateinit var close: ImageView
   /** After ✕: the blank page's history is cleared once it has loaded, so Back doesn't return to the closed page. */
   private var clearAfterBlank = false
+  /** Starting again after the page's process ended: the dead page's state isn't kept. */
+  private var skipSaveState = false
   private lateinit var shield: ImageView
   private lateinit var badge: TextView
   private lateinit var startPage: ScrollView
@@ -264,6 +266,8 @@ class BrowserActivity : AppCompatActivity() {
       }
 
       override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        // A new page clears the bar, unless the bar is about this very load (a blocked page, shown a moment ago).
+        if (System.currentTimeMillis() - noticeAt > 2000) hideNotice()
         synchronized(media) { media.clear() }
         videoButton.visibility = View.GONE
         blocked.set(0)
@@ -297,7 +301,8 @@ class BrowserActivity : AppCompatActivity() {
       }
 
       override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-        showUrl()
+        // The blank page a closed page left behind is the start page, never a white screen (device test 2026-12-27).
+        if (url == "about:blank" && !startShown()) showStart() else showUrl()
       }
 
       // The page's process ended (Android needed the memory, or the page crashed it). Not handled, Chromium ends all
@@ -313,10 +318,13 @@ class BrowserActivity : AppCompatActivity() {
             else -> "Android closed the page to free memory. Opening it again."
           },
         )
+        // The browser is one screen in its own task (singleTask): it starts again in place, without the dead page's
+        // state.
         val again = Intent(this@BrowserActivity, BrowserActivity::class.java).putExtra(EXTRA_RECOVERED, true)
         if (retry) again.putExtra(EXTRA_URL, last)
-        startActivity(again)
-        finish()
+        intent = again
+        skipSaveState = true
+        recreate()
         return true
       }
     }
@@ -402,7 +410,7 @@ class BrowserActivity : AppCompatActivity() {
             hideKeyboard()
           }
           startShown() && hasPage() -> hideStart()
-          web.canGoBack() -> web.goBack()
+          web.canGoBack() && !backIsBlank() -> web.goBack()
           // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27).
           pageShown() -> closePage()
           else -> finish()
@@ -421,7 +429,17 @@ class BrowserActivity : AppCompatActivity() {
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
-    web.saveState(outState)
+    if (!skipSaveState) web.saveState(outState)
+  }
+
+  /**
+   * WinDM opened the browser again while it was open (its own task, singleTask: a page you left stays, owner
+   * 2026-12-27): a link to open comes here; without one, the browser stays as it was.
+   */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }?.let { go(it) }
   }
 
   override fun onPause() {
@@ -466,9 +484,16 @@ class BrowserActivity : AppCompatActivity() {
   private fun goBack() {
     when {
       startShown() && hasPage() -> hideStart()
-      web.canGoBack() -> web.goBack()
+      web.canGoBack() && !backIsBlank() -> web.goBack()
       pageShown() -> closePage()
     }
+  }
+
+  /** Whether Back would land on the blank page a closed page left: the start page is shown instead. */
+  private fun backIsBlank(): Boolean {
+    val list = web.copyBackForwardList()
+    val i = list.currentIndex
+    return i > 0 && list.getItemAtIndex(i - 1)?.url == "about:blank"
   }
 
   /** A web page is on screen (not the start page). */
@@ -518,7 +543,7 @@ class BrowserActivity : AppCompatActivity() {
       web.loadUrl(fallback)
       return
     }
-    val app = appName(intent, scheme)
+    val app = appName(intent, scheme) ?: SITE_APPS.entries.firstOrNull { (site, _) -> web.url?.let { hostOf(it) }?.let { it == site || it.endsWith(".$site") } == true }?.value
     main.post { showNotice(if (app != null) "Didn't open the $app app" else "Didn't open another app", "Open app") { openApp(uri) } }
   }
 
@@ -1119,8 +1144,12 @@ class BrowserActivity : AppCompatActivity() {
     addView(iconButton(R.drawable.ic_b_close, "Dismiss", 40) { hideNotice() }, LinearLayout.LayoutParams(dp(40), dp(40)))
   }
 
-  private val hideNoticeLater = Runnable { hideNotice() }
+  private var noticeAt = 0L
 
+  /**
+   * The bar at the top. It stays until ✕ or the next page (owner, 2026-12-27: after 8 s it vanished just as it was
+   * tapped, and the tap went to the page under it).
+   */
   private fun showNotice(text: String, action: String, onAction: () -> Unit) {
     noticeText.text = text
     noticeAction.text = action
@@ -1128,13 +1157,11 @@ class BrowserActivity : AppCompatActivity() {
       hideNotice()
       onAction()
     }
+    noticeAt = System.currentTimeMillis()
     notice.visibility = View.VISIBLE
-    main.removeCallbacks(hideNoticeLater)
-    main.postDelayed(hideNoticeLater, 8000)
   }
 
   private fun hideNotice() {
-    main.removeCallbacks(hideNoticeLater)
     notice.visibility = View.GONE
   }
 
@@ -1326,6 +1353,12 @@ class BrowserActivity : AppCompatActivity() {
       "snssdk1233" to "TikTok", "snssdk1128" to "TikTok", "tiktok" to "TikTok", "twitter" to "X", "reddit" to "Reddit",
       "youtube" to "YouTube", "vnd.youtube" to "YouTube", "market" to "Play Store", "pinterest" to "Pinterest",
       "whatsapp" to "WhatsApp", "tg" to "Telegram", "snapchat" to "Snapchat", "linkedin" to "LinkedIn",
+    )
+    /** The app a site's own "Open app" button is for, when its link doesn't say (Instagram's). */
+    private val SITE_APPS = mapOf(
+      "threads.net" to "Threads", "threads.com" to "Threads", "instagram.com" to "Instagram", "facebook.com" to "Facebook",
+      "tiktok.com" to "TikTok", "x.com" to "X", "twitter.com" to "X", "reddit.com" to "Reddit", "youtube.com" to "YouTube",
+      "pinterest.com" to "Pinterest", "linkedin.com" to "LinkedIn", "snapchat.com" to "Snapchat",
     )
     private val IMAGE = listOf(".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".ico")
     private val MEDIA = listOf(".mp4", ".webm", ".m3u8", ".mpd", ".mp3", ".m4a", ".ts", ".m4s")

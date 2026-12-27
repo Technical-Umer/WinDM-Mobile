@@ -4,6 +4,14 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-27): browser fixes from the phone test of build 100519163
+- **Back no longer shows a white page.** After going back to the start page (Back or ✕) and opening another page, Back landed on the blank page the closed one left in the history (4 of 4 tries). Back now goes to the start page there, and landing on a blank page shows the start page.
+- **The bar names the app** for sites whose "Open app" button doesn't say which app (Instagram's): "Didn't open the Instagram app", from the site you're on.
+- **The bar stays** until ✕ or the next page. It vanished after 8 s, and a late tap went to the page under it.
+- **Your page stays when you leave the browser.** Tapping WinDM's icon closed the browser and lost the page, because WinDM's main screen is single-task. The browser now runs in its own task (`taskAffinity`, `singleTask`): WinDM's icon shows WinDM, and **Browser** brings the browser back as you left it. A link WinDM opens goes to the open browser (`onNewIntent`). After a crashed page, the browser starts again in place (`recreate`).
+- **Browser is in the bottom bar** (Downloads, Torrents, Grabber, Browser, More) instead of under More. The welcome tour says so.
+- Instagram's page doesn't try to open the app by itself, so there's no bar until you tap its "Open Instagram" button. That's expected.
+
 ### Fixed (2026-12-27): the browser no longer jumps to other apps
 - A shared or copied Threads link opened in WinDM's browser jumped to the Threads app (owner). Links to other apps (Threads, Instagram, Facebook, TikTok, YouTube, X, the Play Store, `intent:` links …) are never opened by themselves now, whether from the page, a frame inside it or a pop-up, tapped or not. A bar says "Didn't open the Threads app · Open app" for when you want it.
 - A link that jumps to an app before any page has shown (a short link) opens the web page it names instead, when it names one (`browser_fallback_url`).
