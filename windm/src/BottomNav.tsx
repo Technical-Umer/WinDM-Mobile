@@ -39,6 +39,9 @@ const useStyles = makeStyles({
     fontFamily: "inherit",
     position: "relative",
     WebkitTapHighlightColor: "transparent",
+    // Five tabs need 332 px. With bigger text a phone's page is narrower (288 px at 360 × Larger): tabs then shrink,
+    // each as wide as its name needs, so More isn't cut off.
+    "@media (max-width: 340px)": { flex: "1 1 auto", minWidth: "48px", paddingInline: "1px" },
   },
   tabActive: {
     color: c.text,

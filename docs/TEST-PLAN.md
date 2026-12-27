@@ -90,13 +90,13 @@ Test links (all free, legal content):
     `DCIM`): **Pass:** refused with a clear reason, old folder kept.
 30. Appearance: Theme offers Dark, Light, Custom only (no Frosted pop-ups, no Animated icons). Switch Light / Dark.
     **Pass:** the whole app follows. Custom: tap the accent swatch. **Pass:** a grid of colors; a picked one colors
-    buttons and switches. Size › Large, then Larger. **Pass:** text and buttons grow, nothing cut off; Normal puts it
-    back. In Settings open Speed, then Appearance, press Back. **Pass:** Speed; Back again goes on back, and closes
+    buttons and switches. Size › Large, then Larger. **Pass:** text and buttons grow, nothing cut off, upright and lying
+    down; Normal puts it back. In Settings open Speed, then Appearance, press Back. **Pass:** Speed; Back again goes on back, and closes
     Settings only from the first page.
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.
 32. Advanced: no Backup and no Other apps; Reset all settings is under Tools. Proxy's drop-down is next to its title.
-    Drop-downs open at once, without an animation. Light theme: no box around All / Unfinished / Finished / Failed.
+    Drop-downs open at once, without an animation; tapping the button again closes them and they stay closed. Light theme: no box around All / Unfinished / Finished / Failed.
     Proxy › My own proxy: enter any user name and password, save. Force-stop
     (`adb shell am force-stop app.windm`) and relaunch. **Pass:** the user name is still there and the
     password shows as saved. Set the proxy back to None.

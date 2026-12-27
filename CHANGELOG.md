@@ -4,6 +4,12 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-28): drop-downs reopened on closing; bigger text in landscape
+- **A drop-down closes when its button is tapped again** (owner). Since drop-downs close at once (build 100519623), the tap that closed one reached the button and opened it again. A drop-down that closed now opens only from the next tap or key (`useOncePerTap`, ui/Instant.tsx).
+- **Large and Larger text fits in landscape** (phone test of build 100519623: ✕, ⋮ and the right and bottom edges were off the screen; portrait was fine). The zoom was worked out from the whole screen's width, but in landscape the navigation bar and camera cut-out take a strip of it. It now uses the page's own width, again whenever that changes.
+- **All five bottom tabs fit with Larger text on a 360 px phone:** on pages under 340 px the tabs shrink (More was cut off).
+- `tests/verify-responsive.mjs`: finger taps open and close the Theme drop-down and the color grid twice; Large and Larger fit the screen, also after turning the phone and back, with a landscape screen wider than the page; no bottom tab name is cut.
+
 ### Changed (2026-12-28): Advanced settings, status chips, instant drop-downs
 - **Removed Settings › Advanced › Backup** (Export and Import settings). Reset all settings stays, under Tools.
 - **Removed Settings › Advanced › Other apps** ("Let other apps send downloads") with the aria2-compatible server behind it (`aria2.rs`), not only its switch: a phone that had it on would have kept listening with no way to turn it off. Old settings files load as before; the unused values are dropped.

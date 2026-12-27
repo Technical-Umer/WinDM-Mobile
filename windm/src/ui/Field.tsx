@@ -6,7 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/animate-ui/
 import { Select as AnimateSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/animate-ui/ui/select";
 import { cn } from "@/lib/utils";
 import { FROST } from "./frost";
-import { INSTANT, Instant } from "./Instant";
+import { INSTANT, Instant, useOncePerTap } from "./Instant";
 import { c, size } from "../theme";
 import { I, selectChevron } from "../icons";
 import { useIsMobile } from "../responsive";
@@ -225,10 +225,12 @@ export function Select({
   const mobile = useMobileField();
   const options = Children.toArray(children).filter(isValidElement) as ReactElement<{ value: string; text?: string; children?: ReactNode; disabled?: boolean }>[];
   const picked = selectedOptions?.[0];
+  const opening = useOncePerTap();
   return (
     // The whole of it: its value cross-faded for 0.4 s after a pick, cut off while it did.
     <Instant>
       <AnimateSelect
+        {...opening}
         value={picked}
         disabled={disabled}
         onValueChange={(v) => {

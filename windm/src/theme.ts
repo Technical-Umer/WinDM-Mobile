@@ -319,7 +319,7 @@ export function applyText(fontFamily: string | undefined, uiSize: number | undef
  * The Size setting on a phone: the page is laid out narrower and shown bigger, as a phone browser zooms (owner,
  * 2026-12-27: Large did nothing; WebView2's zoom is the desktop's). Everything grows alike, and the page still fits
  * the screen (CSS `zoom` made full-height parts taller than it). Needs the WebView's wide viewport (MainActivity).
- * Again on turning the phone, whose width changes.
+ * Again whenever the width changes (turning the phone).
  */
 function viewportZoom() {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
@@ -329,12 +329,20 @@ function viewportZoom() {
     meta.setAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
     return;
   }
-  const landscape = window.matchMedia?.("(orientation: landscape)").matches;
-  const side = landscape ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  const width = Math.round(side / z);
-  meta.setAttribute("content", `width=${width}, initial-scale=${z}, minimum-scale=${z}, maximum-scale=${z}, viewport-fit=cover`);
+  // The page's own width, whatever its zoom right now. Not the screen's: lying down, the navigation bar and the camera
+  // cut-out take a strip of it, and the page ran off the right and the bottom (device test 2026-12-28). Rounded down:
+  // a page a little narrower than the screen is widened to fit, a wider one would be cut.
+  const view = window.visualViewport;
+  const side = view ? view.width * view.scale : window.innerWidth;
+  const content = `width=${Math.floor(side / z + 0.05)}, initial-scale=${z}, minimum-scale=${z}, maximum-scale=${z}, viewport-fit=cover`;
+  if (meta.getAttribute("content") !== content) meta.setAttribute("content", content);
 }
-window.matchMedia?.("(orientation: landscape)").addEventListener?.("change", () => viewportZoom());
+// Turning the phone, split screen: the width changes.
+const onTurn = () => {
+  if (zoom && zoom !== 1) viewportZoom();
+};
+window.addEventListener("resize", onTurn);
+window.visualViewport?.addEventListener("resize", onTurn);
 
 /** Page root: the variables above plus `dark` for Tailwind's dark: variant (Animate UI's components). */
 export function applyRootTheme(vars: Record<string, string>, dark: boolean) {

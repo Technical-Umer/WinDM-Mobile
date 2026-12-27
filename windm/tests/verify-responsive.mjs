@@ -1239,6 +1239,8 @@ async function runViewportScenario(browser, vp) {
 
   const context = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
+    // A phone's screen is bigger than WinDM's page: its bars and the camera cut-out take a strip (device test 2026-12-28).
+    screen: { width: vp.width + (vp.isMobile && vp.width > vp.height ? 92 : 0), height: vp.height + 60 },
     deviceScaleFactor: 1,
     hasTouch: vp.isMobile,
     isMobile: vp.isMobile,
@@ -1666,6 +1668,24 @@ async function runViewportScenario(browser, vp) {
       const hex = await dlg.getByRole("textbox", { name: "Accent color color (hex)" }).inputValue().catch(() => "");
       if (hex !== "#EF4444") failures.push(`[${vp.name} / Appearance] Picking a color should set it (hex shows ${hex}).`);
     }
+    // A finger's taps: open, closed, open, closed. The tap that closes a drop-down must not open it again (owner,
+    // 2026-12-28). By position: an open list hides the page behind it from role look-ups.
+    const taps = async (what, target, list) => {
+      const b = await target.boundingBox();
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        await page.waitForTimeout(250);
+        seen.push(await page.locator(list).filter({ visible: true }).count());
+      }
+      if (seen.join() !== "1,0,1,0") {
+        failures.push(`[${vp.name} / touch] ${what}: taps should open, close, open, close (1,0,1,0); got ${seen.join()}.`);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+      }
+    };
+    await taps("Theme drop-down", combos.first(), '[data-slot="select-content"]');
+    await taps("Accent color grid", dlg.getByRole("button", { name: "Choose accent color" }), '[role="listbox"][aria-label="Accent color"]');
     await combos.first().click();
     await page.waitForTimeout(200);
     await page.getByRole("option", { name: "Dark" }).click();
@@ -1678,6 +1698,32 @@ async function runViewportScenario(browser, vp) {
     await page.waitForTimeout(300);
     const meta = await page.evaluate(() => document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "");
     if (!meta.includes("initial-scale=1.12")) failures.push(`[${vp.name} / Appearance] Size Large should zoom the page (viewport: ${meta}).`);
+    // The zoomed page is as wide and as tall as the screen shows, also after turning the phone and back.
+    const fits = async (when) => {
+      const v = await page.evaluate(() => {
+        const r = document.documentElement;
+        const cut = [...document.querySelectorAll('[role="dialog"] button[aria-label="Close"], [data-testid="mobile-bottom-nav"] button')]
+          .map((e) => e.getBoundingClientRect())
+          .filter((b) => b.width && (b.right > visualViewport.width + 2 || b.bottom > visualViewport.height + 2)).length;
+        const names = [...document.querySelectorAll('[data-testid="mobile-bottom-nav"] button > span:last-child')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
+        return { names, page: [r.clientWidth, r.clientHeight], shown: [visualViewport.width, visualViewport.height], scale: visualViewport.scale, cut };
+      });
+      if (Math.abs(v.page[0] - v.shown[0]) > 1.5 || Math.abs(v.page[1] - v.shown[1]) > 2 || v.cut > 0 || v.names.length > 0) failures.push(`[${vp.name} / Appearance] Bigger text runs off the screen (${when}): ${JSON.stringify(v)}.`);
+      return v.scale;
+    };
+    await fits("Large");
+    await sizeBox.click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Larger", exact: true }).click();
+    await page.waitForTimeout(300);
+    const scale = await fits("Larger");
+    if (Math.abs(scale - 1.25) > 0.01) failures.push(`[${vp.name} / Appearance] Size Larger should show the page 1.25 times bigger, not ${scale}.`);
+    await page.setViewportSize({ width: vp.height, height: vp.width });
+    await page.waitForTimeout(400);
+    await fits("Larger, turned");
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.waitForTimeout(400);
+    await fits("Larger, turned back");
     await sizeBox.click();
     await page.waitForTimeout(200);
     await page.getByRole("option", { name: "Normal", exact: true }).click();
