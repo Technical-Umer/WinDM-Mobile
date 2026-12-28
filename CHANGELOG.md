@@ -4,6 +4,60 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2026-12-29): Settings page list size; Downloads scrolls with bigger text
+- **The Settings page list (☰) has phone sizes** (owner: too small beside the rest): 46 px rows, 15 px words and 20 px icons in a 280 px panel, instead of the desktop sidebar's 30 / 13 / 16 in 240 px.
+- **Downloads and Torrents scroll as a whole on a short page** (owner: with bigger text the list couldn't be scrolled). The toolbar, file types and status chips were fixed, and with Larger text and the phone lying down they left the list 14 px. On pages under 640 px high (Large, Larger, or lying down) they now scroll away with the list, as the Grabber does; on a normal upright page they stay.
+- **The bottom tabs' names are never cut, whatever the phone's font.** With Large text on a 384 px phone, "Downloads" was cut with slightly wider fonts (found by CI, whose font differs). A tab is now never narrower than its name; the old 64 px minimum had never applied, because the 40 px rule for touch parts outranks it. The layout test checks four fonts at 288 to 384 px.
+- `tests/verify-responsive.mjs`: the last download can be reached at normal text and at Larger lying down; the page list's rows, words and icons keep their sizes.
+
+### Fixed (2026-12-28): drop-downs reopened on closing; bigger text in landscape
+- **A drop-down closes when its button is tapped again** (owner). Since drop-downs close at once (build 100519623), the tap that closed one reached the button and opened it again. A drop-down that closed now opens only from the next tap or key (`useOncePerTap`, ui/Instant.tsx).
+- **Large and Larger text fits in landscape** (phone test of build 100519623: ✕, ⋮ and the right and bottom edges were off the screen; portrait was fine). The zoom was worked out from the whole screen's width, but in landscape the navigation bar and camera cut-out take a strip of it. It now uses the page's own width, again whenever that changes.
+- **All five bottom tabs fit with Larger text on a 360 px phone:** on pages under 340 px the tabs shrink (More was cut off).
+- `tests/verify-responsive.mjs`: finger taps open and close the Theme drop-down and the color grid twice; Large and Larger fit the screen, also after turning the phone and back, with a landscape screen wider than the page; no bottom tab name is cut.
+
+### Changed (2026-12-28): Advanced settings, status chips, instant drop-downs
+- **Removed Settings › Advanced › Backup** (Export and Import settings). Reset all settings stays, under Tools.
+- **Removed Settings › Advanced › Other apps** ("Let other apps send downloads") with the aria2-compatible server behind it (`aria2.rs`), not only its switch: a phone that had it on would have kept listening with no way to turn it off. Old settings files load as before; the unused values are dropped.
+- **Proxy's drop-down sits next to its title** on a phone, not under it (`Row beside`). With "My own proxy", the address has a row of its own. "Use system setting" is now "System setting", which fits.
+- **No box around the status chips** (All, Unfinished, Finished, Failed) in the light theme, on Downloads and Torrents. A line meant for the type switcher went around every tab list.
+- **Drop-downs, menus and small pop-ups open and close at once** (`ui/Instant.tsx`): no fade, growing or sliding rows, and a drop-down's text no longer cross-fades after a pick.
+- `tests/verify-responsive.mjs` checks each of these, and `PREVIEW_PORT` lets several `--viewport=…` runs go side by side.
+
+### Changed (2026-12-27): Appearance settings; Back in Settings
+- **Theme is Dark, Light or Custom** (owner). Frosted and System Preference are gone. An older Frosted setting shows as Dark, and System as what the phone uses, until another is picked.
+- **Custom's colors can be picked on the phone.** Android's WebView has no picker for `<input type="color">`, so the swatch did nothing. On a phone, the swatch and ⌄ open WinDM's own grid of 24 colors (accents, then dark and light backgrounds), and the hex field still takes any color.
+- **Text size works.** Large and Larger did nothing, because WebView2's zoom is the desktop's. The page is now laid out narrower and shown bigger through its viewport, as a phone browser zooms (`theme.ts viewportZoom`; MainActivity turns on the WebView's wide viewport). Everything grows alike and still fits the screen; CSS `zoom` made full-height parts taller than it. It adjusts when the phone turns.
+- **Removed:** Frosted pop-ups (pop-ups are always solid) and Animated icons (always on).
+- **Back in Settings goes one step:** the ☰ page list, then the search, then a sub-page, then the page before, and closes Settings only from the first page. Before, it closed all of Settings. `backstack.ts` lets a screen take Back steps before App closes it.
+- `tests/verify-responsive.mjs`: Back steps through the pages visited before closing Settings. Theme offers Dark, Light, Custom only; Frosted pop-ups and Animated icons are gone; Custom's accent opens the color grid and a picked color sticks; Size Large zooms the page. The color grid's chips and swatch are 40 px tap targets.
+
+### Fixed (2026-12-27): a caught reel that said "downloading" and then failed
+- **Phone test:** one of two Instagram reels caught with Download video failed in the list with "live, protected or in several parts". The catch had a picture track but no sound track WinDM recognised, and the quality picker needs one to pair.
+- **More candidates:** WinDM looks at up to 16 of the newest files a page played (was 8), and the browser hands over up to 24 (was 12). A reel page asks for several picture qualities before its sound.
+- **Same reel:** a picture track is paired with the sound track of the same video when the links say which. That's the `xpv_asset_id` in Instagram's and Facebook's `efg` parameter, so a preloaded next reel's sound isn't used.
+- **No sound found:** the picture track is downloaded alone instead of failing.
+- **Honest toast:** "WinDM: downloading …" shows only when the catch can be downloaded. Otherwise the toast says "WinDM couldn't get this video. Play it for a few seconds, then tap Download video again."
+- Tests: `caught_files_pair_picture_and_sound_of_the_same_video`.
+
+### Fixed (2026-12-27): blank main screen; ✕ closed the browser on Instagram
+- **WinDM's screen sometimes came back blank** after leaving the browser open (3 of about 24 returns in the phone test of build 100519464). Taps still worked, so the page was there but not drawn. WinDM now makes its page draw again when its screen comes back (on resume and on window focus), by hiding and showing its WebView in the same frame. Not yet confirmed on the phone, since the blank screen was rare.
+- **✕ closed the browser instead of showing its start page** after Download video on an Instagram reel (owner). ✕ decided between "close the page" and "close the browser" by whether a web address was showing, and something on that page made the check fail. Now ✕, and Back on a first page, close the browser only from the start page itself; anything else (an error page too) shows the start page.
+
+### Fixed (2026-12-27): browser fixes from the phone test of build 100519163
+- **Back no longer shows a white page.** After going back to the start page (Back or ✕) and opening another page, Back landed on the blank page the closed one left in the history (4 of 4 tries). Back now goes to the start page there, and landing on a blank page shows the start page.
+- **The bar names the app** for sites whose "Open app" button doesn't say which app (Instagram's): "Didn't open the Instagram app", from the site you're on.
+- **The bar stays** until ✕ or the next page. It vanished after 8 s, and a late tap went to the page under it.
+- **Your page stays when you leave the browser.** Tapping WinDM's icon closed the browser and lost the page, because WinDM's main screen is single-task. The browser now runs in its own task (`taskAffinity`, `singleTask`): WinDM's icon shows WinDM, and **Browser** brings the browser back as you left it. A link WinDM opens goes to the open browser (`onNewIntent`). After a crashed page, the browser starts again in place (`recreate`).
+- **Browser is in the bottom bar** (Downloads, Torrents, Grabber, Browser, More) instead of under More. The welcome tour says so.
+- Instagram's page doesn't try to open the app by itself, so there's no bar until you tap its "Open Instagram" button. That's expected.
+
+### Fixed (2026-12-27): the browser no longer jumps to other apps
+- A shared or copied Threads link opened in WinDM's browser jumped to the Threads app (owner). Links to other apps (Threads, Instagram, Facebook, TikTok, YouTube, X, the Play Store, `intent:` links …) are never opened by themselves now, whether from the page, a frame inside it or a pop-up, tapped or not. A bar says "Didn't open the Threads app · Open app" for when you want it.
+- A link that jumps to an app before any page has shown (a short link) opens the web page it names instead, when it names one (`browser_fallback_url`).
+- Magnet links still go to WinDM's Add torrent.
+- Before, the browser only stopped jumps from the page itself that nobody tapped, with ad block on.
+
 ### Changed (2026-12-27): ✕ and Back stay in the browser
 - On a page, **✕** closes the page and shows the browser's start page instead of leaving the browser. **Back** on the first page of a visit does the same (Back still goes back through the page's history first). The closed page leaves no history behind, so on the start page ✕ and Back close the browser.
 - The bottom ← works on the first page too, going to the start page.

@@ -88,10 +88,16 @@ Test links (all free, legal content):
     FFmpeg.
 29. Downloads › Choose folder: pick `Download/WinDM`. **Pass:** accepted. Try a folder outside Download (e.g.
     `DCIM`): **Pass:** refused with a clear reason, old folder kept.
-30. Appearance: switch light / dark theme. **Pass:** the whole app follows.
+30. Appearance: Theme offers Dark, Light, Custom only (no Frosted pop-ups, no Animated icons). Switch Light / Dark.
+    **Pass:** the whole app follows. Custom: tap the accent swatch. **Pass:** a grid of colors; a picked one colors
+    buttons and switches. Size › Large, then Larger. **Pass:** text and buttons grow, nothing cut off, upright and lying
+    down, and Downloads scrolls to its last item; Normal puts it back. In Settings open Speed, then Appearance, press Back. **Pass:** Speed; Back again goes on back, and closes
+    Settings only from the first page.
 31. Speed: set a limit (e.g. 200 KB/s), start the big file. **Pass:** speed stays near the limit. Remove the
     limit.
-32. Advanced › Proxy › Custom: enter any user name and password, save. Force-stop
+32. Advanced: no Backup and no Other apps; Reset all settings is under Tools. Proxy's drop-down is next to its title.
+    Drop-downs open at once, without an animation; tapping the button again closes them and they stay closed. Light theme: no box around All / Unfinished / Finished / Failed.
+    Proxy › My own proxy: enter any user name and password, save. Force-stop
     (`adb shell am force-stop app.windm`) and relaunch. **Pass:** the user name is still there and the
     password shows as saved. Set the proxy back to None.
 
@@ -105,7 +111,7 @@ Test links (all free, legal content):
     (`user_rotation 0`, `accelerometer_rotation 1`).
 37. In Add download with the keyboard open, press Back. **Pass:** the first Back only closes the keyboard; it
     doesn't start the download.
-38. More › Browser. **Pass:** the start page with "No bookmarks yet" and the ad block card; bottom bar ← → ⌂ 🛡 ⟳.
+38. Browser (bottom bar). **Pass:** the start page with "No bookmarks yet" and the ad block card; bottom bar ← → ⌂ 🛡 ⟳.
     Open a file host's countdown page (a free GoFile link, a movie or file site you use). **Pass:** fewer ads; a
     pop-up shows "Pop-up blocked: … · Open" at the top instead of taking over the page; the shield counts blocked
     items. Tap the shield, turn "Block on this site" off. **Pass:** the page reloads with its ads. Turn it back on.
@@ -115,6 +121,15 @@ Test links (all free, legal content):
 41. Open a page, follow one link, then press Back twice. **Pass:** the first Back goes to the earlier page, the second
     to the browser's start page (not WinDM's Downloads). On a page, tap ✕. **Pass:** the start page. On the start
     page, ✕ or Back. **Pass:** WinDM's Downloads.
+42. Share a Threads post link to WinDM (Threads › Share › WinDM, or copy the link), then Open in the browser.
+    **Pass:** the post's web page stays in WinDM's browser; a bar says "Didn't open the Threads app · Open app".
+    Tapping Open app opens Threads. With an Instagram reel link, the bar shows after tapping Instagram's "Open
+    Instagram" and says "Didn't open the Instagram app". The bar stays until ✕ or the next page.
+43. Open a page, go to the start page (Back or ✕), open another page, press Back. **Pass:** the start page, not a
+    white page. Open a page, press Home, tap WinDM's icon, then Browser. **Pass:** the same page, still open.
+44. With a page open in the browser, go back to WinDM (its icon, or Browser's ✕ › …) 10 times. **Pass:** WinDM's
+    screen is drawn every time (never blank). On an Instagram reel, tap Download video, then ✕. **Pass:** the
+    browser's start page, not out of the browser.
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and

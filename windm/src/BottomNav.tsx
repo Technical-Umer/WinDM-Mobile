@@ -24,7 +24,6 @@ const useStyles = makeStyles({
   },
   tab: {
     flex: 1,
-    minWidth: "64px",
     minHeight: "56px",
     padding: "6px 4px",
     border: "none",
@@ -39,6 +38,9 @@ const useStyles = makeStyles({
     fontFamily: "inherit",
     position: "relative",
     WebkitTapHighlightColor: "transparent",
+    // With bigger text a phone's page is narrow (288 px at 360 × Larger): less space beside the names, so More isn't
+    // cut off.
+    "@media (max-width: 340px)": { paddingInline: "1px" },
   },
   tabActive: {
     color: c.text,
@@ -63,9 +65,6 @@ const useStyles = makeStyles({
     lineHeight: "14px",
     fontWeight: 500,
     whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    maxWidth: "100%",
   },
   labelActive: {
     fontWeight: 600,
@@ -241,7 +240,7 @@ export function BottomNav({
   const moreActive = moreOpen || showErrors || popupOpen;
   const activeTab = moreActive ? "more" : section === "downloader" ? "downloads" : section === "torrents" ? "torrents" : "site";
 
-  const tabs: { id: "downloads" | "torrents" | "site" | "more"; label: string; icon: JSX.Element; badge?: number; onClick: () => void }[] = [
+  const tabs: { id: "downloads" | "torrents" | "site" | "browser" | "more"; label: string; icon: JSX.Element; badge?: number; onClick: () => void }[] = [
     {
       id: "downloads",
       label: "Downloads",
@@ -267,6 +266,16 @@ export function BottomNav({
       onClick: () => {
         setMoreOpen(false);
         onSection("site");
+      },
+    },
+    // WinDM's own browser (its own screen, BrowserActivity): in the bar, not under More (owner, 2026-12-27).
+    {
+      id: "browser",
+      label: "Browser",
+      icon: <I.Browser size={20} />,
+      onClick: () => {
+        setMoreOpen(false);
+        api.openBrowser().catch(() => {});
       },
     },
     {
@@ -295,6 +304,9 @@ export function BottomNav({
               type="button"
               data-mobile-touch=""
               className={mergeClasses(s.tab, active && s.tabActive)}
+              // Never narrower than its name, whatever the phone's font: equal tabs, unless a name needs more ("Downloads"
+              // was cut at Large text, page 342 px). Here, not in the class: global.css's 40 px for touch parts wins there.
+              style={{ minWidth: "max-content" }}
               aria-current={active ? "page" : undefined}
               onClick={tab.onClick}
               data-tour={tab.id === "more" ? "more" : "tab"}
@@ -332,19 +344,6 @@ export function BottomNav({
             <Button look="icon" label="Close" icon={<I.Close size={18} />} onClick={() => setMoreOpen(false)} style={{ minWidth: 40, minHeight: 40 }} />
           </div>
           <div className={s.sheetList}>
-            {/* WinDM's own browser: downloads its pages start come back to WinDM with their cookies (owner, 2026-12-11). */}
-            <button
-              type="button"
-              data-mobile-touch=""
-              className={s.sheetItem}
-              onClick={() => {
-                setMoreOpen(false);
-                api.openBrowser().catch(() => {});
-              }}
-            >
-              <I.Browser size={18} />
-              <span className={s.sheetItemLabel}>Browser</span>
-            </button>
             <button
               type="button"
               data-mobile-touch=""

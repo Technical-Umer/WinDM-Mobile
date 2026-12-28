@@ -3,7 +3,8 @@
 // one grey line (12 px) on the left, the control on the right, a line between rows. Used by Settings and Scheduler.
 import { makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
 import { AnimatePresence, motion } from "motion/react";
-import { createContext, forwardRef, useContext, useEffect, useState } from "react";
+import { createContext, forwardRef, useContext, useEffect, useRef, useState } from "react";
+import { onBack as onAndroidBack } from "../backstack";
 import { useNarrower } from "../page";
 import { ScrollFade } from "@animate-ui/react/primitives/effects/scroll-fade";
 import type { ReactNode } from "react";
@@ -47,9 +48,15 @@ const useStyles = makeStyles({
     top: 0,
     left: 0,
     bottom: 0,
-    width: "240px",
+    width: "280px",
     maxWidth: "85%",
     boxSizing: "border-box",
+    padding: "10px",
+    gap: "4px",
+    // Phone sizes (owner, 2026-12-29: the list looked too small beside the rest): finger-high rows, 15 px words and
+    // 20 px icons instead of the desktop sidebar's 30 / 13 / 16.
+    "& .fui-NavItem": { minHeight: "46px", paddingInline: "14px", columnGap: "14px", fontSize: "15px", lineHeight: "20px" },
+    "& .fui-NavItem svg": { width: "20px", height: "20px" },
     borderTopWidth: 0,
     borderBottomWidth: 0,
     borderLeftWidth: 0,
@@ -72,6 +79,10 @@ const useStyles = makeStyles({
   rowIconDim: { opacity: 0.45 },
   rowText: { flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column" },
   rowTextMobile: { flex: "1 1 180px" },
+  // `beside`: one drop-down that stays next to the title on a phone; the words wrap instead (owner, 2026-12-28, Proxy).
+  rowBeside: { flexWrap: "nowrap" },
+  rowTextBeside: { flex: "1 1 0" },
+  controlsBeside: { flexShrink: 0, flexWrap: "nowrap", marginLeft: "auto" },
   rowTitle: { fontSize: "13px", lineHeight: "18px", color: c.text },
   rowDesc: { fontSize: "12px", lineHeight: "16px", color: c.text3 },
   controls: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end", marginLeft: "auto", fontSize: "12px", color: c.text2 },
@@ -109,8 +120,9 @@ const useStyles = makeStyles({
 /** Below this window width the pop-up shows one page with a ☰ page list (FEEDBACK #107). */
 const NARROW = 640;
 
-/** `listName`: what the left list holds, for the ☰ button's name ("pages"). */
-export function Pane({ title, onClose, nav, listName = "pages", look, children }: { title: string; onClose: () => void; nav: ReactNode; listName?: string; look?: "settings"; children: ReactNode }) {
+/** `listName`: what the left list holds, for the ☰ button's name ("pages"). `onBack`: Android Back one step inside
+ *  the pane (true = it went back), asked after the ☰ page list closes; Back closes the pane only when it returns false. */
+export function Pane({ title, onClose, nav, listName = "pages", look, onBack, children }: { title: string; onClose: () => void; nav: ReactNode; listName?: string; look?: "settings"; onBack?: () => boolean; children: ReactNode }) {
   const settingsLook = look === "settings";
   const s = useStyles();
   const isMobile = useIsMobile();
@@ -120,6 +132,16 @@ export function Pane({ title, onClose, nav, listName = "pages", look, children }
   useEffect(() => {
     if (!compact) setNavOpen(false);
   }, [compact]);
+  // Android Back (backstack.ts): the ☰ page list first, then the pane's own step back (owner, 2026-12-27).
+  const back = useRef<() => boolean>(() => false);
+  back.current = () => {
+    if (navOpen) {
+      setNavOpen(false);
+      return true;
+    }
+    return onBack?.() ?? false;
+  };
+  useEffect(() => onAndroidBack(() => back.current()), []);
   return (
     <PaneCompactCtx.Provider value={compact}>
       <motion.div
@@ -239,17 +261,18 @@ export const ScrollGroup = forwardRef<HTMLDivElement, { children: ReactNode; onS
 
 /** `id`: the row's name for Settings search, which scrolls to it (data-setting). */
 /** `icon`: a small preview in front of the words (Appearance's Motion / Top bar rows), dimmed with `dim` (switch off). */
-export function Row({ title, desc, children, id, onClick, icon, dim }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; id?: string; onClick?: () => void; icon?: ReactNode; dim?: boolean }) {
+/** `beside`: the control stays next to the title on a phone instead of dropping under it. */
+export function Row({ title, desc, children, id, onClick, icon, dim, beside }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; id?: string; onClick?: () => void; icon?: ReactNode; dim?: boolean; beside?: boolean }) {
   const s = useStyles();
   const compact = useContext(PaneCompactCtx);
   return (
-    <div className={mergeClasses("windm-row", s.row, compact && s.rowMobile, onClick && s.rowClick)} data-setting={id} onClick={onClick}>
+    <div className={mergeClasses("windm-row", s.row, compact && s.rowMobile, beside && s.rowBeside, onClick && s.rowClick)} data-setting={id} onClick={onClick}>
       {icon && <span className={mergeClasses(s.rowIcon, dim && s.rowIconDim)}>{icon}</span>}
-      <div className={mergeClasses(s.rowText, compact && s.rowTextMobile)}>
+      <div className={mergeClasses(s.rowText, compact && s.rowTextMobile, beside && s.rowTextBeside)}>
         <span className={s.rowTitle}>{title}</span>
         {desc && <span className={mergeClasses("windm-row-desc", s.rowDesc)}>{desc}</span>}
       </div>
-      {children && <div className={mergeClasses(s.controls, compact && s.controlsMobile)}>{children}</div>}
+      {children && <div className={mergeClasses(s.controls, compact && s.controlsMobile, beside && s.controlsBeside)}>{children}</div>}
     </div>
   );
 }

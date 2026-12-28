@@ -65,12 +65,15 @@
         </activity>
 
         <!-- WinDM's own browser: catches downloads with the page's cookies (BrowserActivity.kt). Not exported: only
-             WinDM opens it. Rotating doesn't reload the page. -->
+             WinDM opens it. Rotating doesn't reload the page. Its own task: WinDM's icon (MainActivity is singleTask)
+             closed it and lost the page; now the page stays, and Browser brings it back. -->
         <activity
             android:name=".BrowserActivity"
             android:exported="false"
             android:label="Browser"
             android:theme="@style/Theme.windm.Browser"
+            android:taskAffinity="app.windm.browser"
+            android:launchMode="singleTask"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <service

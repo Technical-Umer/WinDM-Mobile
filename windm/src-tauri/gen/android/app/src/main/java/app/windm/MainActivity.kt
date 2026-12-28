@@ -90,6 +90,29 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     inForeground = true
+    redraw()
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) redraw()
+  }
+
+  /**
+   * Makes WinDM's page draw again when its screen comes back. With the browser open in its own task, WinDM's screen
+   * sometimes came back blank (3 of 24 returns, device test 2026-12-27): the page was there (taps worked) but not
+   * drawn. Hiding and showing the WebView in the same frame makes it draw, without a flash.
+   */
+  private fun redraw() {
+    val webView = findWebView(findViewById(android.R.id.content)) ?: return
+    // The page's viewport tag counts (Settings › Appearance › Size lays the page out narrower and shows it bigger,
+    // theme.ts viewportZoom); WinDM's page asks for width=device-width, so nothing else changes.
+    if (!webView.settings.useWideViewPort) webView.settings.useWideViewPort = true
+    webView.post {
+      webView.visibility = View.INVISIBLE
+      webView.visibility = View.VISIBLE
+      webView.invalidate()
+    }
   }
 
   override fun onPause() {
@@ -318,7 +341,7 @@ class MainActivity : TauriActivity() {
 
     /**
      * A magnet or .torrent link from the in-app browser: queued like a shared one, and WinDM comes back to the front
-     * with Add torrent (MainActivity is singleTask, so the browser closes).
+     * with Add torrent (the browser stays in its own task, behind).
      */
     @JvmStatic
     fun offerTorrent(from: android.app.Activity, url: String) {

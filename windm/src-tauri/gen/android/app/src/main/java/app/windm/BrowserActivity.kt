@@ -72,7 +72,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Requests on the ad lists are refused (`AdBlock`, Brave's blocker in Rust), and the page's ad boxes and cookie
  *   banners hidden with a style.
  * - Pop-ups (new windows) are blocked, with "Open" in a bar for one you wanted; a link to the same site opens here.
- *   Pages on the lists, and jumps to other apps nobody tapped, are stopped the same way.
+ *   Pages on the lists are stopped the same way. Links to other apps (Threads, Instagram …) never open by themselves.
  * - The shield shows how many were blocked; it turns ad block off everywhere or for one site.
  * - Bookmarks (☆ in the address bar) show as tiles on the start page. No history and no tabs (owner).
  */
@@ -88,6 +88,8 @@ class BrowserActivity : AppCompatActivity() {
   private lateinit var close: ImageView
   /** After ✕: the blank page's history is cleared once it has loaded, so Back doesn't return to the closed page. */
   private var clearAfterBlank = false
+  /** Starting again after the page's process ended: the dead page's state isn't kept. */
+  private var skipSaveState = false
   private lateinit var shield: ImageView
   private lateinit var badge: TextView
   private lateinit var startPage: ScrollView
@@ -113,6 +115,8 @@ class BrowserActivity : AppCompatActivity() {
   @Volatile private var pageUrl = ""
   /** A blocked page the user chose to open anyway. */
   @Volatile private var allowOnce: String? = null
+  /** The last web page an app link sent the browser to (so a page that keeps jumping doesn't loop). */
+  private var lastFallback: String? = null
   private val blocked = AtomicInteger(0)
   private val createdAt = System.currentTimeMillis()
 
@@ -148,7 +152,7 @@ class BrowserActivity : AppCompatActivity() {
       setBackgroundColor(BAR)
     }
     // ✕ closes the page and shows the start page; on the start page it closes the browser (owner, 2026-12-27).
-    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (pageShown()) closePage() else finish() }
+    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (startShown()) finish() else closePage() }
     val pill = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
@@ -232,13 +236,8 @@ class BrowserActivity : AppCompatActivity() {
         val uri = request.url
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") {
-          // A jump to another app (Play Store, intent:) nobody tapped: what redirect ads do.
-          if (request.isForMainFrame && !request.hasGesture() && blocking(web.url) && scheme != "magnet") {
-            countBlocked()
-            showNotice("Blocked a jump to another app", "Open") { leave(uri) }
-            return true
-          }
-          return leave(uri)
+          appLink(uri, request.isForMainFrame)
+          return true
         }
         val url = uri.toString()
         if (request.isForMainFrame && url != allowOnce && blocking(web.url) && AdBlock.block(url, web.url ?: "", "document")) {
@@ -267,6 +266,8 @@ class BrowserActivity : AppCompatActivity() {
       }
 
       override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        // A new page clears the bar, unless the bar is about this very load (a blocked page, shown a moment ago).
+        if (System.currentTimeMillis() - noticeAt > 2000) hideNotice()
         synchronized(media) { media.clear() }
         videoButton.visibility = View.GONE
         blocked.set(0)
@@ -300,7 +301,8 @@ class BrowserActivity : AppCompatActivity() {
       }
 
       override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-        showUrl()
+        // The blank page a closed page left behind is the start page, never a white screen (device test 2026-12-27).
+        if (url == "about:blank" && !startShown()) showStart() else showUrl()
       }
 
       // The page's process ended (Android needed the memory, or the page crashed it). Not handled, Chromium ends all
@@ -316,10 +318,13 @@ class BrowserActivity : AppCompatActivity() {
             else -> "Android closed the page to free memory. Opening it again."
           },
         )
+        // The browser is one screen in its own task (singleTask): it starts again in place, without the dead page's
+        // state.
         val again = Intent(this@BrowserActivity, BrowserActivity::class.java).putExtra(EXTRA_RECOVERED, true)
         if (retry) again.putExtra(EXTRA_URL, last)
-        startActivity(again)
-        finish()
+        intent = again
+        skipSaveState = true
+        recreate()
         return true
       }
     }
@@ -405,9 +410,10 @@ class BrowserActivity : AppCompatActivity() {
             hideKeyboard()
           }
           startShown() && hasPage() -> hideStart()
-          web.canGoBack() -> web.goBack()
-          // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27).
-          pageShown() -> closePage()
+          web.canGoBack() && !backIsBlank() -> web.goBack()
+          // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27). Anything
+          // but the start page counts (an error page has no web address).
+          !startShown() -> closePage()
           else -> finish()
         }
       }
@@ -424,7 +430,17 @@ class BrowserActivity : AppCompatActivity() {
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
-    web.saveState(outState)
+    if (!skipSaveState) web.saveState(outState)
+  }
+
+  /**
+   * WinDM opened the browser again while it was open (its own task, singleTask: a page you left stays, owner
+   * 2026-12-27): a link to open comes here; without one, the browser stays as it was.
+   */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }?.let { go(it) }
   }
 
   override fun onPause() {
@@ -454,7 +470,7 @@ class BrowserActivity : AppCompatActivity() {
     val url = when {
       t.startsWith("http://", true) || t.startsWith("https://", true) -> t
       t.startsWith("magnet:", true) -> {
-        leave(Uri.parse(t))
+        MainActivity.offerTorrent(this, t)
         return
       }
       !t.contains(' ') && t.contains('.') -> "https://$t"
@@ -469,13 +485,17 @@ class BrowserActivity : AppCompatActivity() {
   private fun goBack() {
     when {
       startShown() && hasPage() -> hideStart()
-      web.canGoBack() -> web.goBack()
-      pageShown() -> closePage()
+      web.canGoBack() && !backIsBlank() -> web.goBack()
+      !startShown() -> closePage()
     }
   }
 
-  /** A web page is on screen (not the start page). */
-  private fun pageShown() = hasPage() && !startShown()
+  /** Whether Back would land on the blank page a closed page left: the start page is shown instead. */
+  private fun backIsBlank(): Boolean {
+    val list = web.copyBackForwardList()
+    val i = list.currentIndex
+    return i > 0 && list.getItemAtIndex(i - 1)?.url == "about:blank"
+  }
 
   /** Closes the page: a blank page with no history behind the start page, so Back there leaves the browser. */
   private fun closePage() {
@@ -498,16 +518,48 @@ class BrowserActivity : AppCompatActivity() {
   }
 
   /**
-   * Whether a link leaves the page: magnets go to WinDM's Add torrent; app links (intent:, market:, mailto: …) to the
-   * app that takes them; http(s) stays here.
+   * A page asked for a link that isn't a web page. Magnets go to WinDM's Add torrent. Any other app link (Threads,
+   * Instagram, YouTube, the Play Store, intent: …) is never opened by itself (owner, 2026-12-27: a shared Threads link
+   * jumped from WinDM's browser to the Threads app): a bar offers "Open app". A link that jumps to an app before any
+   * page has shown (a short link) opens the web page it names instead, when it names one.
    */
-  private fun leave(uri: Uri): Boolean {
-    val scheme = uri.scheme?.lowercase() ?: return true
-    if (scheme == "http" || scheme == "https") return false
+  private fun appLink(uri: Uri, mainFrame: Boolean) {
+    val scheme = uri.scheme?.lowercase() ?: return
     if (scheme == "magnet") {
       MainActivity.offerTorrent(this, uri.toString())
-      return true
+      return
     }
+    if (scheme in INERT) return
+    val intent = try {
+      if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, uri)
+    } catch (_: Exception) {
+      null
+    }
+    val fallback = intent?.getStringExtra("browser_fallback_url")?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    if (mainFrame && !hasPage() && fallback != null && fallback != lastFallback) {
+      lastFallback = fallback
+      web.loadUrl(fallback)
+      return
+    }
+    val app = appName(intent, scheme) ?: SITE_APPS.entries.firstOrNull { (site, _) -> web.url?.let { hostOf(it) }?.let { it == site || it.endsWith(".$site") } == true }?.value
+    main.post { showNotice(if (app != null) "Didn't open the $app app" else "Didn't open another app", "Open app") { openApp(uri) } }
+  }
+
+  /** The app a link is for, by its package or scheme: Android's own name for it when WinDM may see the app. */
+  private fun appName(intent: Intent?, scheme: String): String? {
+    val pkg = intent?.`package`
+    if (pkg != null) {
+      try {
+        return packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+      } catch (_: Exception) {}
+      APP_PACKAGES[pkg]?.let { return it }
+    }
+    return APP_SCHEMES[(intent?.scheme ?: scheme).lowercase()]
+  }
+
+  /** "Open app" in the bar: the app that takes the link (an intent: link's web page when no app does). */
+  private fun openApp(uri: Uri) {
+    val scheme = uri.scheme?.lowercase() ?: return
     try {
       val intent = if (scheme == "intent") Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, uri)
       intent.addCategory(Intent.CATEGORY_BROWSABLE)
@@ -525,7 +577,6 @@ class BrowserActivity : AppCompatActivity() {
         if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("http://"))) web.loadUrl(fallback)
       }
     }
-    return true
   }
 
   // ------------------------------------------------------------------ ad block
@@ -575,7 +626,7 @@ class BrowserActivity : AppCompatActivity() {
   private fun popup(url: String, gesture: Boolean) {
     val page = web.url ?: ""
     if (!url.startsWith("http")) {
-      if (gesture) leave(Uri.parse(url)) else countBlocked()
+      appLink(Uri.parse(url), mainFrame = false)
       return
     }
     if (!blocking(page) || (gesture && sameSite(url, page))) {
@@ -1091,8 +1142,12 @@ class BrowserActivity : AppCompatActivity() {
     addView(iconButton(R.drawable.ic_b_close, "Dismiss", 40) { hideNotice() }, LinearLayout.LayoutParams(dp(40), dp(40)))
   }
 
-  private val hideNoticeLater = Runnable { hideNotice() }
+  private var noticeAt = 0L
 
+  /**
+   * The bar at the top. It stays until ✕ or the next page (owner, 2026-12-27: after 8 s it vanished just as it was
+   * tapped, and the tap went to the page under it).
+   */
   private fun showNotice(text: String, action: String, onAction: () -> Unit) {
     noticeText.text = text
     noticeAction.text = action
@@ -1100,13 +1155,11 @@ class BrowserActivity : AppCompatActivity() {
       hideNotice()
       onAction()
     }
+    noticeAt = System.currentTimeMillis()
     notice.visibility = View.VISIBLE
-    main.removeCallbacks(hideNoticeLater)
-    main.postDelayed(hideNoticeLater, 8000)
   }
 
   private fun hideNotice() {
-    main.removeCallbacks(hideNoticeLater)
     notice.visibility = View.GONE
   }
 
@@ -1170,7 +1223,7 @@ class BrowserActivity : AppCompatActivity() {
   /** "Download video": the page's latest stream requests (newest first) go to the engine, which picks one. */
   private fun sendVideo() {
     val page = web.url?.takeIf { it.startsWith("http") } ?: return
-    val links = synchronized(media) { media.entries.sortedByDescending { it.value }.take(12).map { it.key } }
+    val links = synchronized(media) { media.entries.sortedByDescending { it.value }.take(24).map { it.key } }
     if (links.isEmpty()) return
     val cookies = CookieManager.getInstance()
     val items = JSONArray()
@@ -1224,7 +1277,7 @@ class BrowserActivity : AppCompatActivity() {
   private fun updateArrows() {
     if (!::back.isInitialized) return
     back.alpha = if (web.canGoBack() || hasPage()) 1f else 0.35f
-    close.contentDescription = if (pageShown()) "Close the page" else "Close the browser"
+    close.contentDescription = if (startShown()) "Close the browser" else "Close the page"
     forward.alpha = if (web.canGoForward() && !startShown()) 1f else 0.35f
     reload.alpha = if (hasPage() && !startShown()) 1f else 0.35f
   }
@@ -1283,6 +1336,27 @@ class BrowserActivity : AppCompatActivity() {
     private val TILE_COLORS = intArrayOf(
       Color.parseColor("#4F7FD9"), Color.parseColor("#D9604F"), Color.parseColor("#3FA374"), Color.parseColor("#B067C8"),
       Color.parseColor("#D9912E"), Color.parseColor("#2F9FB3"), Color.parseColor("#C95A82"), Color.parseColor("#7A8A4B"),
+    )
+    /** Links that open nothing. */
+    private val INERT = setOf("about", "data", "blob", "javascript", "file", "content")
+    private val APP_PACKAGES = mapOf(
+      "com.instagram.barcelona" to "Threads", "com.instagram.android" to "Instagram", "com.facebook.katana" to "Facebook",
+      "com.facebook.orca" to "Messenger", "com.zhiliaoapp.musically" to "TikTok", "com.ss.android.ugc.trill" to "TikTok",
+      "com.twitter.android" to "X", "com.reddit.frontpage" to "Reddit", "com.google.android.youtube" to "YouTube",
+      "com.android.vending" to "Play Store", "com.pinterest" to "Pinterest", "com.whatsapp" to "WhatsApp",
+      "org.telegram.messenger" to "Telegram", "com.snapchat.android" to "Snapchat", "com.linkedin.android" to "LinkedIn",
+    )
+    private val APP_SCHEMES = mapOf(
+      "barcelona" to "Threads", "instagram" to "Instagram", "fb" to "Facebook", "fb-messenger" to "Messenger",
+      "snssdk1233" to "TikTok", "snssdk1128" to "TikTok", "tiktok" to "TikTok", "twitter" to "X", "reddit" to "Reddit",
+      "youtube" to "YouTube", "vnd.youtube" to "YouTube", "market" to "Play Store", "pinterest" to "Pinterest",
+      "whatsapp" to "WhatsApp", "tg" to "Telegram", "snapchat" to "Snapchat", "linkedin" to "LinkedIn",
+    )
+    /** The app a site's own "Open app" button is for, when its link doesn't say (Instagram's). */
+    private val SITE_APPS = mapOf(
+      "threads.net" to "Threads", "threads.com" to "Threads", "instagram.com" to "Instagram", "facebook.com" to "Facebook",
+      "tiktok.com" to "TikTok", "x.com" to "X", "twitter.com" to "X", "reddit.com" to "Reddit", "youtube.com" to "YouTube",
+      "pinterest.com" to "Pinterest", "linkedin.com" to "LinkedIn", "snapchat.com" to "Snapchat",
     )
     private val IMAGE = listOf(".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".ico")
     private val MEDIA = listOf(".mp4", ".webm", ".m3u8", ".mpd", ".mp3", ".m4a", ".ts", ".m4s")

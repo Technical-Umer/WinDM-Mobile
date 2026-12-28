@@ -52,8 +52,8 @@ const STEPS: Step[] = [
   },
   {
     target: "tab",
-    title: "Downloads, Torrents, Grabber",
-    text: "Switch between file downloads, torrents, and the Grabber, which finds every file on a web page.",
+    title: "Downloads, Torrents, Grabber, Browser",
+    text: "Switch between file downloads, torrents and the Grabber, which finds every file on a web page. Browser opens WinDM's own browser: it catches downloads and blocks ads.",
   },
   {
     target: "speed",
@@ -63,7 +63,7 @@ const STEPS: Step[] = [
   {
     target: "more",
     title: "More",
-    text: "WinDM's own Browser (it catches downloads from any site), the Error log and Settings.",
+    text: "The Error log and Settings.",
   },
 ];
 

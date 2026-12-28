@@ -161,17 +161,7 @@ pub fn check_folder(path: String) -> Result<(), String> {
 pub fn set_settings(engine: State<Shared>, mut settings: Settings) {
     // Browser › Only these file types: plain extensions, the same rule as the add-on's (control.rs).
     settings.clipboard_ignore = clean_sites(settings.clipboard_ignore);
-    // aria2: a secret code the first time it's switched on (other apps must send it).
-    if settings.rpc_enabled && settings.rpc_secret.trim().is_empty() {
-        settings.rpc_secret = uuid::Uuid::new_v4().simple().to_string();
-    }
     engine.set_settings(settings)
-}
-
-/// Settings › Advanced › Let other apps send downloads (aria2): "Ready on port 6800" or why it isn't.
-#[tauri::command]
-pub fn rpc_state() -> String {
-    crate::aria2::state()
 }
 
 /// Settings › Advanced › Proxy: the saved user name (never the password) and whether a password is saved.
@@ -278,29 +268,6 @@ pub fn open_log_folder() {
     let dir = crate::logfile::folder();
     let _ = std::fs::create_dir_all(&dir);
     engine::open_path(&dir, false);
-}
-
-/// Settings › Advanced › Backup. One JSON file: WinDM's settings plus the window's own choices kept in localStorage
-/// (`local`: sounds, animated icons, shortcuts…), so an import brings everything back.
-#[tauri::command]
-pub fn export_settings(engine: State<Shared>, path: String, local: serde_json::Value) -> Result<(), String> {
-    let doc = serde_json::json!({ "windm": "settings", "version": crate::errors::VERSION, "settings": engine.settings(), "local": local });
-    std::fs::write(&path, serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?).map_err(|e| format!("Couldn't save the file: {e}"))
-}
-
-/// Reads an exported file; returns the window's own choices (`local`) for the window to put back.
-#[tauri::command]
-pub fn import_settings(engine: State<Shared>, app: tauri::AppHandle, path: String) -> Result<serde_json::Value, String> {
-    let bytes = std::fs::read(&path).map_err(|e| format!("Couldn't read the file: {e}"))?;
-    let doc: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| "This isn't a WinDM settings file".to_string())?;
-    if doc["windm"] != "settings" {
-        return Err("This isn't a WinDM settings file".into());
-    }
-    let settings: Settings = serde_json::from_value(doc["settings"].clone()).map_err(|e| format!("The settings in this file can't be read: {e}"))?;
-    engine.set_settings(settings.clone());
-    use tauri::Emitter;
-    let _ = app.emit("settings-changed", &settings);
-    Ok(doc["local"].clone())
 }
 
 /// Settings › Advanced › Reset all settings: every setting back to how WinDM comes, except the download folder (the

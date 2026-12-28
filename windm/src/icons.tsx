@@ -98,12 +98,9 @@ type AnimIcon = ComponentType<{ size?: number; animate?: boolean }>;
 /** "Animated icons" on / off (owner, #110), kept in localStorage like the sound switch so every window follows it. */
 const ANIM_KEY = "windm-animated-icons";
 const ANIM_EVENT = "windm-animated-icons";
+/** Always on: the Animated icons switch was removed (owner, 2026-12-27), so an old "off" no longer counts. */
 export function iconsAnimate() {
-  try {
-    return localStorage.getItem(ANIM_KEY) !== "0";
-  } catch {
-    return true;
-  }
+  return true;
 }
 export function setIconsAnimate(on: boolean) {
   try {

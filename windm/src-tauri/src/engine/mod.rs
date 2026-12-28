@@ -258,11 +258,6 @@ pub struct Settings {
     /// Downloads from the browser keep the browser's own (owner, Round H).
     pub user_agent: String,
     pub user_agent_custom: String,
-    /// Advanced › Let other apps send downloads (aria2 RPC): off by default, only from this PC, with a secret code
-    /// (owner, Round H). 6800 = aria2's own port, so aria2 add-ons work without changes.
-    pub rpc_enabled: bool,
-    pub rpc_port: u16,
-    pub rpc_secret: String,
     /// Torrents › UPnP: let the router open a port for torrents (applies when WinDM starts again).
     pub upnp: bool,
     /// Torrents › Fixed port (off = the system picks one each start), uTP, DHT, Local peers, Connections per torrent.
@@ -335,9 +330,6 @@ impl Default for Settings {
             clipboard_ignore: Vec::new(),
             user_agent: "windm".into(),
             user_agent_custom: String::new(),
-            rpc_enabled: false,
-            rpc_port: 6800,
-            rpc_secret: String::new(),
             upnp: true,
             // Off and 500 peers = how WinDM ran before these rows (v1.9.21). 6881 = BitTorrent's usual port.
             torrent_fixed_port: false,
@@ -871,7 +863,6 @@ impl Engine {
             *g = s.clone();
         }
         set_proxy(&s);
-        crate::aria2::apply(&self.app);
         self.apply_limits();
         self.over_limit_wait();
         self.schedule();

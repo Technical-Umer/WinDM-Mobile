@@ -110,6 +110,8 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: "8px",
     padding: "2px 0 12px",
+    // A short page: the whole page scrolls, not only the list (App's mainMobile).
+    "@media (max-height: 640px)": { flex: "0 0 auto", overflowY: "visible", overflowX: "visible" },
   },
   mCard: {
     display: "flex",
@@ -502,7 +504,7 @@ export function DownloaderHome({
       </CardToolbar>
 
       {isMobile && (
-        <div className={s.filterStrip} role="tablist" aria-label="Download filters" data-tour="lists">
+        <div className={s.filterStrip} role="tablist" data-chips="" aria-label="Download filters" data-tour="lists">
           {[
             { id: "all", label: "All" },
             { id: "downloading", label: "Unfinished" },

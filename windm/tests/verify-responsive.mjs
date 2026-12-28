@@ -8,7 +8,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WINDM_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WINDM_DIR, "dist");
 const VITE_BIN = path.join(WINDM_DIR, "node_modules", "vite", "bin", "vite.js");
-const PREVIEW_PORT = 4173;
+// PREVIEW_PORT: another port, to run several --viewport=… side by side.
+const PREVIEW_PORT = Number(process.env.PREVIEW_PORT) || 4173;
 const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}/`;
 
 const VIEWPORTS = [
@@ -175,9 +176,6 @@ function installTauriMock({ platform }) {
       clipboardIgnore: [],
       userAgent: "windm",
       userAgentCustom: "",
-      rpcEnabled: false,
-      rpcPort: 6800,
-      rpcSecret: "",
       browserTypes: [],
       browserMinKb: 0,
       upnp: true,
@@ -1066,8 +1064,6 @@ function installTauriMock({ platform }) {
         state.tasks = state.tasks.map((t) => (t.id === args.id ? { ...t, url: args.url } : t));
         emitEvent("tasks", structuredClone(state.tasks));
         return null;
-      case "rpc_state":
-        return "";
       case "proxy_login":
         return null;
       default:
@@ -1243,6 +1239,8 @@ async function runViewportScenario(browser, vp) {
 
   const context = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
+    // A phone's screen is bigger than WinDM's page: its bars and the camera cut-out take a strip (device test 2026-12-28).
+    screen: { width: vp.width + (vp.isMobile && vp.width > vp.height ? 92 : 0), height: vp.height + 60 },
     deviceScaleFactor: 1,
     hasTouch: vp.isMobile,
     isMobile: vp.isMobile,
@@ -1610,7 +1608,239 @@ async function runViewportScenario(browser, vp) {
       await assertLayout(page, failures, `${vp.name} / Settings (${sPage})`, { isMobile: vp.isMobile, expectBottomNav: false });
     }
   }
+  if (vp.isMobile) {
+    // Back goes one step at a time through the pages visited (and the ☰ list first), and closes Settings only after
+    // the first page (owner, 2026-12-27: Back closed all of Settings).
+    const back = () => page.evaluate(() => window.__windmHandleBack?.());
+    const shown = () => page.evaluate(() => (document.querySelector('[role="dialog"]')?.innerText || "").replace(/\s+/g, " ").slice(0, 40));
+    const pagesSeen = new Set([await shown()]);
+    let backs = 0;
+    while ((await page.locator('[role="dialog"]').count()) > 0 && backs < 10) {
+      await back();
+      backs++;
+      await page.waitForTimeout(250);
+      if ((await page.locator('[role="dialog"]').count()) > 0) pagesSeen.add(await shown());
+    }
+    if (backs < 4 || pagesSeen.size < 4) failures.push(`[${vp.name} / Settings] Back should step back through the pages visited before closing Settings (closed after ${backs} Back, ${pagesSeen.size} pages).`);
+    if ((await page.locator('[role="dialog"]').count()) > 0) failures.push(`[${vp.name} / Settings] Back on the first page should close Settings.`);
+    // A finger's swipe reaches the last download, whatever the page's height (owner, 2026-12-29: with bigger text the
+    // fixed toolbar and filters left the list no room). At the end of the scroll the last card is whole on screen.
+    const listReachable = async (when) => {
+      const r = await page.evaluate(() => {
+        const list = document.querySelector('[role="list"][aria-label="Downloads"]');
+        const nav = document.querySelector('[data-testid="mobile-bottom-nav"]').getBoundingClientRect();
+        let box = list;
+        while (box && !(["auto", "scroll"].includes(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight + 1)) box = box.parentElement;
+        const cards = [...list.children];
+        const last = cards[cards.length - 1];
+        if (box) box.scrollTop = box.scrollHeight;
+        const b = last.getBoundingClientRect();
+        const area = (box ?? list).getBoundingClientRect();
+        const seen = Math.min(b.bottom, area.bottom, nav.top) - Math.max(b.top, area.top);
+        if (box) box.scrollTop = 0;
+        return { room: Math.round(area.height), card: Math.round(b.height), seen: Math.round(seen) };
+      });
+      if (r.seen < Math.min(r.card, r.room) - 2 || r.room < 120) failures.push(`[${vp.name} / Downloads] The list should scroll to its last download (${when}): ${JSON.stringify(r)}.`);
+    };
+    await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /Downloads/i }).click();
+    await page.waitForTimeout(250);
+    await listReachable("normal text");
+    // The bottom tabs' names are whole and all five tabs on screen at every width bigger text gives, with narrow and
+    // wide fonts (phones and computers differ; CI's cut "Downloads" at 342 px, 2026-12-28).
+    if (vp.height > vp.width) {
+      for (const font of ["", "Roboto", "Liberation Sans", "DejaVu Sans"]) {
+        const style = await page.addStyleTag({ content: font ? `[data-testid="mobile-bottom-nav"] * { font-family: "${font}" !important }` : "/* the app's font */" });
+        for (const width of [288, 321, 342, 384]) {
+          await page.setViewportSize({ width, height: vp.height });
+          await page.waitForTimeout(60);
+          const bad = await page.evaluate(() =>
+            [...document.querySelectorAll('[data-testid="mobile-bottom-nav"] button')]
+              .filter((b) => {
+                const words = document.createRange();
+                words.selectNodeContents(b.lastElementChild);
+                const [name, label, tab] = [words, b.lastElementChild, b].map((x) => x.getBoundingClientRect());
+                // Clipped by its own box, wider than its tab, or a tab off the screen.
+                const clipped = getComputedStyle(b.lastElementChild).overflowX !== "visible" && name.width > label.width + 0.5;
+                return clipped || name.width > tab.width + 0.5 || tab.right > innerWidth + 0.5;
+              })
+              .map((b) => b.lastElementChild.textContent),
+          );
+          if (bad.length) failures.push(`[${vp.name} / Bottom bar] Cut at ${width} px with ${font || "the app's font"}: ${bad.join(", ")}.`);
+        }
+        await style.evaluate((e) => e.remove());
+      }
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(150);
+    }
+    // Appearance: Dark, Light, Custom only; no Frosted pop-ups or Animated icons; Size zooms; Custom's colors pick.
+    await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
+    await page.waitForTimeout(200);
+    await page.getByText("Settings", { exact: true }).first().click();
+    await page.waitForTimeout(250);
+    const dlg = page.locator('[role="dialog"]').last();
+    await clickIfVisible(dlg.getByRole("button", { name: /Show pages/i }));
+    await page.waitForTimeout(150);
+    // The page list: finger-sized rows and readable words (owner, 2026-12-29).
+    const item = await dlg.locator(".fui-NavItem").first().evaluate((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize), e.querySelector("svg").getBoundingClientRect().width]);
+    if (item[0] < 44 || item[1] < 15 || item[2] < 19) failures.push(`[${vp.name} / Settings] The page list looks too small: row ${item[0]}, text ${item[1]}, icon ${item[2]} px.`);
+    await assertLayout(page, failures, `${vp.name} / Settings page list`, { isMobile: true, expectBottomNav: false });
+    await dlg.getByText("Appearance", { exact: true }).first().click();
+    await page.waitForTimeout(250);
+    const text = await dlg.innerText();
+    if (/Frosted|Animated icons/.test(text)) failures.push(`[${vp.name} / Appearance] Frosted pop-ups and Animated icons should be gone.`);
+    const combos = dlg.getByRole("combobox");
+    // Drop-downs appear at once: whole within four frames, nothing longer than 20 ms still moving (owner, 2026-12-28).
+    await combos.first().click();
+    const popup = await page.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+      const el = document.querySelector('[data-slot="select-content"]');
+      if (!el) return { missing: true };
+      const st = getComputedStyle(el);
+      const moving = el
+        .getAnimations({ subtree: true })
+        .filter((x) => x.playState === "running" && Number(x.effect?.getComputedTiming().duration) > 20)
+        .map((x) => `${x.effect?.target?.getAttribute?.("data-slot") || x.effect?.target?.tagName} ${x.effect?.getComputedTiming().duration} ms`);
+      return { opacity: st.opacity, transform: st.transform, moving };
+    });
+    if (popup.missing || popup.opacity !== "1" || !["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(popup.transform) || popup.moving.length > 0) {
+      failures.push(`[${vp.name} / Appearance] A drop-down should appear at once, without an animation: ${JSON.stringify(popup)}.`);
+    }
+    await page.waitForTimeout(200);
+    const options = (await page.getByRole("option").allInnerTexts()).map((t) => t.trim());
+    if (options.join(",") !== "Dark,Light,Custom") failures.push(`[${vp.name} / Appearance] Theme should offer Dark, Light, Custom; got ${options.join(", ")}.`);
+    await page.getByRole("option", { name: "Custom" }).click();
+    await page.waitForTimeout(250);
+    await dlg.getByRole("button", { name: "Choose accent color" }).click();
+    await page.waitForTimeout(250);
+    const chip = page.getByRole("option", { name: "#EF4444" });
+    if (!(await chip.isVisible().catch(() => false))) failures.push(`[${vp.name} / Appearance] Custom's accent should open WinDM's color grid on a phone.`);
+    else {
+      await assertLayout(page, failures, `${vp.name} / Appearance color grid`, { isMobile: true, expectBottomNav: false });
+      await chip.click();
+      await page.waitForTimeout(250);
+      const hex = await dlg.getByRole("textbox", { name: "Accent color color (hex)" }).inputValue().catch(() => "");
+      if (hex !== "#EF4444") failures.push(`[${vp.name} / Appearance] Picking a color should set it (hex shows ${hex}).`);
+    }
+    // A finger's taps: open, closed, open, closed. The tap that closes a drop-down must not open it again (owner,
+    // 2026-12-28). By position: an open list hides the page behind it from role look-ups.
+    const taps = async (what, target, list) => {
+      const b = await target.boundingBox();
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        await page.waitForTimeout(250);
+        seen.push(await page.locator(list).filter({ visible: true }).count());
+      }
+      if (seen.join() !== "1,0,1,0") {
+        failures.push(`[${vp.name} / touch] ${what}: taps should open, close, open, close (1,0,1,0); got ${seen.join()}.`);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+      }
+    };
+    await taps("Theme drop-down", combos.first(), '[data-slot="select-content"]');
+    await taps("Accent color grid", dlg.getByRole("button", { name: "Choose accent color" }), '[role="listbox"][aria-label="Accent color"]');
+    await combos.first().click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Dark" }).click();
+    await page.waitForTimeout(200);
+    // Size: Large lays the page out narrower and shows it bigger (the viewport), Normal puts it back.
+    const sizeBox = dlg.getByRole("combobox").last();
+    await sizeBox.click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Large", exact: true }).click();
+    await page.waitForTimeout(300);
+    const meta = await page.evaluate(() => document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "");
+    if (!meta.includes("initial-scale=1.12")) failures.push(`[${vp.name} / Appearance] Size Large should zoom the page (viewport: ${meta}).`);
+    // The zoomed page is as wide and as tall as the screen shows, also after turning the phone and back.
+    const fits = async (when) => {
+      const v = await page.evaluate(() => {
+        const r = document.documentElement;
+        const cut = [...document.querySelectorAll('[role="dialog"] button[aria-label="Close"], [data-testid="mobile-bottom-nav"] button')]
+          .map((e) => e.getBoundingClientRect())
+          .filter((b) => b.width && (b.right > visualViewport.width + 2 || b.bottom > visualViewport.height + 2)).length;
+        const names = [...document.querySelectorAll('[data-testid="mobile-bottom-nav"] button > span:last-child')].filter((e) => e.getBoundingClientRect().width > e.parentElement.getBoundingClientRect().width + 0.5 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
+        return { names, page: [r.clientWidth, r.clientHeight], shown: [visualViewport.width, visualViewport.height], scale: visualViewport.scale, cut };
+      });
+      if (Math.abs(v.page[0] - v.shown[0]) > 1.5 || Math.abs(v.page[1] - v.shown[1]) > 2 || v.cut > 0 || v.names.length > 0) failures.push(`[${vp.name} / Appearance] Bigger text runs off the screen (${when}): ${JSON.stringify(v)}.`);
+      return v.scale;
+    };
+    await fits("Large");
+    await sizeBox.click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Larger", exact: true }).click();
+    await page.waitForTimeout(300);
+    const scale = await fits("Larger");
+    if (Math.abs(scale - 1.25) > 0.01) failures.push(`[${vp.name} / Appearance] Size Larger should show the page 1.25 times bigger, not ${scale}.`);
+    await page.setViewportSize({ width: vp.height, height: vp.width });
+    await page.waitForTimeout(400);
+    await fits("Larger, turned");
+    if (vp.height > vp.width) await listReachable("Larger, lying down");
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.waitForTimeout(400);
+    await fits("Larger, turned back");
+    await sizeBox.click();
+    await page.waitForTimeout(200);
+    await page.getByRole("option", { name: "Normal", exact: true }).click();
+    await page.waitForTimeout(300);
+    // Advanced: no Backup, no Other apps; Proxy's drop-down beside its title, also with an own proxy (owner, 2026-12-28).
+    await clickIfVisible(dlg.getByRole("button", { name: /Show pages/i }));
+    await page.waitForTimeout(150);
+    await dlg.getByText("Advanced", { exact: true }).first().click();
+    await page.waitForTimeout(250);
+    const adv = await dlg.innerText();
+    if (/Backup|Export settings|Import settings|Other apps|Let other apps/.test(adv)) failures.push(`[${vp.name} / Advanced] Backup and Other apps should be gone.`);
+    if (!adv.includes("Reset all settings")) failures.push(`[${vp.name} / Advanced] Reset all settings should still be there.`);
+    const proxyRow = dlg.locator('[data-setting="proxy"]');
+    const besideTitle = async (when) => {
+      const title = await proxyRow.getByText("Proxy", { exact: true }).boundingBox();
+      const box = await proxyRow.getByRole("combobox").boundingBox();
+      if (!title || !box || box.y > title.y + title.height || box.x < title.x + title.width) {
+        failures.push(`[${vp.name} / Advanced] Proxy's drop-down should be next to its title (${when}): ${JSON.stringify({ title, box })}.`);
+      }
+    };
+    await besideTitle("system");
+    const cut = await proxyRow.getByRole("combobox").evaluate((el) => [...el.querySelectorAll('[data-slot="select-value"], [data-slot="select-value"] *')].some((x) => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0));
+    if (cut) failures.push(`[${vp.name} / Advanced] Proxy's drop-down should show its whole choice.`);
+    await assertLayout(page, failures, `${vp.name} / Settings (Advanced)`, { isMobile: true, expectBottomNav: false });
+    await proxyRow.getByRole("combobox").click();
+    await page.waitForTimeout(150);
+    await page.getByRole("option", { name: "My own proxy" }).click();
+    await page.waitForTimeout(250);
+    await besideTitle("own proxy");
+    if (!(await dlg.locator('[data-setting="proxyUrl"] input').isVisible().catch(() => false))) failures.push(`[${vp.name} / Advanced] An own proxy should show its address field.`);
+    await assertLayout(page, failures, `${vp.name} / Settings (Advanced own proxy)`, { isMobile: true, expectBottomNav: false });
+    await proxyRow.getByRole("combobox").click();
+    await page.waitForTimeout(150);
+    await page.getByRole("option", { name: /system setting/i }).click();
+    await page.waitForTimeout(200);
+  }
   await closeActiveDialog();
+  if (vp.isMobile) {
+    // Light theme: the status chips (Downloads, Torrents) have no box around them, the type switcher keeps its line
+    // (owner, 2026-12-28). The theme's rule hangs on the root's `dark` class.
+    await page.waitForTimeout(300);
+    const nav = page.locator('[data-testid="mobile-bottom-nav"]');
+    const shadow = (label) =>
+      page.evaluate((l) => {
+        const el = document.querySelector(`[role="tablist"][aria-label="${l}"]`);
+        if (!el) return "missing";
+        const root = document.documentElement;
+        const dark = root.classList.contains("dark");
+        root.classList.remove("dark");
+        const v = getComputedStyle(el).boxShadow;
+        root.classList.toggle("dark", dark);
+        return v;
+      }, label);
+    await nav.getByRole("button", { name: /Downloads/i }).click();
+    await page.waitForTimeout(300);
+    const chips = await shadow("Download filters");
+    const types = await shadow("File types");
+    await nav.getByRole("button", { name: /Torrents/i }).click();
+    await page.waitForTimeout(300);
+    const torrentChips = await shadow("Torrent filters");
+    if (chips !== "none" || torrentChips !== "none") failures.push(`[${vp.name} / light] The status chips should have no box around them (Downloads: ${chips}, Torrents: ${torrentChips}).`);
+    if (types === "none" || types === "missing") failures.push(`[${vp.name} / light] The type switcher should keep its line (${types}).`);
+  }
 
   for (const err of consoleErrors) {
     failures.push(`[${vp.name}] Console error: ${err}`);

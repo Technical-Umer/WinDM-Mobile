@@ -6,6 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/animate-ui/
 import { Select as AnimateSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/animate-ui/ui/select";
 import { cn } from "@/lib/utils";
 import { FROST } from "./frost";
+import { INSTANT, Instant, useOncePerTap } from "./Instant";
 import { c, size } from "../theme";
 import { I, selectChevron } from "../icons";
 import { useIsMobile } from "../responsive";
@@ -61,9 +62,15 @@ const useStyles = makeStyles({
   color: { display: "inline-flex", alignItems: "center", width: "200px", maxWidth: "100%", boxSizing: "border-box", paddingInline: "6px 8px", color: c.text },
   colorMobile: { width: "100%", minHeight: "40px", height: "40px" },
   swatch: { width: "16px", height: "16px", borderRadius: "4px", border: "1px solid rgba(255, 255, 255, 0.15)", padding: 0, flexShrink: 0, cursor: "pointer" },
+  // Phones: the swatch is the field's whole height, a finger-sized button.
+  swatchMobile: { width: "40px", height: "40px", borderRadius: "8px", marginInlineStart: "-6px" },
   hiddenPicker: { position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" },
   hex: { flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: "inherit", font: "inherit", fontSize: "13px", lineHeight: "18px", padding: 0 },
   unfold: { display: "flex", color: c.text2, cursor: "pointer" },
+  // Phones: WinDM's own color grid (Android's WebView has no picker for <input type="color">).
+  colorGrid: { display: "grid", gridTemplateColumns: "repeat(6, 40px)", gap: "6px", padding: "4px" },
+  colorChip: { width: "40px", height: "40px", borderRadius: "8px", border: "1px solid rgba(255, 255, 255, 0.18)", padding: 0, cursor: "pointer" },
+  colorChipOn: { outline: `2px solid ${c.text}`, outlineOffset: "2px" },
   // Field · labelled (Figma 97:13917): padding 8, gap 6, label Small 12/16 tertiary, value Body 13/18.
   labelled: { paddingInline: "8px", columnGap: "6px", minWidth: 0 },
   inLabel: { fontSize: "12px", lineHeight: "16px", color: c.text3, cursor: "ew-resize", userSelect: "none", whiteSpace: "nowrap" },
@@ -218,29 +225,34 @@ export function Select({
   const mobile = useMobileField();
   const options = Children.toArray(children).filter(isValidElement) as ReactElement<{ value: string; text?: string; children?: ReactNode; disabled?: boolean }>[];
   const picked = selectedOptions?.[0];
+  const opening = useOncePerTap();
   return (
-    <AnimateSelect
-      value={picked}
-      disabled={disabled}
-      onValueChange={(v) => {
-        const o = options.find((x) => x.props.value === v);
-        onOptionSelect?.(null, { optionValue: v, optionText: o?.props.text ?? (typeof o?.props.children === "string" ? o.props.children : undefined) });
-      }}
-    >
-      {/* One field look (owner, v1.9.9 test #5; Figma "Drop-down"): filled like the text / number / time fields, no
-          border, 8 px corners, 13 px text, padding 10 / 8, chevron in secondary text. Measured before: 6 px corners,
-          a 0.8 px border, 14 px text and Animate UI's input/30 fill. */}
-      <SelectTrigger size="sm" icon={chevron === "down" ? selectChevron : undefined} className={cn(SELECT_LOOK, "max-w-full", mobile && "min-h-10 h-10", className)} style={style} aria-label={ariaLabel} data-cuelume-select="" data-cuelume-emphasis="subtle">
-        <SelectValue placeholder={placeholder}>{value}</SelectValue>
-      </SelectTrigger>
-      <SelectContent position="popper" collisionPadding={8} className={cn("max-h-80 max-w-[calc(100vw-16px)]", FROST)}>
-        {options.map((o) => (
-          <SelectItem key={o.props.value} value={o.props.value} disabled={o.props.disabled} data-cuelume-select="" data-cuelume-emphasis="subtle">
-            {o.props.children}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </AnimateSelect>
+    // The whole of it: its value cross-faded for 0.4 s after a pick, cut off while it did.
+    <Instant>
+      <AnimateSelect
+        {...opening}
+        value={picked}
+        disabled={disabled}
+        onValueChange={(v) => {
+          const o = options.find((x) => x.props.value === v);
+          onOptionSelect?.(null, { optionValue: v, optionText: o?.props.text ?? (typeof o?.props.children === "string" ? o.props.children : undefined) });
+        }}
+      >
+        {/* One field look (owner, v1.9.9 test #5; Figma "Drop-down"): filled like the text / number / time fields, no
+            border, 8 px corners, 13 px text, padding 10 / 8, chevron in secondary text. Measured before: 6 px corners,
+            a 0.8 px border, 14 px text and Animate UI's input/30 fill. */}
+        <SelectTrigger size="sm" icon={chevron === "down" ? selectChevron : undefined} className={cn(SELECT_LOOK, "max-w-full", mobile && "min-h-10 h-10", className)} style={style} aria-label={ariaLabel} data-cuelume-select="" data-cuelume-emphasis="subtle">
+          <SelectValue placeholder={placeholder}>{value}</SelectValue>
+        </SelectTrigger>
+        <SelectContent {...INSTANT} position="popper" collisionPadding={8} className={cn("max-h-80 max-w-[calc(100vw-16px)]", FROST)}>
+          {options.map((o) => (
+            <SelectItem key={o.props.value} value={o.props.value} disabled={o.props.disabled} data-cuelume-select="" data-cuelume-emphasis="subtle">
+              {o.props.children}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </AnimateSelect>
+    </Instant>
   );
 }
 
@@ -344,7 +356,9 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
           <Arrows onUp={() => step(1)} onDown={() => step(-1)} />
         </span>
       </PopoverAnchor>
+      <Instant>
       <PopoverContent
+        {...INSTANT}
         align="start"
         collisionPadding={8}
         className={cn("w-auto max-w-[calc(100vw-16px)] flex-row gap-0 p-1", FROST)}
@@ -356,6 +370,7 @@ export function TimeField({ value, onChange, label }: { value: string; onChange:
         <TimeColumn label="Minute" items={Array.from({ length: 60 }, (_, i) => i)} picked={m} show={pad} onPick={(v) => put(h, v)} />
         <TimeColumn label="AM or PM" items={[0, 1]} picked={pm ? 1 : 0} show={(v) => (v ? "PM" : "AM")} onPick={(v) => put(to24(h12, v === 1), m)} />
       </PopoverContent>
+      </Instant>
     </Popover>
   );
 }
@@ -397,9 +412,20 @@ function Arrows({ onUp, onDown }: { onUp: () => void; onDown: () => void }) {
 
 /** Color field (Settings Figma "Color field"): swatch + hex, 200 px. The swatch opens Windows' color picker; the hex can be
  * typed (saved when it's a full #RRGGBB). */
+/** Colors for the phone's grid: accents, then dark and light backgrounds. */
+const PALETTE = [
+  "#575AC6", "#3B82F6", "#0EA5E9", "#14B8A6", "#22C55E", "#84CC16",
+  "#EAB308", "#F97316", "#EF4444", "#EC4899", "#A855F7", "#78B8F0",
+  "#191A22", "#101418", "#1E1E1E", "#1B2430", "#2A1E2E", "#1C2A22",
+  "#F5F5F7", "#FFFFFF", "#E8EEF7", "#FFF4E5", "#6B7280", "#000000",
+];
+
 export function ColorField({ value, onChange, label, className }: { value: string; onChange: (hex: string) => void; label: string; className?: string }) {
   const s = useStyles();
   const mobile = useMobileField();
+  const [gridOpen, setGridOpen] = useState(false);
+  // Phones get the grid (owner, 2026-12-27: Custom's colors couldn't be picked on the phone); computers the system picker.
+  const pick = () => (mobile ? setGridOpen(true) : pickRef.current?.click());
   const [text, setText] = useState(value.toUpperCase());
   useEffect(() => setText(value.toUpperCase()), [value]);
   const pickRef = useRef<HTMLInputElement>(null);
@@ -410,7 +436,7 @@ export function ColorField({ value, onChange, label, className }: { value: strin
   };
   return (
     <span className={mergeClasses(s.field, s.color, mobile && s.colorMobile, className)}>
-      <button type="button" aria-label={`Pick ${label.toLowerCase()} color`} className={s.swatch} style={{ backgroundColor: value }} onClick={() => pickRef.current?.click()} />
+      <button type="button" aria-label={`Pick ${label.toLowerCase()} color`} className={mergeClasses(s.swatch, mobile && s.swatchMobile)} style={{ backgroundColor: value }} onClick={pick} />
       <input ref={pickRef} type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} className={s.hiddenPicker} tabIndex={-1} aria-hidden />
       <input
         className={s.hex}
@@ -421,9 +447,34 @@ export function ColorField({ value, onChange, label, className }: { value: strin
         onBlur={() => save(text)}
         onKeyDown={(e) => e.key === "Enter" && save(text)}
       />
-      <span className={s.unfold} onClick={() => pickRef.current?.click()}>
-        <I.Unfold />
-      </span>
+      <Popover open={gridOpen} onOpenChange={setGridOpen}>
+        <PopoverAnchor asChild>
+          <span className={s.unfold} onClick={pick} role="button" aria-label={`Choose ${label.toLowerCase()} color`}>
+            <I.Unfold />
+          </span>
+        </PopoverAnchor>
+        <Instant>
+        <PopoverContent {...INSTANT} align="end" className="w-auto p-2">
+          <div className={s.colorGrid} role="listbox" aria-label={label}>
+            {PALETTE.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                role="option"
+                aria-selected={hex === value.toUpperCase()}
+                aria-label={hex}
+                className={mergeClasses(s.colorChip, hex === value.toUpperCase() && s.colorChipOn)}
+                style={{ backgroundColor: hex }}
+                onClick={() => {
+                  onChange(hex);
+                  setGridOpen(false);
+                }}
+              />
+            ))}
+          </div>
+        </PopoverContent>
+        </Instant>
+      </Popover>
     </span>
   );
 }

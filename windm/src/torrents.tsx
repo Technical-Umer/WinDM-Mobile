@@ -89,6 +89,8 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: "8px",
     padding: "2px 0 12px",
+    // A short page: the whole page scrolls, not only the list (App's mainMobile).
+    "@media (max-height: 640px)": { flex: "0 0 auto", overflowY: "visible", overflowX: "visible" },
   },
   mCard: {
     display: "flex",
@@ -354,7 +356,7 @@ export function TorrentsPage({
       </CardToolbar>
 
       {isMobile && (
-        <div className={s.filterStrip} role="tablist" aria-label="Torrent filters">
+        <div className={s.filterStrip} role="tablist" data-chips="" aria-label="Torrent filters">
           {torrentFilters
             .filter((f) => MOBILE_FILTER_IDS.has(f.id))
             .map((f) => {

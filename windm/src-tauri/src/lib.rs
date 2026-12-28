@@ -4,7 +4,6 @@
 use crate::lock::Lock;
 mod adblock;
 mod android;
-mod aria2;
 mod commands;
 mod credentials;
 mod engine;
@@ -105,7 +104,6 @@ pub fn run() {
                 });
             }
             app.manage(engine);
-            aria2::apply(app.handle()); // aria2 RPC, when switched on (Round H); needs the engine managed
 
             Ok(())
         })
@@ -143,8 +141,6 @@ pub fn run() {
             commands::site::read_media,
             commands::site::describe_links,
             commands::tasks::open_log_folder,
-            commands::tasks::export_settings,
-            commands::tasks::import_settings,
             commands::tasks::reset_settings,
             commands::tasks::list_dirs,
             commands::tasks::create_dir,
@@ -177,7 +173,6 @@ pub fn run() {
             android::clear_browser_data,
             commands::tasks::gofile_token,
             commands::tasks::set_gofile_token,
-            commands::tasks::rpc_state,
             commands::media::analyze_video,
             commands::media::add_media,
             commands::torrents::torrent_inspect,
