@@ -24,7 +24,6 @@ const useStyles = makeStyles({
   },
   tab: {
     flex: 1,
-    minWidth: "64px",
     minHeight: "56px",
     padding: "6px 4px",
     border: "none",
@@ -39,9 +38,9 @@ const useStyles = makeStyles({
     fontFamily: "inherit",
     position: "relative",
     WebkitTapHighlightColor: "transparent",
-    // Five tabs need 332 px. With bigger text a phone's page is narrower (288 px at 360 × Larger): tabs then shrink,
-    // each as wide as its name needs, so More isn't cut off.
-    "@media (max-width: 340px)": { flex: "1 1 auto", minWidth: "48px", paddingInline: "1px" },
+    // With bigger text a phone's page is narrow (288 px at 360 × Larger): less space beside the names, so More isn't
+    // cut off.
+    "@media (max-width: 340px)": { paddingInline: "1px" },
   },
   tabActive: {
     color: c.text,
@@ -66,9 +65,6 @@ const useStyles = makeStyles({
     lineHeight: "14px",
     fontWeight: 500,
     whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    maxWidth: "100%",
   },
   labelActive: {
     fontWeight: 600,
@@ -308,6 +304,9 @@ export function BottomNav({
               type="button"
               data-mobile-touch=""
               className={mergeClasses(s.tab, active && s.tabActive)}
+              // Never narrower than its name, whatever the phone's font: equal tabs, unless a name needs more ("Downloads"
+              // was cut at Large text, page 342 px). Here, not in the class: global.css's 40 px for touch parts wins there.
+              style={{ minWidth: "max-content" }}
               aria-current={active ? "page" : undefined}
               onClick={tab.onClick}
               data-tour={tab.id === "more" ? "more" : "tab"}

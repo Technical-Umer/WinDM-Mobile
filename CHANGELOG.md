@@ -7,6 +7,7 @@ All notable changes to **WinDM for Android** are documented in this file.
 ### Fixed (2026-12-29): Settings page list size; Downloads scrolls with bigger text
 - **The Settings page list (☰) has phone sizes** (owner: too small beside the rest): 46 px rows, 15 px words and 20 px icons in a 280 px panel, instead of the desktop sidebar's 30 / 13 / 16 in 240 px.
 - **Downloads and Torrents scroll as a whole on a short page** (owner: with bigger text the list couldn't be scrolled). The toolbar, file types and status chips were fixed, and with Larger text and the phone lying down they left the list 14 px. On pages under 640 px high (Large, Larger, or lying down) they now scroll away with the list, as the Grabber does; on a normal upright page they stay.
+- **The bottom tabs' names are never cut, whatever the phone's font.** With Large text on a 384 px phone, "Downloads" was cut with slightly wider fonts (found by CI, whose font differs). A tab is now never narrower than its name; the old 64 px minimum had never applied, because the 40 px rule for touch parts outranks it. The layout test checks four fonts at 288 to 384 px.
 - `tests/verify-responsive.mjs`: the last download can be reached at normal text and at Larger lying down; the page list's rows, words and icons keep their sizes.
 
 ### Fixed (2026-12-28): drop-downs reopened on closing; bigger text in landscape

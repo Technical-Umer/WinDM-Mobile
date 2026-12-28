@@ -1645,6 +1645,33 @@ async function runViewportScenario(browser, vp) {
     await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /Downloads/i }).click();
     await page.waitForTimeout(250);
     await listReachable("normal text");
+    // The bottom tabs' names are whole and all five tabs on screen at every width bigger text gives, with narrow and
+    // wide fonts (phones and computers differ; CI's cut "Downloads" at 342 px, 2026-12-28).
+    if (vp.height > vp.width) {
+      for (const font of ["", "Roboto", "Liberation Sans", "DejaVu Sans"]) {
+        const style = await page.addStyleTag({ content: font ? `[data-testid="mobile-bottom-nav"] * { font-family: "${font}" !important }` : "/* the app's font */" });
+        for (const width of [288, 321, 342, 384]) {
+          await page.setViewportSize({ width, height: vp.height });
+          await page.waitForTimeout(60);
+          const bad = await page.evaluate(() =>
+            [...document.querySelectorAll('[data-testid="mobile-bottom-nav"] button')]
+              .filter((b) => {
+                const words = document.createRange();
+                words.selectNodeContents(b.lastElementChild);
+                const [name, label, tab] = [words, b.lastElementChild, b].map((x) => x.getBoundingClientRect());
+                // Clipped by its own box, wider than its tab, or a tab off the screen.
+                const clipped = getComputedStyle(b.lastElementChild).overflowX !== "visible" && name.width > label.width + 0.5;
+                return clipped || name.width > tab.width + 0.5 || tab.right > innerWidth + 0.5;
+              })
+              .map((b) => b.lastElementChild.textContent),
+          );
+          if (bad.length) failures.push(`[${vp.name} / Bottom bar] Cut at ${width} px with ${font || "the app's font"}: ${bad.join(", ")}.`);
+        }
+        await style.evaluate((e) => e.remove());
+      }
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(150);
+    }
     // Appearance: Dark, Light, Custom only; no Frosted pop-ups or Animated icons; Size zooms; Custom's colors pick.
     await page.locator('[data-testid="mobile-bottom-nav"]').getByRole("button", { name: /More/i }).click();
     await page.waitForTimeout(200);
@@ -1731,7 +1758,7 @@ async function runViewportScenario(browser, vp) {
         const cut = [...document.querySelectorAll('[role="dialog"] button[aria-label="Close"], [data-testid="mobile-bottom-nav"] button')]
           .map((e) => e.getBoundingClientRect())
           .filter((b) => b.width && (b.right > visualViewport.width + 2 || b.bottom > visualViewport.height + 2)).length;
-        const names = [...document.querySelectorAll('[data-testid="mobile-bottom-nav"] button > span:last-child')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
+        const names = [...document.querySelectorAll('[data-testid="mobile-bottom-nav"] button > span:last-child')].filter((e) => e.getBoundingClientRect().width > e.parentElement.getBoundingClientRect().width + 0.5 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
         return { names, page: [r.clientWidth, r.clientHeight], shown: [visualViewport.width, visualViewport.height], scale: visualViewport.scale, cut };
       });
       if (Math.abs(v.page[0] - v.shown[0]) > 1.5 || Math.abs(v.page[1] - v.shown[1]) > 2 || v.cut > 0 || v.names.length > 0) failures.push(`[${vp.name} / Appearance] Bigger text runs off the screen (${when}): ${JSON.stringify(v)}.`);
