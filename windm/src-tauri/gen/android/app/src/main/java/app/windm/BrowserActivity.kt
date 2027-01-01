@@ -440,11 +440,10 @@ class BrowserActivity : AppCompatActivity() {
   /**
    * The page is remembered whenever the browser leaves the screen: a shared link, a magnet or the download
    * notification opens WinDM's main screen, which closes the browser over it. Browser then opens that page again. Not
-   * after the user closed the page or the browser.
+   * after the user closed the page or the browser. In onPause: onStop can come seconds later, after Browser was tapped.
    */
-  override fun onStop() {
+  private fun rememberPage() {
     left = if (hasPage() && !isFinishingByUser && !skipSaveState) Bundle().also { web.saveState(it) } else null
-    super.onStop()
   }
 
   /** ✕ on the start page, Back there, or ⋮ › Close the browser. */
@@ -462,6 +461,7 @@ class BrowserActivity : AppCompatActivity() {
 
   override fun onPause() {
     CookieManager.getInstance().flush()
+    rememberPage()
     super.onPause()
   }
 
@@ -1337,7 +1337,7 @@ class BrowserActivity : AppCompatActivity() {
   companion object {
     const val EXTRA_URL = "url"
     private const val EXTRA_RECOVERED = "recovered"
-    /** The page of a browser that WinDM's main screen closed (see onStop). */
+    /** The page of a browser that WinDM's main screen closed (see rememberPage). */
     private var left: Bundle? = null
     private const val KEY_BOOKMARKS = "bookmarks"
     private const val KEY_AD_ON = "adblock"

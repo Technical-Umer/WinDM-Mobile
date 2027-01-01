@@ -99,7 +99,7 @@ open class MainActivity : TauriActivity() {
   }
 
   /**
-   * Makes WinDM's page draw again when its screen comes back. With the browser open in its own task, WinDM's screen
+   * Makes WinDM's page draw again when its screen comes back. When the browser had a task of its own, WinDM's screen
    * sometimes came back blank (3 of 24 returns, device test 2026-12-27): the page was there (taps worked) but not
    * drawn. Hiding and showing the WebView in the same frame makes it draw, without a flash.
    */
