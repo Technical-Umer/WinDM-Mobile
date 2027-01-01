@@ -95,7 +95,8 @@ open class MainActivity : TauriActivity() {
   /**
    * Android ended the web page engine, to free memory or because it crashed. Left alone, it then closes the whole app,
    * and the downloads with it. Only the page is lost: this screen is built again with a new page, the engine keeps
-   * going. Behind another app (or the browser) that waits until WinDM's screen shows, so the memory stays free.
+   * going. Behind another app or the browser, that waits until WinDM's screen is in front: the memory stays free, and
+   * the browser, which builds its own page again at that moment, doesn't have to share the phone's attention.
    * Called by the generated RustWebViewClient (.cargo/config.toml).
    *
    * @return false for a page that keeps ending the engine (4 times in a minute): Android closes the app.
@@ -108,18 +109,17 @@ open class MainActivity : TauriActivity() {
     pageLost = true
     // Destroyed but not removed: the engine's progress messages to a removed view would be kept until it shows again.
     webView.destroy()
-    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recreate()
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) recreate()
     return true
-  }
-
-  override fun onStart() {
-    super.onStart()
-    if (pageLost) recreate()
   }
 
   override fun onResume() {
     super.onResume()
     inForeground = true
+    if (pageLost) {
+      recreate()
+      return
+    }
     redraw()
   }
 
