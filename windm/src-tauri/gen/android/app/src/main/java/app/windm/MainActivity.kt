@@ -26,7 +26,7 @@ import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class MainActivity : TauriActivity() {
+open class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -341,12 +341,12 @@ class MainActivity : TauriActivity() {
 
     /**
      * A magnet or .torrent link from the in-app browser: queued like a shared one, and WinDM comes back to the front
-     * with Add torrent (the browser stays in its own task, behind).
+     * with Add torrent (the browser closes, but remembers its page).
      */
     @JvmStatic
     fun offerTorrent(from: android.app.Activity, url: String) {
       incoming.add("t\t$url")
-      from.startActivity(Intent(from, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+      from.startActivity(Intent(from, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
       val main = current?.get() ?: return
       val webView = main.findWebView(main.findViewById(android.R.id.content)) ?: return
       webView.postDelayed({ webView.evaluateJavascript("window.__windmIncoming && window.__windmIncoming()", null) }, 300)

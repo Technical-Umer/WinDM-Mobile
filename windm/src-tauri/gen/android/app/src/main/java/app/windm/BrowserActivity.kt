@@ -90,6 +90,7 @@ class BrowserActivity : AppCompatActivity() {
   private var clearAfterBlank = false
   /** Starting again after the page's process ended: the dead page's state isn't kept. */
   private var skipSaveState = false
+  private var isFinishingByUser = false
   private lateinit var shield: ImageView
   private lateinit var badge: TextView
   private lateinit var startPage: ScrollView
@@ -152,7 +153,7 @@ class BrowserActivity : AppCompatActivity() {
       setBackgroundColor(BAR)
     }
     // ✕ closes the page and shows the start page; on the start page it closes the browser (owner, 2026-12-27).
-    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (startShown()) finish() else closePage() }
+    close = iconButton(R.drawable.ic_b_close, "Close the page") { if (startShown()) closeBrowser() else closePage() }
     val pill = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
@@ -318,7 +319,7 @@ class BrowserActivity : AppCompatActivity() {
             else -> "Android closed the page to free memory. Opening it again."
           },
         )
-        // The browser is one screen in its own task (singleTask): it starts again in place, without the dead page's
+        // The browser starts again in place, without the dead page's
         // state.
         val again = Intent(this@BrowserActivity, BrowserActivity::class.java).putExtra(EXTRA_RECOVERED, true)
         if (retry) again.putExtra(EXTRA_URL, last)
@@ -414,16 +415,19 @@ class BrowserActivity : AppCompatActivity() {
           // The first page: back to the browser's start page, not out of the browser (owner, 2026-12-27). Anything
           // but the start page counts (an error page has no web address).
           !startShown() -> closePage()
-          else -> finish()
+          else -> closeBrowser()
         }
       }
     })
 
     updateShield()
-    if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) {
+    val start = intent.getStringExtra(EXTRA_URL).orEmpty()
+    // After turning or a restart by Android: its own state. Opened anew without a link: the page it was closed over.
+    val state = savedInstanceState ?: left.takeIf { start.isBlank() && !intent.getBooleanExtra(EXTRA_RECOVERED, false) }
+    left = null
+    if (state != null && web.restoreState(state) != null) {
       hideStart()
     } else {
-      val start = intent.getStringExtra(EXTRA_URL).orEmpty()
       if (start.isNotBlank()) go(start) else showStart()
     }
   }
@@ -434,9 +438,22 @@ class BrowserActivity : AppCompatActivity() {
   }
 
   /**
-   * WinDM opened the browser again while it was open (its own task, singleTask: a page you left stays, owner
-   * 2026-12-27): a link to open comes here; without one, the browser stays as it was.
+   * The page is remembered whenever the browser leaves the screen: a shared link, a magnet or the download
+   * notification opens WinDM's main screen, which closes the browser over it. Browser then opens that page again. Not
+   * after the user closed the page or the browser.
    */
+  override fun onStop() {
+    left = if (hasPage() && !isFinishingByUser && !skipSaveState) Bundle().also { web.saveState(it) } else null
+    super.onStop()
+  }
+
+  /** ✕ on the start page, Back there, or ⋮ › Close the browser. */
+  private fun closeBrowser() {
+    isFinishingByUser = true
+    finish()
+  }
+
+  /** The browser is on screen and WinDM opens it again with a link: it opens here. */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
@@ -932,7 +949,7 @@ class BrowserActivity : AppCompatActivity() {
     }
     box.addView(sheetRow(R.drawable.ic_b_close, "Close the browser") {
       sheet.dismiss()
-      finish()
+      closeBrowser()
     })
     sheet.setContentView(box)
     sheet.show()
@@ -1320,6 +1337,8 @@ class BrowserActivity : AppCompatActivity() {
   companion object {
     const val EXTRA_URL = "url"
     private const val EXTRA_RECOVERED = "recovered"
+    /** The page of a browser that WinDM's main screen closed (see onStop). */
+    private var left: Bundle? = null
     private const val KEY_BOOKMARKS = "bookmarks"
     private const val KEY_AD_ON = "adblock"
     private const val KEY_ALLOWED = "adblock_allowed"

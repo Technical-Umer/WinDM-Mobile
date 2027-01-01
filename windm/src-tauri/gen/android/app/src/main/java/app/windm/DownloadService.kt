@@ -133,7 +133,7 @@ class DownloadService : Service() {
 
     fun build(ctx: Context, title: String, text: String, progress: Int): Notification {
       ensureChannel(ctx)
-      val open = Intent(ctx, MainActivity::class.java).apply {
+      val open = Intent(ctx, HomeActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
       }
       val pending = PendingIntent.getActivity(

@@ -23,11 +23,16 @@
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.windm"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <!-- WinDM's icon: brings WinDM back as it was left, the browser included (HomeActivity.kt says why). The name
+             stays .MainActivity: home screens keep the icon by it. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
-            android:launchMode="singleTask"
-            android:label="@string/main_activity_title"
+            android:name=".LauncherActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity-alias
             android:name=".MainActivity"
+            android:targetActivity=".LauncherActivity"
+            android:label="@string/main_activity_title"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -35,6 +40,14 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+        </activity-alias>
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:launchMode="singleTask"
+            android:label="@string/main_activity_title"
+            android:name=".HomeActivity"
+            android:exported="true">
             <!-- Share a link to WinDM from any app (browser, YouTube, …). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -65,15 +78,14 @@
         </activity>
 
         <!-- WinDM's own browser: catches downloads with the page's cookies (BrowserActivity.kt). Not exported: only
-             WinDM opens it. Rotating doesn't reload the page. Its own task: WinDM's icon (MainActivity is singleTask)
-             closed it and lost the page; now the page stays, and Browser brings it back. -->
+             WinDM opens it. Rotating doesn't reload the page. In WinDM's own window, over the main screen: a task of its
+             own showed up as a second app in Recents (owner, 2027-01-01). -->
         <activity
             android:name=".BrowserActivity"
             android:exported="false"
             android:label="Browser"
             android:theme="@style/Theme.windm.Browser"
-            android:taskAffinity="app.windm.browser"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <service

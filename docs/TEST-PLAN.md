@@ -45,7 +45,7 @@ Test links (all free, legal content):
     asked.
 
 ## 2. Sharing to WinDM
-11. Share a link: `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<small file link>" -n app.windm/.MainActivity`.
+11. Share a link: `adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "<small file link>" -n app.windm/.HomeActivity`.
     **Pass:** the Add download window opens with the link filled in.
 12. Copy a link to the clipboard (`adb shell am broadcast` isn't reliable: type it into any text field and copy, or
     skip) and open WinDM. **Pass:** a "Link copied" banner offers to download it.
@@ -126,8 +126,10 @@ Test links (all free, legal content):
     Tapping Open app opens Threads. With an Instagram reel link, the bar shows after tapping Instagram's "Open
     Instagram" and says "Didn't open the Instagram app". The bar stays until ✕ or the next page.
 43. Open a page, go to the start page (Back or ✕), open another page, press Back. **Pass:** the start page, not a
-    white page. Open a page, press Home, tap WinDM's icon, then Browser. **Pass:** the same page, still open.
-44. With a page open in the browser, go back to WinDM (its icon, or Browser's ✕ › …) 10 times. **Pass:** WinDM's
+    white page. Open a page, press Home, tap WinDM's icon. **Pass:** the browser with the same
+    page, as you left it. Recents shows one WinDM, no separate Browser. With the page open, share a link to WinDM from
+    another app, close its window, tap Browser. **Pass:** the page opens again.
+44. Open a page in the browser, then leave the browser (✕ twice) 10 times. **Pass:** WinDM's
     screen is drawn every time (never blank). On an Instagram reel, tap Download video, then ✕. **Pass:** the
     browser's start page, not out of the browser.
 

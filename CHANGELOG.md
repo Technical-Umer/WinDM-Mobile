@@ -4,6 +4,11 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2027-01-01): the browser is part of WinDM's window again
+- **No separate Browser window in Recents** (owner). Since build 100519464 the browser had a task of its own, so that WinDM's icon couldn't close it and lose the page. It now opens over WinDM's main screen in the same window.
+- **WinDM's icon brings WinDM back as you left it**, with the browser and its page. The main screen is single-task, so opening it closes whatever lies over it; the icon now goes through a screen that shows nothing (`LauncherActivity`) and opens the main screen only when WinDM isn't open. The icon keeps its name (`.MainActivity`, an alias), so it stays on the home screen; the main screen itself is `.HomeActivity`.
+- **A shared link, a magnet or the download notification** still opens the main screen and closes the browser. Browser then opens the page you were on again, unless you had closed it.
+
 ### Fixed (2026-12-29): Settings page list size; Downloads scrolls with bigger text
 - **The Settings page list (☰) has phone sizes** (owner: too small beside the rest): 46 px rows, 15 px words and 20 px icons in a 280 px panel, instead of the desktop sidebar's 30 / 13 / 16 in 240 px.
 - **Downloads and Torrents scroll as a whole on a short page** (owner: with bigger text the list couldn't be scrolled). The toolbar, file types and status chips were fixed, and with Larger text and the phone lying down they left the list 14 px. On pages under 640 px high (Large, Larger, or lying down) they now scroll away with the list, as the Grabber does; on a normal upright page they stay.
