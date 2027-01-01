@@ -4,6 +4,10 @@ All notable changes to **WinDM for Android** are documented in this file.
 
 ## [Unreleased] - 2026-12-10
 
+### Fixed (2027-01-02): WinDM stays open when Android ends its web page engine
+- **Android ending the web page engine no longer closes WinDM** (low memory, or a crash of the engine). It used to close the whole app, downloads included, because only the in-app browser answered for it. WinDM's main screen now builds its page again and the downloads keep going; with WinDM in the background, it does so when you come back. An open dialog or text not saved yet is lost with the page. A page that ends the engine 4 times in a minute still closes the app.
+- The answer is added to Tauri's generated web view class through `.cargo/config.toml` (wry's own extension point). The browser's pop-up check answers too.
+
 ### Fixed (2027-01-01): the browser is part of WinDM's window again
 - **No separate Browser window in Recents** (owner). Since build 100519464 the browser had a task of its own, so that WinDM's icon couldn't close it and lose the page. It now opens over WinDM's main screen in the same window.
 - **WinDM's icon brings WinDM back as you left it**, with the browser and its page. The main screen is single-task, so opening it closes whatever lies over it; the icon now goes through a screen that shows nothing (`LauncherActivity`) and opens the main screen only when WinDM isn't open. The icon keeps its name (`.MainActivity`, an alias), so it stays on the home screen; the main screen itself is `.HomeActivity`.

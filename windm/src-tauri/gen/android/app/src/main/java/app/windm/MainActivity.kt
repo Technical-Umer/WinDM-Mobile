@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.view.View
 import android.view.ViewGroup
@@ -22,11 +23,15 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentLinkedQueue
 
 open class MainActivity : TauriActivity() {
+  /** Android ended the web page engine: the page is dead until this screen is built again (see pageGone). */
+  private var pageLost = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -85,6 +90,31 @@ open class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     takeIntent(intent)
+  }
+
+  /**
+   * Android ended the web page engine, to free memory or because it crashed. Left alone, it then closes the whole app,
+   * and the downloads with it. Only the page is lost: this screen is built again with a new page, the engine keeps
+   * going. Behind another app (or the browser) that waits until WinDM's screen shows, so the memory stays free.
+   * Called by the generated RustWebViewClient (.cargo/config.toml).
+   *
+   * @return false for a page that keeps ending the engine (4 times in a minute): Android closes the app.
+   */
+  fun pageGone(webView: WebView): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    pagesLost.removeAll { now - it > 60_000 }
+    if (pagesLost.size >= 3) return false
+    pagesLost.add(now)
+    pageLost = true
+    // Destroyed but not removed: the engine's progress messages to a removed view would be kept until it shows again.
+    webView.destroy()
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) recreate()
+    return true
+  }
+
+  override fun onStart() {
+    super.onStart()
+    if (pageLost) recreate()
   }
 
   override fun onResume() {
@@ -160,6 +190,7 @@ open class MainActivity : TauriActivity() {
   }
 
   private fun findWebView(view: View?): WebView? {
+    if (pageLost) return null
     if (view is WebView) return view
     if (view is ViewGroup) {
       for (i in 0 until view.childCount) {
@@ -175,6 +206,8 @@ open class MainActivity : TauriActivity() {
     private val LINK = Regex("""(magnet:\?[^\s]+|https?://[^\s]+)""", RegexOption.IGNORE_CASE)
     private var appContext: Context? = null
     private var current: WeakReference<MainActivity>? = null
+    /** When the page was lost, within the last minute (see pageGone); outlives the screen that is built again. */
+    private val pagesLost = mutableListOf<Long>()
     private val incoming = ConcurrentLinkedQueue<String>()
 
     @Volatile

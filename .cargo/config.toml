@@ -1,0 +1,8 @@
+# Code that wry (Tauri's web view library) writes into its generated RustWebViewClient.kt, its own way to extend that
+# class. Without an answer here, Android closes the whole app, downloads included, when it ends the web page engine
+# (low memory, or a crash). MainActivity.pageGone builds WinDM's page again instead.
+[env]
+WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = """
+override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+        (view.context as? MainActivity)?.pageGone(view) ?: false
+"""

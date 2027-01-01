@@ -132,6 +132,9 @@ Test links (all free, legal content):
 44. Open a page in the browser, then leave the browser (✕ twice) 10 times. **Pass:** WinDM's
     screen is drawn every time (never blank). On an Instagram reel, tap Download video, then ✕. **Pass:** the
     browser's start page, not out of the browser.
+45. Start a big download, press Home, open several heavy apps (camera, a game, maps) for a few minutes, tap WinDM's
+    icon. **Pass:** WinDM's screen shows, the download went on, and the notification never disappeared. (On an emulator
+    with root: `kill -9` the `webview` sandboxed process; WinDM's process id must stay the same.)
 
 ## 8. Report
 For every step: PASS / FAIL / SKIP and one line why; the screenshot names; the logcat findings; the Activity and

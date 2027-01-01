@@ -632,6 +632,15 @@ class BrowserActivity : AppCompatActivity() {
       }
 
       override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = take(view, url)
+
+      // Every web view must answer, or Android closes the whole app.
+      override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        if (!done) {
+          done = true
+          view.destroy()
+        }
+        return true
+      }
     }
     (resultMsg.obj as WebView.WebViewTransport).webView = probe
     resultMsg.sendToTarget()
